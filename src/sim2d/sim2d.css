@@ -1,0 +1,144 @@
+.sim2d {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+}
+
+.sim2d-stage {
+  position: relative;
+  height: clamp(380px, 62vh, 580px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 45%, #141a2b 0%, #0c0f1a 70%);
+  overflow: hidden;
+}
+
+.sim2d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Maniglie invisibili sopra le cariche: area di presa ampia + focus da tastiera. */
+.sim2d-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  will-change: transform;
+}
+.sim2d-handle:active { cursor: grabbing; }
+.sim2d-handle:focus { outline: none; }
+
+.sim2d-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(10, 12, 20, 0.78);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.sim2d-hud div { display: flex; gap: 6px; align-items: baseline; }
+.sim2d-hud dt { font: italic 600 15px Georgia, serif; color: var(--muted); }
+.sim2d-hud dd { margin: 0; font-weight: 600; }
+.sim2d-kind { font-size: 13px; color: var(--muted); }
+.sim2d-kind[data-kind='rep']::before,
+.sim2d-kind[data-kind='att']::before { content: '● '; }
+.sim2d-kind[data-kind='rep']::before { color: var(--positive); }
+.sim2d-kind[data-kind='att']::before { color: var(--negative); }
+
+.sim2d-toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 40px;
+  margin: 0 auto;
+  max-width: 460px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(10, 12, 20, 0.9);
+  font-size: 14px;
+  text-align: center;
+}
+
+.sim2d-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #0f1320;
+}
+
+.sim2d-field {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: baseline;
+}
+.sim2d-field label { font-size: 14px; font-weight: 600; }
+.sim2d-field output { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sim2d-field input { grid-column: 1 / -1; width: 100%; accent-color: var(--text); }
+.sim2d-scale {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sim2d-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sim2d-toggle input { width: 18px; height: 18px; accent-color: var(--positive); }
+
+.sim2d-reset {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #161b2b;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sim2d-reset:hover { background: #1c2236; }
+
+.sim2d-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.sim2d :focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  .sim2d { grid-template-columns: 1fr; }
+  .sim2d-stage { height: clamp(340px, 58vh, 480px); }
+}
