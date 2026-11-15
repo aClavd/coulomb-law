@@ -1,7 +1,7 @@
 import { R_MIN, toMicroCoulomb } from './constants';
 import type { Charge } from './coulomb';
 import { fieldAt } from './field';
-import { type Vec3, vec, add, scale, length, distance } from './vec';
+import { type Vec3, vec, add, sub, scale, length, distance, rotateAboutAxis, ZERO } from './vec';
 
 export interface Bounds {
   readonly minX: number;
@@ -184,4 +184,36 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
     done.add(i);
   }
   return lines;
+}
+
+/**
+ * Porta in 3D le linee tracciate nel piano z = 0, ruotandole attorno all'asse x.
+ *
+ * Vale solo se tutte le cariche stanno sull'asse x (una carica, o due cariche
+ * allineate): in quel caso il campo ha simmetria assiale attorno all'asse, e
+ * ruotare una linea di campo dà ancora una linea di campo (corretto in 3D).
+ *
+ * Il numero di copie di ogni linea è proporzionale a |sin| dell'angolo con cui
+ * la linea lascia l'asse: così le linee non si ammassano vicino all'asse e la
+ * loro densità nello spazio resta ~uniforme attorno alla carica.
+ * Le linee nel piano coprono già entrambi i semipiani (y > 0 e y < 0), quindi
+ * basta ruotare in [0, π).
+ */
+export function revolveFieldLines(lines: readonly FieldLine[], copies: number): FieldLine[] {
+  const axis = vec(1, 0, 0);
+  const out3d: FieldLine[] = [];
+  for (const line of lines) {
+    const [a, b] = line.points;
+    if (!a || !b) continue;
+    const d = sub(b, a);
+    const len = length(d);
+    const sinA = len > 0 ? Math.abs(d.y) / len : 0;
+    const n = Math.max(1, Math.round(copies * sinA));
+    for (let j = 0; j < n; j++) {
+      const angle = (j / n) * Math.PI;
+      const points = j === 0 ? line.points : line.points.map((p) => rotateAboutAxis(p, ZERO, axis, angle));
+      out3d.push({ points, from: line.from, to: line.to });
+    }
+  }
+  return out3d;
 }

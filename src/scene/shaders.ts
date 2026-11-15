@@ -1,0 +1,68 @@
+/**
+ * Shader dei punti luminosi. Ogni punto è un disco morbido (gaussiana) con
+ * blending additivo: dove le particelle si addensano la luce si somma.
+ * La dimensione è in unità di scena e diventa pixel con la prospettiva.
+ */
+const sizeChunk = /* glsl */ `
+  float px = aSize * uScale / max(0.001, -mv.z);
+  gl_PointSize = max(px, uMinSize);
+  // Sotto la dimensione minima il punto non si rimpicciolisce: si attenua.
+  vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
+`;
+
+export const pointVertex = /* glsl */ `
+  attribute float aSize;
+  attribute float aAlpha;
+  uniform float uScale;
+  uniform float uMinSize;
+  varying float vAlpha;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    vAlpha = aAlpha;
+    ${sizeChunk}
+  }
+`;
+
+export const shellVertex = /* glsl */ `
+  attribute vec3 aDir;
+  attribute float aRad;
+  attribute vec3 aScatter;
+  attribute float aRand;
+  attribute float aSize;
+  attribute float aAlpha;
+  uniform float uScale;
+  uniform float uMinSize;
+  uniform float uTime;
+  uniform float uGather;
+  uniform vec3 uCenter;
+  uniform float uRadius;
+  varying float vAlpha;
+  void main() {
+    // "Respiro": il raggio oscilla del ±3% con un periodo di 6 s, sfasato per direzione.
+    float breath = 1.0 + 0.03 * sin(uTime * 1.0472 + dot(aDir, vec3(1.7, 2.3, 0.9)) * 3.0);
+    vec3 shell = uCenter + aDir * aRad * uRadius * breath;
+    // Intro: ogni punto parte da una posizione sparsa e converge con un ritardo suo.
+    vec3 drift = 0.35 * vec3(sin(uTime * 0.21 + aRand * 6.28), cos(uTime * 0.17 + aRand * 9.1), sin(uTime * 0.13 + aRand * 3.7));
+    float delay = aRand * 0.45;
+    float g = smoothstep(delay, delay + 0.55, uGather);
+    vec3 p = mix(aScatter + drift, shell, g);
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    vAlpha = aAlpha * mix(0.55, 1.0, g);
+    ${sizeChunk}
+  }
+`;
+
+export const pointFragment = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uDim;
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float a = exp(-d * d * 4.5) * vAlpha * uOpacity * uDim;
+    gl_FragColor = vec4(uColor, a);
+  }
+`;

@@ -3,3 +3,7 @@ dist
 .DS_Store
 *.local
 coverage
+
+# Screenshot di siti terzi: solo per uso locale, non nel repository
+references/*.jpg
+references/*.png

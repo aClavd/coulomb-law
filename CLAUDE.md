@@ -1,12 +1,14 @@
 # Coulomb LAW
 
-Sito educativo in italiano, pagina unica in stile scrollytelling, sulla forza di Coulomb tra due cariche puntiformi. Simulazioni interattive in 2D, 3D e con hand tracking via webcam.
+Sito educativo in italiano sulla forza di Coulomb tra due cariche puntiformi. Concept: **"un osservatorio"** — una sola scena WebGL fissa con le due cariche protagoniste, che evolve con lo scroll; il testo scorre sopra in una colonna stretta; un pannello letture (q₁, q₂, r, F) è sempre visibile. Finale con hand tracking via webcam.
+
+**Il design è definito in `DESIGN.md`** (palette, font, griglia, animazioni con durate ed easing, comportamento della scena per capitolo). Riferimenti visivi in `references/` (si prendono principi, non asset).
 
 ## Stack
 - Vite + TypeScript, vanilla (niente framework UI)
 - GSAP + ScrollTrigger (animazioni legate allo scroll), Lenis (smooth scroll)
-- Canvas 2D per la simulazione 2D
-- Three.js (+ OrbitControls) per la simulazione 3D
+- Three.js per la scena fissa (particelle con shader propri); Canvas 2D come riserva senza WebGL
+- Font self-hosted: Newsreader (serif editoriale) + IBM Plex Mono (etichette e numeri)
 - @mediapipe/tasks-vision (HandLandmarker), tutto lato client
 - Vitest per i test
 
@@ -20,12 +22,15 @@ Sito educativo in italiano, pagina unica in stile scrollytelling, sulla forza di
 ```
 src/
   physics/   modulo puro: NESSUNA dipendenza da DOM, canvas, Three.js o GSAP
-  sections/  sezioni narrative (hero, concetti, formula, chiusura)
-  sim2d/     simulazione Canvas 2D
-  sim3d/     simulazione Three.js
-  hand/      webcam + HandLandmarker + mappatura gesti
-  motion/    setup Lenis/ScrollTrigger, gestione prefers-reduced-motion
-  theme.ts   colori condivisi (unica fonte di verità)
+  scene/     scena fissa: state.ts (stato + keyframe, puro e testato), scene.ts (Three.js),
+             fieldFlow.ts (particelle lungo le linee), director.ts (scroll → stato), fallback2d.ts
+  chapters/  titolo e capitoli 01–05 (markup + reveal); data-scene='{…}' = keyframe della scena
+  intro/     intro con frasi, barra e pulsante Entra
+  ui/        pannello letture, indicatore di capitolo
+  sim2d/     simulazione 2D (logica da riusare nel capitolo 04, ora non montata)
+  hand/      webcam + HandLandmarker + mappatura gesti (capitolo 05)
+  motion/    setup Lenis/ScrollTrigger, lockScroll, gestione prefers-reduced-motion
+  theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
 ```
 
 ## Fisica (deve essere corretta)
@@ -37,20 +42,24 @@ src/
 - Ogni modifica a `src/physics/` va coperta da test Vitest.
 
 ## Regole di animazione
-- Parallax e stagger SOLO nelle parti narrative, MAI dentro le simulazioni.
-- Parallax controllato: max 40–60 px di spostamento (clamp), 2–3 livelli a velocità diverse.
+- Parallax e stagger SOLO nelle parti narrative, MAI dentro le simulazioni (capitoli 04–05 interattivi, pannello letture).
+- Parallax controllato: max 60 px di spostamento (clamp), 3 livelli: scena ferma, parole giganti sfasate ±60 px, testo.
+- Lo stato della scena segue lo scroll con smorzamento esponenziale nel render loop (niente GSAP nella scena).
+- I valori del pannello letture non si animano: mostrano subito il valore vero.
 - Stagger: 60–100 ms tra elementi.
 - Animare solo `transform` e `opacity`.
-- `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei.
-- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le simulazioni si mettono in pausa fuori dal viewport.
+- `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei, intro statica, scena senza flusso/respiro che salta allo stato del capitolo.
+- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k particelle desktop, ≤ 8k mobile, DPR ≤ 1,5.
 - L'hand tracking gira SOLO quando la sua sezione è visibile; la webcam si attiva SOLO con un pulsante esplicito, mai in automatico, e si spegne (track.stop()) quando si esce dalla sezione.
 - Fallback mouse/slider se la webcam è negata o non disponibile; su mobile hand tracking disattivato con messaggio.
 
-## Design
-- Tema scuro, pulito, scientifico ma moderno. Tipografia leggibile, responsive fino a 360 px.
-- Colori da `src/theme.ts`: positivo caldo (rosso/arancio), negativo freddo (blu), neutro grigio — coerenti in 2D, 3D e hand tracking.
-- Testi dell'interfaccia in italiano.
+## Design (dettagli in DESIGN.md)
+- Fondo blu notte quasi nero; colori da `src/theme.ts`: SOLO caldo = positivo, freddo = negativo; tutto il resto in grigi-blu.
+- Due livelli tipografici: serif editoriale (titoli, testo, formule) e monospace (etichette, numeri, HUD).
+- VIETATO: gradienti decorativi, glassmorphism, card in griglia, icone decorative, emoji, ombre.
+- Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Modo di lavorare
-Fasi: 1) setup + fisica + test, 2) simulazione 2D, 3) scroll con parallax/stagger, 4) 3D, 5) hand tracking, 6) rifinitura e accessibilità.
+Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
+Fasi nuove: A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.

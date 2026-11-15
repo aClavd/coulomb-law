@@ -1,36 +1,55 @@
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/newsreader/opsz-italic.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
 import './style.css';
-import './sections/sections.css';
-import { initProgressBar, initSmoothScroll, ScrollTrigger } from './motion/motion';
-import { heroMarkup, initHero } from './sections/hero';
-import { conceptsMarkup, initConcepts } from './sections/concepts';
-import { formulaMarkup, initFormula } from './sections/formula';
-import { sim2dMarkup, sim3dMarkup, handMarkup, initSimHeads } from './sections/simSections';
-import { closingMarkup, initClosing } from './sections/closing';
-import { mountSim2D } from './sim2d/sim2d';
+import './ui/ui.css';
+import './chapters/chapters.css';
+import './intro/intro.css';
+import { initSmoothScroll, MEDIA, mm, ScrollTrigger } from './motion/motion';
+import { mountScene } from './scene/scene';
+import { initDirector } from './scene/director';
+import { INITIAL_STATE } from './scene/state';
+import { readingsMarkup, initReadings } from './ui/readings';
+import { chapterIndicatorMarkup, initChapterIndicator } from './ui/chapterIndicator';
+import { titleMarkup, revealTitle } from './chapters/title';
+import { chapter01Markup } from './chapters/chapter01';
+import { upcomingMarkup } from './chapters/upcoming';
+import { initChapterMotion } from './chapters/common';
+import { initIntro } from './intro/intro';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 
-app.innerHTML = `
-  <div class="progress" aria-hidden="true"><div class="progress-bar"></div></div>
-  ${heroMarkup}
-  ${conceptsMarkup}
-  ${formulaMarkup}
-  ${sim2dMarkup}
-  ${sim3dMarkup}
-  ${handMarkup}
-  ${closingMarkup}
-`;
+// Livelli (DESIGN.md §3): scena fissa → parole giganti → testo → interfaccia fissa.
+document.body.insertAdjacentHTML(
+  'afterbegin',
+  `<canvas class="scene" aria-hidden="true"></canvas>${chapterIndicatorMarkup}${readingsMarkup}`,
+);
+app.innerHTML = `${titleMarkup}${chapter01Markup}${upcomingMarkup}`;
 
-const q = (sel: string) => app.querySelector<HTMLElement>(sel)!;
+const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
+mm.add(MEDIA.motion, () => {
+  scene.setReduced(false);
+});
+mm.add(MEDIA.reduce, () => {
+  scene.setReduced(true);
+});
 
 initSmoothScroll();
-initProgressBar(q('.progress-bar'));
-initHero(q('.hero'));
-initConcepts(q('#concetti'));
-initFormula(q('#formula'));
-initSimHeads(app);
-initClosing(q('#riepilogo'));
-mountSim2D(q('#sim2d'));
+scene.onChange(initReadings(document.querySelector<HTMLElement>('.readings')!));
+initChapterIndicator(document.querySelector<HTMLElement>('.chapter-indicator')!);
+initChapterMotion(app);
+initDirector(scene, INITIAL_STATE);
+
+initIntro({
+  main: app,
+  setGather: scene.setGather,
+  onEnter: () => {
+    document.documentElement.classList.add('is-entered');
+    revealTitle(app.querySelector<HTMLElement>('.title-screen')!);
+  },
+});
 
 // I font e il layout definitivo possono spostare le sezioni: ricalcola i trigger.
 window.addEventListener('load', () => ScrollTrigger.refresh());
+document.fonts?.ready.then(() => ScrollTrigger.refresh());

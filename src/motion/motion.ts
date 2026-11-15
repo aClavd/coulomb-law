@@ -22,21 +22,34 @@ export const mm = gsap.matchMedia();
 
 /** Parametri condivisi delle parti narrative (vedi CLAUDE.md). */
 export const STAGGER = 0.08; // s tra un elemento e il successivo (60–100 ms)
-export const PARALLAX_MAX = 50; // px di spostamento massimo
+export const PARALLAX_MAX = 60; // px di spostamento massimo (parole giganti)
 
 /** Smooth scroll con Lenis, sincronizzato con ScrollTrigger. Solo se il movimento è consentito. */
+let lenis: Lenis | null = null;
+let locked = false;
+
 export function initSmoothScroll(): void {
   mm.add(MEDIA.motion, () => {
-    const lenis = new Lenis({ autoRaf: false });
+    lenis = new Lenis({ autoRaf: false });
+    if (locked) lenis.stop();
     lenis.on('scroll', ScrollTrigger.update);
-    const tick = (time: number) => lenis.raf(time * 1000);
+    const tick = (time: number) => lenis?.raf(time * 1000);
     gsap.ticker.add(tick);
     gsap.ticker.lagSmoothing(0);
     return () => {
       gsap.ticker.remove(tick);
-      lenis.destroy();
+      lenis?.destroy();
+      lenis = null;
     };
   });
+}
+
+/** Blocca/sblocca lo scroll della pagina (intro aperta), con o senza Lenis. */
+export function lockScroll(lock: boolean): void {
+  locked = lock;
+  document.documentElement.classList.toggle('is-locked', lock);
+  if (lock) lenis?.stop();
+  else lenis?.start();
 }
 
 /** Reveal "a cascata" quando gli elementi entrano nel viewport. */

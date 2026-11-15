@@ -1,0 +1,131 @@
+/* ── Scena fissa ───────────────────────────────────────────────────────── */
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* ── Interfaccia fissa: compare dopo l'intro ───────────────────────────── */
+.chapter-indicator,
+.readings {
+  position: fixed;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.6s ease 0.4s;
+}
+html.is-entered .chapter-indicator,
+html.is-entered .readings { opacity: 1; }
+
+.chapter-indicator {
+  /* In alto a destra: sopra la scena, lontano dalla colonna di testo. */
+  top: 20px;
+  right: var(--margin);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 0;
+  font: 500 11px/1 var(--mono);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ci-num { color: var(--text); }
+.ci-total { margin-left: -4px; }
+.chapter-indicator .rule {
+  width: 32px;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+/* ── Pannello letture (Space Trash: etichetta piccola, valore grande) ──── */
+.readings {
+  right: var(--margin);
+  bottom: var(--margin);
+  width: 248px;
+  border: 1px solid var(--line);
+  background: var(--bg-raised);
+  font-family: var(--mono);
+}
+.readings-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.readings dl { margin: 0; }
+.readings-row {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.readings dt {
+  font-size: 12px;
+  color: var(--text);
+}
+.readings dt span {
+  margin-left: 6px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.readings dd {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+.readings dd.pos { color: var(--positive); }
+.readings dd.neg { color: var(--negative); }
+.readings-note {
+  padding: 10px 14px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 759px) {
+  /* Su mobile il testo occupa tutta la larghezza: fascia piena perché resti leggibile. */
+  .chapter-indicator {
+    top: 0;
+    left: 0;
+    right: 0;
+    padding: 14px var(--margin);
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  /* Barra in basso: 4 valori in riga. */
+  .readings {
+    inset: auto 0 0 0;
+    width: auto;
+    border-width: 1px 0 0;
+  }
+  .readings-head,
+  .readings-note { display: none; }
+  .readings dl {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .readings-row {
+    gap: 2px;
+    padding: 7px 8px 8px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .readings-row:last-child { border-right: 0; }
+  .readings dt span { display: none; }
+  .readings dt { font-size: 11px; color: var(--muted); }
+  .readings dd { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+}

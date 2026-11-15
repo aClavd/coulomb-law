@@ -1,0 +1,238 @@
+# DESIGN.md — Coulomb LAW · "L'osservatorio"
+
+Il sito è uno strumento per osservare e misurare la forza tra due cariche.
+Una sola scena fissa, le due cariche protagoniste, il testo che scorre sopra, le letture sempre visibili.
+
+Riferimenti in `references/` (vedi `references/NOTE.md`). Da lì prendiamo principi, non asset né layout.
+
+| Riferimento | Cosa prendiamo | Cosa NON prendiamo |
+|---|---|---|
+| Quantum | oggetto fatto di particelle luminose, punti sparsi per la profondità, fondo blu notte quasi nero, un solo accento | logo-gradiente oro, anelli di progresso in card |
+| Space Trash | intro a frasi brevi + barra sottile + un pulsante; pannello dati con etichetta piccola / valore grande; linee sottili e riquadri tratteggiati da "carta stellare" | pannello chiaro con angoli tondi, puntini multicolore |
+| Pantheon | serif editoriale grande; paragrafo da solo con tanto spazio; oggetto fermo e scritta gigante solo contornata che scorre dietro | passaggio a fondo bianco (resta tutto scuro) |
+| Echo | HUD: angoli a parentesi, monospace spaziato, linee sottili; frase sola in maiuscolo spaziato | titolo costruito a pezzi, texture esagonale |
+| Perlis | l'ingresso come gesto; capitoli numerati in piccolo; liste etichetta/valore allineate; tono diretto | pillole, avatar, fondo bianco |
+
+---
+
+## 1. Palette (valori esatti)
+
+Solo due colori "veri": caldo = carica positiva, freddo = carica negativa. Tutto il resto è una scala di grigi-blu.
+
+| Token | Valore | Uso |
+|---|---|---|
+| `--bg` | `#050913` | fondo pagina e scena WebGL (clear color) |
+| `--bg-raised` | `#0a0f1c` | fondo pieno del pannello letture e dell'intro (opaco, niente blur) |
+| `--line` | `#1c2333` | filetti, bordi del pannello, griglie |
+| `--line-strong` | `#2c3548` | bordi attivi, barra intro (traccia) |
+| `--text` | `#e9edf5` | titoli, valori |
+| `--muted` | `#8a93a6` | paragrafi secondari, etichette (contrasto 6,2:1 su `--bg`) |
+| `--faint` | `#4a5266` | solo elementi decorativi non testuali (tick, tratteggi) |
+| `--positive` | `#ff6b4a` | carica +, i suoi valori, le sue particelle |
+| `--negative` | `#4a9eff` | carica −, i suoi valori, le sue particelle |
+| `--particle` | `#c8d0e0` | particelle delle linee di campo (neutre) |
+| `--outline-word` | `rgba(233,237,245,0.10)` | contorno delle parole giganti |
+
+`--positive` e `--negative` restano quelli di `src/theme.ts`: non cambiano rispetto alle fasi precedenti, così 2D/3D/hand restano coerenti.
+
+Regole:
+- Niente gradienti decorativi, glassmorphism, ombre, card, icone decorative, emoji.
+- Il bagliore delle particelle è luce (additive blending nello shader), non un gradiente CSS.
+- Un elemento è colorato solo se rappresenta una carica (o una grandezza col segno di una carica, es. il valore di q₁).
+
+## 2. Tipografia (due livelli)
+
+| Livello | Font | Uso |
+|---|---|---|
+| Editoriale | **Newsreader** (variabile, asse `opsz` 6–72, con corsivo) | titoli, lead, paragrafi, formule |
+| Strumento | **IBM Plex Mono** (400, 500) | etichette, numeri di capitolo, letture, HUD, pulsanti |
+
+**Perché un serif editoriale e non un sans sottile.**
+1. Nelle formule le variabili si scrivono in corsivo serif (*F*, *k*, *q*, *r*). Con Newsreader titoli e formula parlano con la stessa voce: `F = k q₁q₂ / r²` è testo, non un'immagine incollata.
+2. È il contrasto più forte possibile col monospace: il serif racconta, il mono misura. È esattamente la divisione "osservatorio" tra narrazione e strumento.
+3. L'asse `opsz` dà con un solo font sia titoli a 100 px (tagli fini, contrasto alto, come Pantheon) sia paragrafi a 17 px leggibili.
+4. Un sans sottile (alla Quantum) su fondo scuro sotto i 16 px si impasta, e non ha un corsivo matematico credibile.
+
+Font self-hosted via `@fontsource-variable/newsreader` e `@fontsource/ibm-plex-mono` (niente richieste a Google, niente layout shift: `font-display: swap` + metriche di fallback).
+
+Scala:
+
+| Ruolo | Specifica |
+|---|---|
+| Titolo intro / hero | Newsreader 300, opsz 72, `clamp(48px, 8vw, 112px)`, lh 0.96, ls −0.02em |
+| Titolo capitolo | Newsreader 300, opsz 72, `clamp(36px, 5vw, 64px)`, lh 1.02, ls −0.015em |
+| Lead | Newsreader 400, opsz 24, `clamp(19px, 1.6vw, 22px)`, lh 1.45 |
+| Paragrafo | Newsreader 400, opsz 16, 17px, lh 1.6, colore `--muted` |
+| Parola gigante | Newsreader 300, opsz 72, `28vw`, maiuscolo, `color: transparent`, `-webkit-text-stroke: 1px var(--outline-word)` |
+| Etichetta | Plex Mono 500, 11px, maiuscolo, ls 0.18em, `--muted` |
+| Valore letture | Plex Mono 400, 20px (mobile 14px), `font-variant-numeric: tabular-nums`, `--text` |
+| Pulsante | Plex Mono 500, 12px, maiuscolo, ls 0.2em |
+
+## 3. Griglia e layout
+
+- 12 colonne, larghezza max 1440 px, margini 40 px (desktop) / 24 px (tablet) / 16 px (≤ 760 px), gutter 24 px.
+- **Livelli, dal fondo:**
+  1. `canvas` WebGL `position: fixed; inset: 0`, z 0 — la scena.
+  2. Parole giganti contornate, z 1, scorrono con la pagina.
+  3. Colonna di testo, z 2: colonne 1–5 (max 460 px, ~60 caratteri per riga).
+  4. Interfaccia fissa, z 3: indicatore capitolo in alto a destra, pannello letture in basso a destra.
+- **Scena:** su desktop le cariche stanno a ~62% della larghezza (spostamento della camera con `setViewOffset`), così la colonna a sinistra non le copre.
+- **Pannello letture:** fisso, `right: 40px; bottom: 40px`, larghezza 248 px, bordo 1 px `--line`, angoli vivi, fondo `--bg-raised`. Righe etichetta/valore separate da filetti (alla Perlis/Space Trash).
+- **Indicatore capitolo:** fisso in alto a destra (a sinistra il testo che scorre ci passerebbe sotto), `01 / 05 — LA CARICA`, Plex Mono 11px. Sotto i 760 px diventa una fascia piena in alto.
+- **≤ 760 px:**
+  - la scena porta le cariche nella metà alta (offset camera verticale);
+  - il testo occupa tutta la larghezza;
+  - un blocco di testo per schermata;
+  - il pannello diventa una barra in basso alta 44 px con 4 valori in riga.
+- Funziona fino a 360 px senza scroll orizzontale.
+
+Etichetta di capitolo (in testa a ogni capitolo):
+
+```
+01 ──── LA CARICA
+```
+
+`01` in `--text`, filetto da 32 px in `--line-strong`, nome in `--muted`; tutto Plex Mono 11px.
+
+## 4. La scena fissa
+
+**Una sola scena Three.js per tutta la pagina.** Non ci sono sezioni con immagini diverse: lo scroll cambia lo *stato fisico* e la scena lo segue.
+
+### Stato della scena
+
+```
+SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), camYaw, camPitch, camDist,
+               q2Visible (0..1), fieldDensity (0..1), dim (0..1) }
+```
+
+- Ogni capitolo definisce dei **keyframe** di `SceneState` legati alla posizione di scroll.
+- Lo stato corrente si ottiene interpolando i keyframe.
+- Il render loop lo insegue con smorzamento esponenziale (`k = 1 − e^(−6·dt)`), così lo scrub resta morbido senza GSAP nella scena.
+- La fisica è sempre calcolata dallo stato corrente con `src/physics`.
+- Il pannello mostra i valori reali di quell'istante.
+
+### Come è fatta
+
+| Elemento | Resa |
+|---|---|
+| Carica | ~2.500 particelle su un guscio sferico (raggio ∝ ∛\|q\|), rumore lento sul raggio ("respiro" ±3%, periodo 6 s), colore `--positive`/`--negative`, nucleo più denso al centro |
+| Linee di campo | calcolate con `traceFieldLines` nel piano z = 0 e **ruotate attorno all'asse delle cariche** (il campo di due cariche ha simmetria assiale, quindi è fisicamente corretto in 3D); su ogni linea scorrono particelle `--particle` nel verso di **E** (da + a −), velocità ∝ log\|E\| |
+| Polvere | ~300 punti sparsi lontani, statici, 1–2 px, `--particle` al 30%: danno profondità (Quantum) |
+| Forze | dal capitolo 02: due segmenti sottili a punta, colore della carica su cui agiscono, lunghezza con `logScale` (stessa scala visiva della 2D) |
+
+Dettagli tecnici:
+- `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
+- Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5.
+- Le linee si ricalcolano solo quando cambiano q o posizioni (percorso veloce: ~1,4 ms nel caso peggiore).
+- Il render si mette in pausa con la scheda nascosta.
+- **Senza WebGL:** fallback Canvas 2D statico con le linee di campo. Il testo e il pannello funzionano uguale.
+
+### La scena capitolo per capitolo
+
+| Capitolo | Cosa succede nella scena (scroll = scrub) | Pannello | Parola gigante |
+|---|---|---|---|
+| **Intro** | Nuvola di particelle sparsa che deriva lenta, scena a `dim 0.6`. Al click su "Entra" le particelle convergono nel guscio di q₁ (1,6 s). | nascosto | — |
+| **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Scorrendo q₁ sale fino a +4 µC: le linee diventano 4 volte tante (n ∝ \|q\|). Poi passa da + a − (attraversa 0: le linee si ritirano e riescono entrando). Camera: yaw 0° → 25°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
+| **02 · Due segni** | Entra q₂ = +2 µC a destra (`q2Visible` 0 → 1), r = 20 cm. Coppia + +: linee che si respingono, punto neutro al centro. Poi q₂ diventa −: le linee si collegano da una carica all'altra. Compaiono le due forze, uguali e opposte. | tutti e 4 i valori | `± ∓` |
+| **03 · La legge** | r scende da 30 a 5 cm: le linee si addensano, le frecce si allungano. Nella colonna di testo c'è il grafico F(r) a linee sottili, sincronizzato con la scena: un punto ne segue l'r corrente. I termini della formula si accendono uno alla volta come in Fase 3. | F aggiornato in tempo reale (× 4 quando r si dimezza) | `1/r²` |
+| **04 · Il laboratorio** | Sezione pinnata: la scena diventa interattiva. Cariche trascinabili, slider q₁/q₂ nel pannello, vista "piano" (camera ortogonale dall'alto) o "spazio" (orbita), "lascia libere". La colonna di testo si ritira a una riga. | valori editabili | `k q₁q₂` |
+| **05 · Le tue mani** | Finale HUD. Quando la webcam è accesa: distanza pollice–indice → r, altezza della mano → q₁. La scena reagisce in diretta. Video piccolo in un angolo con landmark, mirino sulla mano. Con la webcam spenta: stessi slider del 04. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | `MANI` |
+| **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |
+
+### Parallax delle parole giganti
+
+Rispetta la regola di CLAUDE.md (max 60 px):
+- la scena è fissa (velocità 0);
+- il testo scorre normale (velocità 1);
+- le parole giganti scorrono con la pagina ma con uno sfasamento `y` da +60 a −60 px durante il loro passaggio, cioè sembrano andare più lente.
+
+Sono 3 livelli a velocità diverse. La parola è centrata dietro le cariche: l'oggetto resta fermo e la scritta passa, come in Pantheon.
+
+## 5. Intro
+
+Schermo pieno `--bg-raised`, la scena si vede appena sotto (overlay opaco al 92%, non sfocato).
+
+1. Frasi brevi, centrate, Newsreader 300 corsivo `clamp(22px, 3vw, 34px)`, una alla volta:
+   1. *Due cariche. Nessun contatto.*
+   2. *Eppure si spingono, o si attirano.*
+   3. *Con una forza che si può misurare.*
+   4. *Questo è un osservatorio.*
+2. Sotto le frasi c'è una barra di avanzamento: 1 px, larga 240 px, traccia `--line-strong`, riempimento `--text`.
+3. Alla fine compare il pulsante **`[ ENTRA ]`**: Plex Mono, angoli a parentesi disegnati con 4 filetti, niente riempimento.
+4. Si entra anche con Invio. In alto a destra c'è sempre `SALTA INTRO`.
+
+Altri comportamenti:
+- L'intro si vede una volta per sessione (`sessionStorage`, in try/catch). Alle visite successive si parte dalla schermata del titolo.
+- Lo scroll è bloccato finché non si entra (Lenis `stop()`), ma `SALTA INTRO` e Tab funzionano sempre.
+- Dopo l'ingresso, la prima schermata mostra:
+  - il titolo **Coulomb LAW** (Newsreader, grande, in basso a sinistra);
+  - il sottotitolo in mono;
+  - la parola `SCORRI` in mono.
+
+## 6. Animazioni
+
+Si animano solo `transform` e `opacity` nel DOM; la scena usa uniform dello shader. Easing GSAP; equivalenti CSS tra parentesi.
+
+| # | Animazione | Durata | Easing | Note |
+|---|---|---|---|---|
+| A1 | Frase intro entra (opacity 0→1, y 8→0) | 700 ms | `power2.out` (`cubic-bezier(.22,.61,.36,1)`) | |
+| A2 | Frase intro resta | 2.000 ms | — | |
+| A3 | Frase intro esce (opacity 1→0, y 0→−8) | 500 ms | `power2.in` | |
+| A4 | Barra intro (scaleX 0→1) | totale frasi ≈ 12,8 s | `none` | lineare, onesta |
+| A5 | Pulsante Entra appare (opacity, angoli che si allargano di 6 px) | 600 ms | `power3.out` | 200 ms dopo l'ultima frase |
+| A6 | Uscita intro (overlay opacity 1→0) | 900 ms | `power2.inOut` | |
+| A7 | Particelle convergono nella carica (uniform `uGather` 0→1) | 1.600 ms | `expo.out` | parte insieme ad A6 |
+| A8 | Titolo dopo l'ingresso: righe in stagger (opacity, y 24→0) | 900 ms, stagger 80 ms | `power3.out` | |
+| A9 | Etichetta capitolo: filetto scaleX 0→1, poi testo | 600 ms + 400 ms | `power2.out` | all'ingresso nel viewport, una volta |
+| A10 | Testo capitolo: blocchi in stagger (opacity, y 20→0) | 800 ms, stagger 80 ms | `power3.out` | una volta |
+| A11 | Parole giganti, y +60→−60 px | legata allo scroll | `none` (scrub) | solo narrativa |
+| A12 | Stato scena tra keyframe | legata allo scroll | smorzamento esponenziale, τ ≈ 170 ms | nel render loop |
+| A13 | Flusso particelle lungo le linee | continuo | lineare | velocità ∝ log\|E\| |
+| A14 | Respiro dei gusci | 6 s per ciclo | sinusoidale | ampiezza ±3% |
+| A15 | Indicatore capitolo cambia (opacity crossfade) | 300 ms | `power1.out` | |
+| A16 | HUD: angoli a parentesi del video si disegnano | 400 ms | `power2.out` | all'accensione webcam |
+| A17 | HUD: mirino segue la mano | per frame | lerp 0,35 | niente tween |
+| A18 | Valori del pannello | istantanei | — | uno strumento non anima i numeri: mostra il valore vero subito |
+
+Niente parallax o stagger dentro il laboratorio (04) e il pannello: lì solo stati istantanei.
+
+### `prefers-reduced-motion: reduce`
+
+- **Intro:** tutte e 4 le frasi visibili insieme, barra piena, pulsante Entra subito (nessuna temporizzazione).
+- **Scroll e testi:** niente Lenis, niente parallax delle parole giganti (ferme), reveal istantanei (A8–A10 a 0 ms).
+- **Scena:** salta direttamente allo stato del capitolo visibile, senza scrub né smorzamento; particelle ferme lungo le linee (A13 e A14 spenti).
+- **Laboratorio e mani:** restano interattivi.
+
+## 7. Elementi d'interfaccia
+
+- **Pulsanti:** testo mono maiuscolo tra angoli a parentesi (4 filetti di 8 px, `--line-strong`; al focus e all'hover `--text`). Nessun riempimento né raggio.
+- **Focus:** outline 1 px `--text` con offset 4 px; mai rimosso.
+- **Slider (04, 05):** traccia 1 px `--line-strong`, cursore quadrato 12 px, valore in mono accanto.
+- **HUD (05):**
+  - angoli a parentesi attorno al video;
+  - mirino: cerchio 1 px con 4 tacche, sulla mano;
+  - linea sottile tra pollice e indice con la misura di r in mono;
+  - griglia di tacche ai bordi.
+  - È tutto in `--text`/`--muted`: il colore resta solo alle cariche.
+- **Tratteggi:** riquadri tratteggiati da carta stellare (Space Trash) solo nel capitolo 04, per indicare l'area di trascinamento.
+
+## 8. Cosa cambia nel codice esistente
+
+| Cosa | Destino |
+|---|---|
+| `src/physics/` + 37 test | resta identico; serve solo una funzione di rotazione delle linee attorno all'asse (con test) |
+| `src/sim2d/` | la sua logica (trascinamento, moto libero, etichette) confluisce nel capitolo 04 come vista "piano" della scena. Il canvas 2D resta come fallback senza WebGL. |
+| `src/sections/hero, concepts, formula, closing` | riscritti. Le card dei concetti spariscono (vietate) e il contenuto diventa testo dei capitoli 01–02. La formula e il grafico F(r) passano nel 03. |
+| `src/motion/` | resta (Lenis, matchMedia, ScrollTrigger); si aggiunge il driver di scroll → `SceneState` |
+| nuovo `src/scene/` | renderer, particelle, shader, keyframe dei capitoli |
+| `CLAUDE.md` | da aggiornare: struttura, design, fasi nuove |
+
+### Nuove fasi
+
+| Fase | Contenuto |
+|---|---|
+| **A** | Intro + capitolo 01 + scena fissa (cariche e linee a particelle, pannello letture, parole giganti) ← *prossimo passo* |
+| **B** | Capitoli 02–03 |
+| **C** | Capitolo 04 laboratorio (assorbe la 2D e il 3D) |
+| **D** | Capitolo 05 hand tracking HUD |
+| **E** | Epilogo, accessibilità, prestazioni, deploy |
