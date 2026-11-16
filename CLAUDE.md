@@ -61,5 +61,5 @@ src/
 
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
-Fasi nuove: A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
+Fasi nuove (A e B completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.

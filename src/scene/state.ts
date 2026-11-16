@@ -23,6 +23,8 @@ export interface SceneState {
    * (0 = solo attorno alla carica, 1 = tutto lo spazio). Anima la "propagazione".
    */
   reach: number;
+  /** Visibilità delle frecce delle forze (0 = nascoste, 1 = visibili). */
+  forces: number;
 }
 
 export type StatePatch = Partial<SceneState>;
@@ -38,6 +40,7 @@ export const INITIAL_STATE: SceneState = {
   camDist: 9,
   dim: 0,
   reach: 0.12,
+  forces: 0,
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */

@@ -5,8 +5,8 @@ export const chapterLabel = (n: string, name: string) => `
   <p class="chapter-label" data-label><span class="cl-num">${n}</span><span class="rule" data-rule></span><span class="cl-name">${name}</span></p>`;
 
 /** Parola gigante solo contornata, dietro la scena (decorativa). */
-export const giantWord = (text: string) =>
-  `<div class="giant" aria-hidden="true"><p class="giant-word" data-giant>${text}</p></div>`;
+export const giantWord = (text: string, math = false) =>
+  `<div class="giant" aria-hidden="true"><p class="giant-word${math ? ' is-math' : ''}" data-giant>${text}</p></div>`;
 
 /**
  * Reveal dei capitoli (A9, A10) e parallax delle parole giganti (A11).

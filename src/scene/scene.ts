@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
@@ -162,6 +163,66 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     ),
   );
 
+  // ── Frecce delle forze (dal capitolo 02) ────────────────────────────────
+  // Fatte di punti come il resto della scena. Stanno sempre sul lato esterno
+  // della carica: con l'attrazione la punta tocca il guscio da fuori, così da
+  // vicino la freccia non attraversa l'altra carica.
+  const SHAFT = 56;
+  const HEAD = 12;
+  const ARROW_N = SHAFT + 2 * HEAD;
+  const makeArrow = () => {
+    const pos = new Float32Array(ARROW_N * 3);
+    const alpha = new Float32Array(ARROW_N);
+    const geo = new THREE.BufferGeometry();
+    const pAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
+    const aAttr = new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', pAttr);
+    geo.setAttribute('aAlpha', aAttr);
+    geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(ARROW_N).fill(0.036), 1));
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+    const uniforms = { uScale, uMinSize, uDim, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
+    scene.add(
+      new THREE.Points(
+        geo,
+        new THREE.ShaderMaterial({
+          vertexShader: pointVertex,
+          fragmentShader: pointFragment,
+          uniforms,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          blending: THREE.AdditiveBlending,
+        }),
+      ),
+    );
+    return { pos, alpha, pAttr, aAttr, uniforms };
+  };
+  const arrows = [makeArrow(), makeArrow()] as const;
+  const ARROW_SCALE = { vMin: 0.01, vMax: 30, minLen: 0.4, maxLen: 1.7 };
+  const HEAD_LEN = 0.26;
+  const HEAD_ANGLE = 0.46; // rad
+
+  /** Freccia da `tail` a `tip` (x in unità di scena, sull'asse delle cariche). */
+  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, time: number) => {
+    const dir = Math.sign(tip - tail) || 1;
+    for (let i = 0; i < SHAFT; i++) {
+      const t = i / (SHAFT - 1);
+      a.pos.set([tail + (tip - tail) * t, 0, 0], i * 3);
+      // Una luce che scorre verso la punta: mostra il verso anche da lontano.
+      a.alpha[i] = 0.4 + 0.35 * (0.5 + 0.5 * Math.cos((t - ((time * 0.6) % 1)) * Math.PI * 2));
+    }
+    for (let h = 0; h < HEAD; h++) {
+      const back = (HEAD_LEN * (h + 1)) / HEAD;
+      for (const side of [0, 1]) {
+        const o = SHAFT + side * HEAD + h;
+        a.pos.set([tip - dir * back * Math.cos(HEAD_ANGLE), (side ? 1 : -1) * back * Math.sin(HEAD_ANGLE), 0], o * 3);
+        a.alpha[o] = 0.85;
+      }
+    }
+    a.pAttr.needsUpdate = true;
+    a.aAttr.needsUpdate = true;
+  };
+
   // ── Polvere: punti lontani e fermi che danno profondità ─────────────────
   {
     const n = mobile ? 160 : 320;
@@ -277,6 +338,32 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const qMax = Math.max(Math.abs(s.q1), Math.abs(s.q2 * s.q2Visible));
     flowUniforms.uOpacity.value = Math.min(1, qMax / 0.3) * Math.max(0, (uGather.value - 0.5) * 2);
     uDim.value = 1 - s.dim;
+
+    // Forze: calcolate dal modulo di fisica sullo stato mostrato (come il pannello).
+    const showF = s.forces * Math.min(1, s.q2Visible * 2 - 1) * Math.max(0, (uGather.value - 0.5) * 2);
+    if (showF > 0.001) {
+      const f = coulombForces(
+        { q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) },
+        { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) },
+      );
+      const len = logScale(f.magnitude, ARROW_SCALE) * (width < MOBILE ? 0.6 : 1);
+      const fade = Math.min(1, f.magnitude / ARROW_SCALE.vMin);
+      const sides = [
+        { x: s.x1, q: s.q1, out: Math.sign(s.x1 - s.x2) || -1, fx: f.onA.x },
+        { x: s.x2, q: s.q2, out: Math.sign(s.x2 - s.x1) || 1, fx: f.onB.x },
+      ];
+      sides.forEach((c, i) => {
+        const a = arrows[i]!;
+        const near = c.x * WORLD + c.out * (shellRadius(c.q) + 0.12);
+        const far = near + c.out * len;
+        const outward = Math.sign(c.fx) === c.out;
+        drawArrow(a, outward ? near : far, outward ? far : near, uTime.value);
+        chargeColor(a.uniforms.uColor.value, c.q);
+        a.uniforms.uOpacity.value = showF * fade;
+      });
+    } else {
+      for (const a of arrows) a.uniforms.uOpacity.value = 0;
+    }
 
     // Camera in coordinate sferiche attorno al centro delle cariche presenti.
     const cx = (s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible) * WORLD;

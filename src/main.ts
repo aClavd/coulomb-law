@@ -14,6 +14,9 @@ import { readingsMarkup, initReadings } from './ui/readings';
 import { chapterIndicatorMarkup, initChapterIndicator } from './ui/chapterIndicator';
 import { titleMarkup, revealTitle } from './chapters/title';
 import { chapter01Markup } from './chapters/chapter01';
+import { chapter02Markup } from './chapters/chapter02';
+import { chapter03Markup, initChapter03 } from './chapters/chapter03';
+import { initLawGraph } from './chapters/lawGraph';
 import { upcomingMarkup } from './chapters/upcoming';
 import { initChapterMotion } from './chapters/common';
 import { initIntro } from './intro/intro';
@@ -25,7 +28,7 @@ document.body.insertAdjacentHTML(
   'afterbegin',
   `<canvas class="scene" aria-hidden="true"></canvas>${chapterIndicatorMarkup}${readingsMarkup}`,
 );
-app.innerHTML = `${titleMarkup}${chapter01Markup}${upcomingMarkup}`;
+app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${upcomingMarkup}`;
 
 const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
 mm.add(MEDIA.motion, () => {
@@ -38,7 +41,9 @@ mm.add(MEDIA.reduce, () => {
 initSmoothScroll();
 scene.onChange(initReadings(document.querySelector<HTMLElement>('.readings')!));
 initChapterIndicator(document.querySelector<HTMLElement>('.chapter-indicator')!);
+scene.onChange(initLawGraph(app.querySelector<HTMLElement>('.law-graph')!));
 initChapterMotion(app);
+initChapter03(app);
 initDirector(scene, INITIAL_STATE);
 
 initIntro({

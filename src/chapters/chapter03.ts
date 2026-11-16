@@ -1,0 +1,65 @@
+import { coulombScalar, formatSci, fromMicroCoulomb, K } from '../physics';
+import { gsap, mm, MEDIA } from '../motion/motion';
+import { chapterLabel, giantWord } from './common';
+import { lawGraphMarkup } from './lawGraph';
+
+/**
+ * Capitolo 03 · La legge. Coppia +2 / −2 µC: prima a 30 cm, poi r si dimezza
+ * due volte (15 e 7,5 cm) mentre il grafico F(r) resta fermo (sticky) e un
+ * punto segue la distanza mostrata dalla scena.
+ */
+const at = (cm: number) => ({ x1: -cm / 200, x2: cm / 200 });
+const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(-2), 0.3));
+const kSci = formatSci(K, '', 3).trim();
+
+export const chapter03Markup = `
+  <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
+    ${giantWord('1/r²', true)}
+    <div class="chapter-col">
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: -2, ...at(30), forces: 1, camYaw: 0, camPitch: 12, camDist: 11 })}' data-scene-mobile='{"dim":0.35}'>
+        ${chapterLabel('03', 'La legge')}
+        <h2 id="c03-title">Una riga per la forza</h2>
+        <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
+          <span data-term>F</span><span class="f-op">=</span><span class="f-frac"><span class="f-num"><span data-term>k</span><span class="f-dot">·</span><span data-term>|q<sub>1</sub> q<sub>2</sub>|</span></span><span class="f-den" data-term>r²</span></span>
+        </div>
+        <dl class="terms mono">
+          <div><dt>k</dt><dd>${kSci} N·m²/C², la costante di Coulomb</dd></div>
+          <div><dt>|q₁ q₂|</dt><dd>il prodotto delle cariche, in C²: raddoppi una carica, raddoppia F</dd></div>
+          <div><dt>r²</dt><dd>il quadrato della distanza, in m²</dd></div>
+        </dl>
+        <p>Con ±2 µC a 30 cm la forza vale ${formatSci(F30, 'N')}. Ora avviciniamo le cariche.</p>
+      </div>
+
+      <div class="law-scrub">
+        <div class="law-marker" style="top: 40svh" data-scene='${JSON.stringify({ ...at(15), camDist: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 125svh" data-scene='${JSON.stringify({ ...at(7.5), camDist: 9, camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-sticky">
+          <div class="law-sticky-inner" data-block>
+            <h3>Metà distanza, quattro volte la forza</h3>
+            <p>Da 30 a 15 cm la forza non raddoppia: diventa <strong>quattro</strong> volte più grande, perché r compare al quadrato. Dimezza ancora, a 7,5 cm, e si moltiplica di nuovo per quattro: sedici volte in tutto.</p>
+            ${lawGraphMarkup}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+`;
+
+/** I termini della formula si accendono uno alla volta mentre si scorre (solo narrativa). */
+export function initChapter03(root: HTMLElement): void {
+  const terms = root.querySelectorAll<HTMLElement>('#cap-03 [data-term]');
+  const formula = root.querySelector<HTMLElement>('#cap-03 .formula');
+  if (!formula || !terms.length) return;
+  mm.add(MEDIA.motion, () => {
+    gsap.fromTo(
+      terms,
+      { opacity: 0.18 },
+      {
+        opacity: 1,
+        ease: 'none',
+        stagger: 0.5,
+        scrollTrigger: { trigger: formula, start: 'top 80%', end: 'top 35%', scrub: true },
+      },
+    );
+  });
+}
