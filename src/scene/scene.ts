@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
-import { pointFragment, pointVertex, shellVertex } from './shaders';
+import { flowVertex, pointFragment, pointVertex, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
 
 export interface SceneHandle {
@@ -27,6 +27,10 @@ const FLOW = {
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;
 const REACH_SPAN = 8;
+/** Cursore: rotazione massima della camera (gradi) e raggio della sonda (px CSS). */
+const POINTER_YAW = 4;
+const POINTER_PITCH = 2.5;
+const PROBE_RADIUS = 110;
 
 const neutral = new THREE.Color(COLORS.neutral);
 const warm = new THREE.Color(COLORS.positive);
@@ -134,8 +138,12 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   flowGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(flow.alphas.length).fill(0.04), 1));
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
   flowGeo.setDrawRange(0, flow.count);
+  const uProbe = { value: new THREE.Vector2(-1e4, -1e4) };
+  const uViewport = { value: new THREE.Vector2(1, 1) };
+  const uProbeOn = { value: 0 };
+  const uProbeRadius = { value: PROBE_RADIUS };
   const flowUniforms = {
-    uScale, uMinSize, uDim,
+    uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius,
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
   };
@@ -143,7 +151,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     new THREE.Points(
       flowGeo,
       new THREE.ShaderMaterial({
-        vertexShader: pointVertex,
+        vertexShader: flowVertex,
         fragmentShader: pointFragment,
         uniforms: flowUniforms,
         transparent: true,
@@ -192,6 +200,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // ── Dimensioni e camera ─────────────────────────────────────────────────
   let width = 0;
   let height = 0;
+  let bufferDpr = 1;
   const resize = () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
@@ -212,6 +221,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     camera.updateProjectionMatrix();
     uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     uMinSize.value = 1.2 * dpr;
+    uViewport.value.set(w * dpr, h * dpr);
+    uProbeRadius.value = PROBE_RADIUS * dpr;
+    bufferDpr = dpr;
     dirty = true;
   };
 
@@ -222,6 +234,34 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let dirty = true;
   let gatherTarget = 0;
   const listeners: ((s: SceneState) => void)[] = [];
+
+  // ── Cursore: camera che segue di pochi gradi e sonda sulle particelle ──
+  // Solo con mouse/trackpad (hover + puntatore fine), da tablet in su e con
+  // il movimento consentito. Non tocca lo stato: le letture restano quelle vere.
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const pointer = { x: 0, y: 0, on: 0 }; // bersaglio: x, y in [−1, 1]
+  const look = { x: 0, y: 0, on: 0 }; // valori smorzati
+  let probeX = -1e4;
+  let probeY = -1e4;
+  const pointerAllowed = () => !reduced && finePointer.matches && width >= MOBILE;
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      if (e.pointerType !== 'mouse' || !pointerAllowed()) return;
+      pointer.x = (e.clientX / width) * 2 - 1;
+      pointer.y = (e.clientY / height) * 2 - 1;
+      pointer.on = 1;
+      probeX = e.clientX * bufferDpr;
+      probeY = (height - e.clientY) * bufferDpr;
+    },
+    { passive: true },
+  );
+  document.documentElement.addEventListener('pointerleave', () => {
+    pointer.on = 0;
+  });
+  window.addEventListener('blur', () => {
+    pointer.on = 0;
+  });
 
   const apply = (s: SceneState) => {
     // La seconda carica conta con il suo peso di presenza (0 = assente).
@@ -240,8 +280,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     // Camera in coordinate sferiche attorno al centro delle cariche presenti.
     const cx = (s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible) * WORLD;
-    const yaw = THREE.MathUtils.degToRad(s.camYaw);
-    const pitch = THREE.MathUtils.degToRad(s.camPitch);
+    const yaw = THREE.MathUtils.degToRad(s.camYaw + look.x * POINTER_YAW);
+    const pitch = THREE.MathUtils.degToRad(s.camPitch - look.y * POINTER_PITCH);
     const dist = s.camDist * (width < MOBILE ? 1.35 : 1);
     camera.position.set(cx + dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
     camera.lookAt(cx, 0, 0);
@@ -259,6 +299,16 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     if (reduced) uGather.value = gatherTarget;
     else uTime.value += dt;
+
+    // Cursore smorzato (più lento dello stato: la camera "galleggia").
+    const allowed = pointerAllowed();
+    const k = 1 - Math.exp(-3 * dt);
+    look.x += ((allowed ? pointer.x * pointer.on : 0) - look.x) * k;
+    look.y += ((allowed ? pointer.y * pointer.on : 0) - look.y) * k;
+    look.on += ((allowed ? pointer.on : 0) - look.on) * (1 - Math.exp(-6 * dt));
+    if (!allowed) look.on = look.x = look.y = 0;
+    uProbe.value.set(probeX, probeY);
+    uProbeOn.value = look.on;
 
     if (changed || dirty || !reduced) {
       apply(shown);
