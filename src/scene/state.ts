@@ -25,6 +25,13 @@ export interface SceneState {
   reach: number;
   /** Visibilità delle frecce delle forze (0 = nascoste, 1 = visibili). */
   forces: number;
+  /**
+   * Centro della camera: 0 = punto medio delle cariche (racconto),
+   * 1 = origine fissa (laboratorio: la carica trascinata resta sotto il cursore).
+   */
+  centerLock: number;
+  /** Punto (x, m) guardato dalla camera quando centerLock = 1. */
+  centerX: number;
 }
 
 export type StatePatch = Partial<SceneState>;
@@ -41,6 +48,8 @@ export const INITIAL_STATE: SceneState = {
   dim: 0,
   reach: 0.12,
   forces: 0,
+  centerLock: 0,
+  centerX: 0,
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */

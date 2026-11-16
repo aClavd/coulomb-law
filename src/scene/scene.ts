@@ -7,8 +7,8 @@ import { flowVertex, pointFragment, pointVertex, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
 
 export interface SceneHandle {
-  /** Stato verso cui la scena si muove (dallo scroll o dall'interfaccia). */
-  setTarget(s: SceneState): void;
+  /** Stato verso cui la scena si muove; con `snap` lo applica subito (trascinamento, moto libero). */
+  setTarget(s: SceneState, snap?: boolean): void;
   /** Stato mostrato in questo istante (quello da cui si calcolano le letture). */
   current(): SceneState;
   /** Raccolta delle particelle dell'intro nella carica (0 = sparse, 1 = carica). */
@@ -17,6 +17,12 @@ export interface SceneHandle {
   setReduced(reduced: boolean): void;
   /** Chiamata a ogni frame in cui lo stato mostrato è cambiato. */
   onChange(cb: (s: SceneState) => void): void;
+  /** Laboratorio: la camera non segue più il cursore (il mouse serve a trascinare). */
+  setInteractive(on: boolean): void;
+  /** Punto dell'asse delle cariche (x in metri) più vicino al cursore, o null. */
+  axisFromScreen(clientX: number, clientY: number): number | null;
+  /** Dove compare sullo schermo il punto x (m) dell'asse, e il raggio in px di una carica q (µC) lì. */
+  screenOf(x: number, q: number): { x: number; y: number; radius: number };
 }
 
 const MOBILE = 760;
@@ -218,7 +224,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const HEAD_ANGLE = 0.46; // rad
 
   /** Freccia da `tail` a `tip` (x in unità di scena, sull'asse delle cariche). */
-  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, time: number) => {
+  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, time: number, sy: number, sz: number) => {
     const dir = Math.sign(tip - tail) || 1;
     for (let i = 0; i < SHAFT; i++) {
       const t = i / (SHAFT - 1);
@@ -230,7 +236,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       const back = (HEAD_LEN * (h + 1)) / HEAD;
       for (const side of [0, 1]) {
         const o = SHAFT + side * HEAD + h;
-        a.pos.set([tip - dir * back * Math.cos(HEAD_ANGLE), (side ? 1 : -1) * back * Math.sin(HEAD_ANGLE), 0], o * 3);
+        // La punta sta nel piano che contiene l'asse ed è rivolto alla camera
+        // (sy, sz): così si vede sempre aperta, anche dall'alto.
+        const w = (side ? 1 : -1) * back * Math.sin(HEAD_ANGLE);
+        a.pos.set([tip - dir * back * Math.cos(HEAD_ANGLE), w * sy, w * sz], o * 3);
         a.alpha[o] = 0.85;
       }
     }
@@ -310,6 +319,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let reduced = false;
   let dirty = true;
   let gatherTarget = 0;
+  let interactive = false;
   const listeners: ((s: SceneState) => void)[] = [];
 
   // ── Cursore: la camera gira attorno alle cariche, sonda luminosa sulle particelle ──
@@ -368,12 +378,20 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         { x: s.x1, q: s.q1, out: Math.sign(s.x1 - s.x2) || -1, fx: f.onA.x },
         { x: s.x2, q: s.q2, out: Math.sign(s.x2 - s.x1) || 1, fx: f.onB.x },
       ];
+      // Direzione perpendicolare all'asse x e alla linea di vista: (0, −cos p·cos y, sin p).
+      const yawR = THREE.MathUtils.degToRad(s.camYaw);
+      const pitchR = THREE.MathUtils.degToRad(s.camPitch);
+      let hy = Math.cos(pitchR) * Math.cos(yawR);
+      let hz = -Math.sin(pitchR);
+      const hn = Math.hypot(hy, hz) || 1;
+      hy /= hn;
+      hz /= hn;
       sides.forEach((c, i) => {
         const a = arrows[i]!;
         const near = c.x * WORLD + c.out * (shellRadius(c.q) + 0.12);
         const far = near + c.out * len;
         const outward = Math.sign(c.fx) === c.out;
-        drawArrow(a, outward ? near : far, outward ? far : near, uTime.value);
+        drawArrow(a, outward ? near : far, outward ? far : near, uTime.value, hy, hz);
         chargeColor(a.uniforms.uColor.value, c.q);
         a.uniforms.uOpacity.value = showF * fade;
       });
@@ -382,7 +400,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     }
 
     // Camera in coordinate sferiche attorno al centro delle cariche presenti.
-    const cx = (s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible) * WORLD;
+    const mid = s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible;
+    const cx = (mid + (s.centerX - mid) * s.centerLock) * WORLD;
     const yaw = THREE.MathUtils.degToRad(s.camYaw + look.x * ORBIT_YAW);
     const pitch = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(s.camPitch - look.y * ORBIT_PITCH, -40, 80));
     const dist = s.camDist * (width < MOBILE ? 1.35 : 1);
@@ -406,8 +425,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     // Cursore smorzato (più lento dello stato: la camera "galleggia").
     const allowed = pointerAllowed();
     const k = 1 - Math.exp(-3 * dt);
-    look.x += ((allowed ? pointer.x * pointer.on : 0) - look.x) * k;
-    look.y += ((allowed ? pointer.y * pointer.on : 0) - look.y) * k;
+    const orbit = allowed && !interactive ? pointer.on : 0;
+    look.x += (pointer.x * orbit - look.x) * k;
+    look.y += (pointer.y * orbit - look.y) * k;
     look.on += ((allowed ? pointer.on : 0) - look.on) * (1 - Math.exp(-6 * dt));
     if (!allowed) look.on = look.x = look.y = 0;
     uProbe.value.set(probeX, probeY);
@@ -435,9 +455,45 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   apply(shown);
   requestAnimationFrame(frame);
 
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const tmp = new THREE.Vector3();
+  const tmp2 = new THREE.Vector3();
+
   return {
-    setTarget(s) {
+    setTarget(s, snap = false) {
       target = { ...s };
+      if (snap) {
+        // Cariche e posizioni subito; la camera continua a muoversi morbida.
+        shown = { ...shown, q1: s.q1, q2: s.q2, x1: s.x1, x2: s.x2, q2Visible: s.q2Visible };
+        dirty = true;
+        for (const cb of listeners) cb(shown);
+      }
+    },
+    setInteractive(on) {
+      interactive = on;
+    },
+    axisFromScreen(clientX, clientY) {
+      ndc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);
+      camera.updateMatrixWorld();
+      raycaster.setFromCamera(ndc, camera);
+      const { origin: o, direction: d } = raycaster.ray;
+      // Punto dell'asse x (in coordinate del gruppo) più vicino al raggio.
+      const w = tmp.copy(o).sub(rig.position);
+      const denom = 1 - d.x * d.x;
+      if (denom < 1e-4) return null;
+      const sx = (w.x - d.x * d.dot(w)) / denom;
+      return sx / WORLD;
+    },
+    screenOf(x, q) {
+      camera.updateMatrixWorld();
+      const p = tmp.set(x * WORLD, 0, 0).add(rig.position).project(camera);
+      const sx = ((p.x + 1) / 2) * width;
+      const sy = ((1 - p.y) / 2) * height;
+      // Raggio: proietta un punto spostato del raggio del guscio lungo l'alto della camera.
+      tmp2.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(shellRadius(q));
+      const e = tmp2.add(tmp.set(x * WORLD, 0, 0).add(rig.position)).project(camera);
+      return { x: sx, y: sy, radius: Math.hypot(((e.x + 1) / 2) * width - sx, ((1 - e.y) / 2) * height - sy) };
     },
     current: () => shown,
     setGather(v) {

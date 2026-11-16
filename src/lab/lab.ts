@@ -1,0 +1,284 @@
+import { formatFixed, toCm } from '../physics';
+import { ScrollTrigger } from '../motion/motion';
+import { chapterLabel, giantWord } from '../chapters/common';
+import { INITIAL_STATE, type SceneState } from '../scene/state';
+import type { SceneHandle } from '../scene/scene';
+import type { Director } from '../scene/director';
+import { LAB, LAB_DEFAULT, clampCharge, distanceOf, moveCharge, setDistance, stepFree, type LabState } from './model';
+import './lab.css';
+
+/**
+ * Capitolo 04 · Il laboratorio. Quando la sezione riempie lo schermo la scena
+ * smette di seguire lo scroll e la guidano i controlli: cariche trascinabili
+ * sull'asse, slider q₁/q₂/r, vista spazio (orbita) o piano (dall'alto), moto
+ * libero. Niente parallax né stagger qui dentro (regola di CLAUDE.md).
+ */
+type View = 'space' | 'plane';
+const VIEWS: Record<View, { yaw: number; pitch: number }> = {
+  space: { yaw: 0, pitch: 14 },
+  plane: { yaw: 0, pitch: 88 },
+};
+/** Più lontana che nel racconto: anche a r = 50 cm le cariche restano libere dal pannello. */
+const CAM_DIST = 15;
+
+const toScene = (s: LabState, cam: { yaw: number; pitch: number }): SceneState => ({
+  ...INITIAL_STATE,
+  q1: s.q1,
+  q2: s.q2,
+  x1: s.x1,
+  x2: s.x2,
+  q2Visible: 1,
+  forces: 1,
+  reach: 1,
+  dim: 0,
+  centerLock: 1,
+  // Su desktop guardiamo un po' a destra dell'origine: le cariche si spostano
+  // verso sinistra e restano libere dal pannello letture anche alla parete.
+  centerX: window.innerWidth >= 900 ? 0.06 : 0,
+  camYaw: cam.yaw,
+  camPitch: cam.pitch,
+  camDist: CAM_DIST,
+});
+
+const range = (key: string, label: string, min: number, max: number, step: number) => `
+  <label class="lab-range">
+    <span class="lab-range-name">${label}</span>
+    <input type="range" min="${min}" max="${max}" step="${step}" data-lab="${key}" />
+    <output data-lab="${key}-out"></output>
+  </label>`;
+
+const button = (key: string, text: string, pressed?: boolean) =>
+  `<button type="button" class="btn-bracket lab-btn" data-lab="${key}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}><span class="br"></span>${text}</button>`;
+
+export const labMarkup = `
+  <section class="chapter lab" id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
+    <div class="lab-enter" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS.space))}'></div>
+    <div class="lab-giant">${giantWord('k q₁q₂', true, false)}</div>
+    <div class="lab-sticky">
+      <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
+      <div class="lab-panel">
+        ${chapterLabel('04', 'Il laboratorio').replace(' data-label', '')}
+        <h2 id="c04-title">Ora prova tu</h2>
+        <p class="lab-hint mono">Trascina le cariche lungo l'asse. In vista spazio trascina il vuoto per girare attorno.</p>
+        <div class="lab-controls">
+          ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
+          ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}
+          ${range('r', 'r', toCm(LAB.rMin), toCm(LAB.rMaxSlider), 0.5)}
+        </div>
+        <div class="lab-buttons">
+          <div class="lab-views" role="group" aria-label="Vista">
+            ${button('view-space', 'Spazio', true)}
+            ${button('view-plane', 'Piano', false)}
+          </div>
+          ${button('free', 'Lascia libere', false)}
+          ${button('reset', 'Ripristina')}
+        </div>
+        <p class="lab-status mono" data-lab="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+`;
+
+export function initLab(root: HTMLElement, scene: SceneHandle, director: Director): void {
+  const section = root.querySelector<HTMLElement>('#cap-04')!;
+  const $ = <T extends HTMLElement>(k: string) => section.querySelector<T>(`[data-lab="${k}"]`)!;
+  const stage = $('stage');
+  const inputs = { q1: $<HTMLInputElement>('q1'), q2: $<HTMLInputElement>('q2'), r: $<HTMLInputElement>('r') };
+  const outs = { q1: $('q1-out'), q2: $('q2-out'), r: $('r-out') };
+  const viewBtns = { space: $('view-space'), plane: $('view-plane') };
+  const freeBtn = $('free');
+  const status = $('status');
+  const mode = document.querySelector<HTMLElement>('.readings [data-r="mode"]');
+
+  let state: LabState = { ...LAB_DEFAULT };
+  let view: View = 'space';
+  const cam = { ...VIEWS.space };
+  let active = false;
+  let free = false;
+  let drag: { kind: 'charge'; which: 1 | 2 } | { kind: 'orbit'; x: number; y: number } | null = null;
+
+  /** Aggiorna slider e scena. `snap`: cariche e posizioni subito (niente animazione nei valori). */
+  const push = (snap = true) => {
+    syncControls();
+    if (active) scene.setTarget(toScene(state, cam), snap);
+  };
+
+  const syncControls = () => {
+    const r = distanceOf(state);
+    if (document.activeElement !== inputs.q1) inputs.q1.value = String(state.q1);
+    if (document.activeElement !== inputs.q2) inputs.q2.value = String(state.q2);
+    if (document.activeElement !== inputs.r) inputs.r.value = String(toCm(r));
+    outs.q1.textContent = `${formatFixed(state.q1, 1, true)} µC`;
+    outs.q2.textContent = `${formatFixed(state.q2, 1, true)} µC`;
+    outs.r.textContent = `${formatFixed(toCm(r), 1)} cm`;
+    outs.q1.className = state.q1 > 0 ? 'pos' : state.q1 < 0 ? 'neg' : '';
+    outs.q2.className = state.q2 > 0 ? 'pos' : state.q2 < 0 ? 'neg' : '';
+  };
+
+  const say = (msg: string) => {
+    status.textContent = msg;
+  };
+
+  // ── Controlli ───────────────────────────────────────────────────────────
+  inputs.q1.addEventListener('input', () => {
+    state = { ...state, q1: clampCharge(Number(inputs.q1.value)) };
+    push();
+  });
+  inputs.q2.addEventListener('input', () => {
+    state = { ...state, q2: clampCharge(Number(inputs.q2.value)) };
+    push();
+  });
+  inputs.r.addEventListener('input', () => {
+    state = setDistance(state, Number(inputs.r.value) / 100);
+    push();
+  });
+
+  const setView = (v: View) => {
+    view = v;
+    Object.assign(cam, VIEWS[v]);
+    viewBtns.space.setAttribute('aria-pressed', String(v === 'space'));
+    viewBtns.plane.setAttribute('aria-pressed', String(v === 'plane'));
+    stage.dataset.view = v;
+    push(false);
+  };
+  viewBtns.space.addEventListener('click', () => setView('space'));
+  viewBtns.plane.addEventListener('click', () => setView('plane'));
+
+  const setFree = (on: boolean) => {
+    free = on;
+    state = { ...state, v1: 0, v2: 0 };
+    freeBtn.setAttribute('aria-pressed', String(on));
+    if (on) {
+      say(
+        state.q1 === 0 || state.q2 === 0
+          ? 'Una carica è nulla: nessuna forza, nessun moto.'
+          : `Cariche libere: massa 10 g ciascuna, moto rallentato ${LAB.slowdown}×.`,
+      );
+      last = 0;
+      loop();
+    }
+  };
+  freeBtn.addEventListener('click', () => setFree(!free));
+
+  $('reset').addEventListener('click', () => {
+    setFree(false);
+    state = { ...LAB_DEFAULT };
+    setView('space');
+    say('');
+  });
+
+  // ── Moto libero ─────────────────────────────────────────────────────────
+  let raf = 0;
+  let last = 0;
+  const loop = () => {
+    if (raf) return;
+    raf = requestAnimationFrame((t) => {
+      raf = 0;
+      if (!free || !active) return;
+      const dt = last ? (t - last) / 1000 : 1 / 60;
+      last = t;
+      const hold = drag?.kind === 'charge' ? drag.which : 0;
+      const { state: next, event } = stepFree(state, dt, hold);
+      state = next;
+      push();
+      if (event === 'contact') {
+        setFree(false);
+        say('Le cariche si sono toccate: qui il modello a cariche puntiformi smette di valere. Premi Ripristina.');
+        return;
+      }
+      loop();
+    });
+  };
+
+  // ── Trascinamento e orbita sulla scena ──────────────────────────────────
+  const hit = (e: PointerEvent): 1 | 2 | null => {
+    let best: 1 | 2 | null = null;
+    let bestD = Infinity;
+    for (const which of [1, 2] as const) {
+      const p = scene.screenOf(which === 1 ? state.x1 : state.x2, which === 1 ? state.q1 : state.q2);
+      const d = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      if (d < Math.max(26, p.radius + 12) && d < bestD) {
+        best = which;
+        bestD = d;
+      }
+    }
+    return best;
+  };
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (!active || e.button !== 0) return;
+    const which = hit(e);
+    if (which) drag = { kind: 'charge', which };
+    else if (view === 'space') drag = { kind: 'orbit', x: e.clientX, y: e.clientY };
+    else return;
+    stage.setPointerCapture(e.pointerId);
+    stage.classList.add('is-dragging');
+    e.preventDefault();
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    if (!drag) {
+      stage.style.cursor = hit(e) ? 'grab' : view === 'space' ? 'move' : '';
+      return;
+    }
+    if (drag.kind === 'charge') {
+      const x = scene.axisFromScreen(e.clientX, e.clientY);
+      if (x === null) return;
+      state = moveCharge(state, drag.which, x);
+      push();
+    } else {
+      cam.yaw -= (e.clientX - drag.x) * 0.3;
+      cam.pitch = Math.max(-60, Math.min(80, cam.pitch + (e.clientY - drag.y) * 0.3));
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      push(false);
+    }
+  });
+
+  const endDrag = (e: PointerEvent) => {
+    if (!drag) return;
+    drag = null;
+    stage.classList.remove('is-dragging');
+    if (stage.hasPointerCapture(e.pointerId)) stage.releasePointerCapture(e.pointerId);
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  // ── Attivazione: la sezione riempie lo schermo ──────────────────────────
+  const setActive = (on: boolean) => {
+    if (on === active) return;
+    active = on;
+    section.classList.toggle('is-active', on);
+    director.pause(on);
+    scene.setInteractive(on);
+    if (mode) mode.textContent = on ? 'laboratorio' : 'tempo reale';
+    if (on) push(false);
+    else {
+      drag = null;
+      if (free) setFree(false);
+    }
+  };
+
+  ScrollTrigger.create({
+    trigger: section,
+    start: 'top top',
+    end: 'bottom bottom',
+    onToggle: (self) => setActive(self.isActive),
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && free) setFree(false);
+  });
+
+  stage.dataset.view = view;
+  syncControls();
+
+  if (import.meta.env.DEV) {
+    // Solo in sviluppo: posizione delle cariche sullo schermo, per i test automatici.
+    (window as unknown as { __labDebug: () => unknown }).__labDebug = () => {
+      const a = scene.screenOf(state.x1, state.q1);
+      const b = scene.screenOf(state.x2, state.q2);
+      return { c1: [a.x, a.y], c2: [b.x, b.y], r: [a.radius, b.radius] };
+    };
+  }
+}

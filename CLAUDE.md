@@ -27,7 +27,8 @@ src/
   chapters/  titolo e capitoli 01–05 (markup + reveal); data-scene='{…}' = keyframe della scena
   intro/     intro con frasi, barra e pulsante Entra
   ui/        pannello letture, indicatore di capitolo
-  sim2d/     simulazione 2D (logica da riusare nel capitolo 04, ora non montata)
+  lab/       capitolo 04 laboratorio: model.ts (vincoli e moto libero, puro e testato), lab.ts (controlli, trascinamento)
+  sim2d/     vecchia simulazione 2D (non montata; il laboratorio l'ha sostituita)
   hand/      webcam + HandLandmarker + mappatura gesti (capitolo 05)
   motion/    setup Lenis/ScrollTrigger, lockScroll, gestione prefers-reduced-motion
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
@@ -61,5 +62,5 @@ src/
 
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
-Fasi nuove (A e B completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
+Fasi nuove (A, B e C completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.

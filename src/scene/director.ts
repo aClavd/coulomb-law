@@ -10,9 +10,15 @@ const MOBILE = 760;
  * 45% dell'altezza della finestra, poi resta fermo fino al keyframe dopo.
  * `data-scene-mobile` aggiunge modifiche valide solo sotto i 760 px.
  */
-export function initDirector(scene: SceneHandle, base: SceneState): void {
+export interface Director {
+  /** Sospende il controllo dello scroll (il laboratorio guida la scena). */
+  pause(on: boolean): void;
+}
+
+export function initDirector(scene: SceneHandle, base: SceneState): Director {
   const els = [...document.querySelectorAll<HTMLElement>('[data-scene]')];
   let keys: Keyframe[] = [];
+  let paused = false;
 
   const parse = (json: string | undefined): StatePatch => {
     if (!json) return {};
@@ -24,7 +30,9 @@ export function initDirector(scene: SceneHandle, base: SceneState): void {
     }
   };
 
-  const update = () => scene.setTarget(stateAt(base, keys, window.scrollY));
+  const update = () => {
+    if (!paused) scene.setTarget(stateAt(base, keys, window.scrollY));
+  };
 
   const measure = () => {
     const vh = window.innerHeight;
@@ -42,4 +50,11 @@ export function initDirector(scene: SceneHandle, base: SceneState): void {
   ScrollTrigger.addEventListener('refresh', measure);
   window.addEventListener('scroll', update, { passive: true });
   measure();
+
+  return {
+    pause(on) {
+      paused = on;
+      if (!on) update();
+    },
+  };
 }

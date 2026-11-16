@@ -1,0 +1,139 @@
+/* ── Capitolo 04 · Il laboratorio ─────────────────────────────────────────
+   La sezione è alta 170svh: il contenuto resta fermo (sticky) per 70svh di
+   scroll, ed è in quel tratto che la scena risponde ai controlli. */
+.lab {
+  height: 170svh;
+  padding: 0;
+}
+.lab-enter { position: absolute; top: 0; left: 0; width: 1px; height: 1px; }
+
+/* Parola gigante ferma (niente parallax nel laboratorio), sotto la scena. */
+.lab-giant {
+  position: sticky;
+  top: 0;
+  z-index: 0;
+  height: 100svh;
+  margin-bottom: -100svh;
+}
+
+.lab-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 100svh;
+}
+.lab-stage {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--margin) + var(--col) + 32px);
+  right: 0;
+  pointer-events: none;
+  touch-action: pan-y;
+}
+.lab.is-active .lab-stage { pointer-events: auto; }
+.lab-stage.is-dragging { cursor: grabbing !important; }
+
+.lab-panel {
+  position: relative;
+  /* Il vuoto del pannello (sopra, su mobile) non deve coprire la scena. */
+  pointer-events: none;
+  width: min(var(--col), calc(100% - 2 * var(--margin)));
+  margin-left: var(--margin);
+  padding-top: 16svh;
+}
+.lab-panel > * { pointer-events: auto; }
+.lab-panel h2 { margin-bottom: 10px; }
+.lab-hint {
+  max-width: 400px;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+
+.lab-controls {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.lab-range {
+  display: grid;
+  grid-template-columns: 34px 1fr 92px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+}
+.lab-range-name { font-size: 15px; color: var(--text); }
+.lab-range output {
+  justify-self: end;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.lab-range output.pos { color: var(--positive); }
+.lab-range output.neg { color: var(--negative); }
+
+/* Slider: una linea sottile e un cursore quadrato, come uno strumento. */
+.lab-range input {
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.lab-range input::-webkit-slider-runnable-track { height: 1px; background: var(--line-strong); }
+.lab-range input::-moz-range-track { height: 1px; background: var(--line-strong); }
+.lab-range input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  border: 1px solid var(--text);
+  border-radius: 0;
+  background: var(--bg);
+}
+.lab-range input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--text);
+  border-radius: 0;
+  background: var(--bg);
+}
+.lab-range input:focus-visible { outline: 1px solid var(--text); outline-offset: 4px; }
+
+.lab-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 22px;
+}
+.lab-views { display: flex; gap: 6px; }
+.lab-btn { padding: 11px 16px; font-size: 11px; color: var(--muted); }
+.lab-btn[aria-pressed='true'] { --br: var(--text); color: var(--text); }
+.lab-status {
+  min-height: 2.8em;
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 899px) {
+  .lab-stage { left: 0; bottom: 50svh; }
+  .lab-panel { padding-top: 52svh; }
+}
+@media (max-width: 759px) {
+  .lab-stage { bottom: 48svh; }
+  .lab-panel { padding-top: 50svh; }
+  .lab-panel .chapter-label, .lab-hint { display: none; }
+  .lab-panel h2 { font-size: 26px; margin-bottom: 4px; }
+  .lab-controls { margin-top: 8px; }
+  .lab-range { padding: 6px 0; grid-template-columns: 26px 1fr 84px; }
+  .lab-buttons { margin-top: 10px; gap: 6px; }
+  .lab-btn { padding: 9px 11px; letter-spacing: 0.12em; }
+  .lab-status { min-height: 0; margin-top: 8px; }
+}

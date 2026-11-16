@@ -16,18 +16,27 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
   let state: SceneState = { ...INITIAL_STATE };
   const listeners: ((s: SceneState) => void)[] = [];
 
+  /** Disposizione sullo schermo: centro e pixel per metro. */
+  const layout = () => {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    return {
+      w,
+      h,
+      ppm: Math.min(w, h) * 1.4,
+      cx: w >= 900 ? w * 0.62 : w * 0.5,
+      cy: w >= 760 ? h * 0.5 : h * 0.34,
+    };
+  };
+
   const draw = () => {
     if (!ctx) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h, ppm, cx, cy } = layout();
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const ppm = Math.min(w, h) * 1.4; // pixel per metro
-    const cx = w >= 900 ? w * 0.62 : w * 0.5;
-    const cy = w >= 760 ? h * 0.5 : h * 0.34;
     const charges: Charge[] = [{ q: fromMicroCoulomb(state.q1), pos: vec(state.x1, 0) }];
     if (state.q2Visible > 0.5) charges.push({ q: fromMicroCoulomb(state.q2), pos: vec(state.x2, 0) });
     const lines = traceFieldLines(charges.filter((c) => c.q !== 0), {
@@ -60,6 +69,15 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
     },
     current: () => state,
     setGather() {},
+    setInteractive() {},
+    axisFromScreen(clientX) {
+      const { ppm, cx } = layout();
+      return (clientX - cx) / ppm;
+    },
+    screenOf(x) {
+      const { ppm, cx, cy } = layout();
+      return { x: cx + x * ppm, y: cy, radius: 10 };
+    },
     setReduced() {},
     onChange(cb) {
       listeners.push(cb);
