@@ -165,7 +165,7 @@
 
 /* La sezione del grafico resta ferma (sticky) mentre r si dimezza due volte;
    i marcatori invisibili sono i keyframe della scena. */
-.law-scrub { position: relative; height: 230svh; }
+.law-scrub { position: relative; height: 260svh; margin-bottom: 10svh; }
 .law-marker { position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
 .law-sticky {
   position: sticky;

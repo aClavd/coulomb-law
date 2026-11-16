@@ -7,6 +7,12 @@ import { lawGraphMarkup } from './lawGraph';
  * Capitolo 03 · La legge. Coppia +2 / −2 µC: prima a 30 cm, poi r si dimezza
  * due volte (15 e 7,5 cm) mentre il grafico F(r) resta fermo (sticky) e un
  * punto segue la distanza mostrata dalla scena.
+ *
+ * I tre marcatori dentro .law-scrub sono punti: il plateau di un punto a
+ * quota T va da T − 70svh a T − 30svh di scroll (vedi plateauKeyframes).
+ * Con W = inizio della sezione: 30 cm fermo da W a W+40 (il grafico si è
+ * appena fermato), 30 → 15 tra W+40 e W+75, 15 fermo fino a W+115,
+ * 15 → 7,5 tra W+115 e W+150, poi 7,5 fermo fino all'uscita (span).
  */
 const at = (cm: number) => ({ x1: -cm / 200, x2: cm / 200 });
 const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(-2), 0.3));
@@ -31,8 +37,9 @@ export const chapter03Markup = `
       </div>
 
       <div class="law-scrub">
-        <div class="law-marker" style="top: 40svh" data-scene='${JSON.stringify({ ...at(15), camDist: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
-        <div class="law-marker" style="top: 125svh" data-scene='${JSON.stringify({ ...at(7.5), camDist: 9, camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 70svh" data-scene='${JSON.stringify({ ...at(30) })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 145svh" data-scene='${JSON.stringify({ ...at(15), camDist: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camDist: 9, camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
         <div class="law-sticky">
           <div class="law-sticky-inner" data-block>
             <h3>Metà distanza, quattro volte la forza</h3>

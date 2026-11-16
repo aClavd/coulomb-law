@@ -95,6 +95,55 @@ export function stateAt(base: SceneState, keys: readonly Keyframe[], y: number):
   return current;
 }
 
+/** Un blocco di testo sulla pagina: bordi del suo contenuto (px del documento) e stato che descrive. */
+export interface BlockSpan {
+  top: number;
+  bottom: number;
+  patch: StatePatch;
+}
+
+/**
+ * Banda di lettura: un blocco "si sta leggendo" finché il suo contenuto tocca
+ * la fascia tra `leave` e `enter` dell'altezza della finestra (30%–70%).
+ */
+export const PLATEAU = {
+  enter: 0.7,
+  leave: 0.3,
+  /** Durata della transizione verso il primo blocco, in altezze di finestra. */
+  lead: 0.4,
+  /** Transizione minima se due blocchi sono troppo vicini, in altezze di finestra. */
+  minSpan: 0.1,
+} as const;
+
+/**
+ * Keyframe con plateau: lo stato di un blocco resta fermo da quando il suo
+ * bordo superiore arriva al 70% della finestra a quando il bordo inferiore
+ * supera il 30%. La transizione verso il blocco successivo avviene solo nello
+ * spazio tra i due, cioè mentre nessuno dei due è nella banda di lettura.
+ * Se i blocchi sono troppo vicini perché quello spazio esista, la transizione
+ * (di durata minima) viene centrata a metà strada.
+ */
+export function plateauKeyframes(blocks: readonly BlockSpan[], vh: number): Keyframe[] {
+  const sorted = [...blocks].sort((a, b) => a.top - b.top);
+  const keys: Keyframe[] = [];
+  let prevEnd = -Infinity;
+  sorted.forEach((b, i) => {
+    let end = b.top - PLATEAU.enter * vh;
+    let start = i === 0 ? end - PLATEAU.lead * vh : sorted[i - 1]!.bottom - PLATEAU.leave * vh;
+    const min = PLATEAU.minSpan * vh;
+    if (end - start < min) {
+      const mid = (start + end) / 2;
+      start = mid - min / 2;
+      end = mid + min / 2;
+    }
+    start = Math.max(start, prevEnd);
+    end = Math.max(end, start);
+    keys.push({ start, end, patch: b.patch });
+    prevEnd = end;
+  });
+  return keys;
+}
+
 /**
  * Insegue il bersaglio in modo indipendente dal frame rate:
  * frazione = 1 − e^(−rate·dt). Con rate = 6/s la costante di tempo è ~170 ms.

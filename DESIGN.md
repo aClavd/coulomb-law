@@ -105,8 +105,14 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), camYaw, camPitch, camDist,
                q2Visible (0..1), fieldDensity (0..1), dim (0..1) }
 ```
 
-- Ogni capitolo definisce dei **keyframe** di `SceneState` legati alla posizione di scroll.
-- Lo stato corrente si ottiene interpolando i keyframe.
+- Ogni blocco di testo (`data-scene`) dichiara lo stato della scena che descrive.
+- **Regola dei plateau (sincronia testo/scena):** finché il testo di un blocco è nella banda di lettura, tra il 30% e il 70% dell'altezza della finestra, lo stato resta fermo sul suo valore. La transizione verso il blocco successivo avviene solo nello spazio tra i due testi, quando nessuno dei due è nella banda. La scena non anticipa mai il testo che si sta leggendo.
+  - Si misura il contenuto del blocco (primo e ultimo figlio), non il riquadro con i margini vuoti.
+  - Se due testi sono troppo vicini perché quello spazio esista, la transizione dura il minimo (10% dell'altezza) ed è centrata a metà strada: per avere plateau puliti tra due testi servono almeno 0,5 altezze di finestra di vuoto.
+  - Verso il primo blocco la transizione dura 0,4 altezze e finisce quando il testo entra nella banda.
+  - Sezioni sticky (grafico del capitolo 03, laboratorio): `data-scene-span` + `data-scene-pinned` fanno durare il plateau finché il testo fermo non esce dalla banda.
+  - La regola è la funzione pura `plateauKeyframes` in `src/scene/state.ts`, coperta da test.
+- Le misure si rifanno a ogni `ScrollTrigger.refresh` (resize, font caricati): dopo un ridimensionamento stato e indicatore di capitolo corrispondono al testo in vista.
 - Il render loop lo insegue con smorzamento esponenziale (`k = 1 − e^(−6·dt)`), così lo scrub resta morbido senza GSAP nella scena.
 - La fisica è sempre calcolata dallo stato corrente con `src/physics`.
 - Il pannello mostra i valori reali di quell'istante.
@@ -137,7 +143,7 @@ Dettagli tecnici:
 | **Intro** | Nuvola di particelle sparsa che deriva lenta, scena a `dim 0.6`. Al click su "Entra" le particelle convergono nel guscio di q₁ (1,6 s). | nascosto | — |
 | **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Tre blocchi: il campo si propaga fino a riempire la scena; q₁ sale a +4 µC (le linee si accendono fino a ~4 volte tante, n ∝ \|q\|); q₁ passa a −2 µC (attraversa 0, il flusso si inverte) e il testo chiude annunciando la seconda carica. Camera: yaw 0° → 30°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
 | **02 · Due segni** | Due blocchi. Entra q₂ = +2 µC (`q2Visible` 0 → 1), q₁ torna a +2 µC, r = 20 cm: coppia + +, linee che si evitano, punto neutro al centro, compaiono le due forze (`forces` 0 → 1), uguali e opposte. Poi q₂ passa a −2 µC: le linee collegano le cariche, le forze si invertono, il modulo resta uguale. | tutti e 4 i valori | `± ∓` (corsivo, niente maiuscolo) |
-| **03 · La legge** | Coppia +2 / −2 µC a 30 cm. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (230 svh) con il grafico F(r): mentre resta ferma, r scende 30 → 15 → 7,5 cm e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | `1/r²` (corsivo) |
+| **03 · La legge** | Coppia +2 / −2 µC a 30 cm. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | `1/r²` (corsivo) |
 | **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **Spazio** (trascinando il vuoto si gira attorno) o **Piano** (dall'alto), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Camera a distanza 15, centro fisso (`centerLock`). Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | `k q₁q₂` (ferma) |
 | **05 · Le tue mani** | Finale HUD. Quando la webcam è accesa: distanza pollice–indice → r, altezza della mano → q₁. La scena reagisce in diretta. Video piccolo in un angolo con landmark, mirino sulla mano. Con la webcam spenta: stessi slider del 04. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | `MANI` |
 | **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |

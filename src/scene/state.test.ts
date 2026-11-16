@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { INITIAL_STATE, stateAt, dampState, stateDelta, type Keyframe } from './state';
+import { INITIAL_STATE, PLATEAU, plateauKeyframes, stateAt, dampState, stateDelta, type BlockSpan, type Keyframe } from './state';
 
 const keys: Keyframe[] = [
   { start: 100, end: 200, patch: { q1: 4 } },
@@ -52,5 +52,71 @@ describe('dampState con velocità per chiave', () => {
     const s = dampState(a, b, 0.2, 6, { reach: 1.6 });
     expect(s.q1).toBeCloseTo(1 - Math.exp(-1.2), 10);
     expect(s.reach).toBeCloseTo(1 - Math.exp(-0.32), 10);
+  });
+});
+
+describe('plateauKeyframes', () => {
+  const vh = 900;
+  // Tre blocchi di testo alti 300 px, uno per schermata (contenuto centrato).
+  const blocks: BlockSpan[] = [
+    { top: 1200, bottom: 1500, patch: { q1: 1, reach: 1 } },
+    { top: 2100, bottom: 2400, patch: { q1: 4 } },
+    { top: 3000, bottom: 3300, patch: { q1: -2, q2: 2 } },
+  ];
+  const keys = plateauKeyframes(blocks, vh);
+  const expected = [
+    { ...INITIAL_STATE, q1: 1, reach: 1 },
+    { ...INITIAL_STATE, q1: 4, reach: 1 },
+    { ...INITIAL_STATE, q1: -2, q2: 2, reach: 1 },
+  ];
+  /** Estremi dello scroll in cui il blocco tocca la banda 30%–70% della finestra. */
+  const band = (b: BlockSpan) => [b.top - PLATEAU.enter * vh, b.bottom - PLATEAU.leave * vh] as const;
+
+  it('finché un blocco è nella banda di lettura lo stato resta fermo sul suo valore', () => {
+    blocks.forEach((b, i) => {
+      const [from, to] = band(b);
+      for (let y = from; y <= to; y += (to - from) / 20) {
+        expect(stateAt(INITIAL_STATE, keys, y)).toEqual(expected[i]);
+      }
+    });
+  });
+
+  it('le transizioni avvengono solo nello spazio tra due blocchi', () => {
+    for (let i = 1; i < blocks.length; i++) {
+      const leavePrev = band(blocks[i - 1]!)[1];
+      const enterNext = band(blocks[i]!)[0];
+      expect(keys[i]!.start).toBeCloseTo(leavePrev, 9);
+      expect(keys[i]!.end).toBeCloseTo(enterNext, 9);
+      expect(keys[i]!.end).toBeGreaterThan(keys[i]!.start);
+      // a metà dello spazio lo stato è a metà tra i due valori
+      const mid = stateAt(INITIAL_STATE, keys, (leavePrev + enterNext) / 2);
+      expect(mid.q1).toBeCloseTo((expected[i - 1]!.q1 + expected[i]!.q1) / 2, 9);
+    }
+  });
+
+  it('prima del primo blocco vale lo stato base, e la prima transizione finisce al suo ingresso', () => {
+    expect(stateAt(INITIAL_STATE, keys, 0)).toEqual(INITIAL_STATE);
+    expect(keys[0]!.end).toBeCloseTo(band(blocks[0]!)[0], 9);
+    expect(keys[0]!.end - keys[0]!.start).toBeCloseTo(PLATEAU.lead * vh, 9);
+  });
+
+  it('blocchi troppo vicini: transizione minima centrata, mai sovrapposta né invertita', () => {
+    const tight = plateauKeyframes(
+      [
+        { top: 1000, bottom: 1400, patch: { q1: 1 } },
+        { top: 1500, bottom: 1900, patch: { q1: 2 } },
+        { top: 1950, bottom: 2300, patch: { q1: 3 } },
+      ],
+      vh,
+    );
+    for (let i = 0; i < tight.length; i++) {
+      expect(tight[i]!.end).toBeGreaterThanOrEqual(tight[i]!.start);
+      if (i) expect(tight[i]!.start).toBeGreaterThanOrEqual(tight[i - 1]!.end);
+    }
+    expect(tight[1]!.end - tight[1]!.start).toBeCloseTo(PLATEAU.minSpan * vh, 9);
+  });
+
+  it('l\'ordine dei blocchi in ingresso non conta', () => {
+    expect(plateauKeyframes([...blocks].reverse(), vh)).toEqual(keys);
   });
 });

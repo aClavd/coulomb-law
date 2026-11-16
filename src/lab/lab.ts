@@ -52,7 +52,7 @@ const button = (key: string, text: string, pressed?: boolean) =>
 
 export const labMarkup = `
   <section class="chapter lab" id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
-    <div class="lab-enter" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS.space))}'></div>
+    <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS.space))}'></div>
     <div class="lab-giant">${giantWord('k q₁q₂', true, false)}</div>
     <div class="lab-sticky">
       <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>

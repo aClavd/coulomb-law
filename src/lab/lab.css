@@ -5,7 +5,8 @@
   height: 170svh;
   padding: 0;
 }
-.lab-enter { position: absolute; top: 0; left: 0; width: 1px; height: 1px; }
+/* Marcatore dello stato del laboratorio: all'altezza a cui inizia il suo testo. */
+.lab-enter { position: absolute; top: 16svh; left: 0; width: 1px; height: 1px; }
 
 /* Parola gigante ferma (niente parallax nel laboratorio), sotto la scena. */
 .lab-giant {
@@ -123,6 +124,7 @@
 }
 
 @media (max-width: 899px) {
+  .lab-enter { top: 50svh; }
   .lab-stage { left: 0; bottom: 50svh; }
   .lab-panel { padding-top: 52svh; }
 }
