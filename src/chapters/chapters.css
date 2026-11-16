@@ -116,7 +116,10 @@
 .giant-word {
   flex: none;
   margin: 0;
-  font: 300 22vw/1 var(--serif);
+  /* La parola deve stare intera nel contenitore (76% della pagina su desktop):
+     la dimensione scende con il numero di lettere (~0,78 em per lettera maiuscola). */
+  --room: 72vw;
+  font: 300 min(22vw, calc(var(--room) / (var(--chars, 4) * 0.78)))/1 var(--serif);
   text-transform: uppercase;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -191,12 +194,13 @@
 
 @media (max-width: 899px) {
   .giant { left: 0; }
+  .giant-word { --room: 92vw; }
 }
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }
   .block { min-height: 88svh; padding-top: 50svh; }
   .giant { top: 12%; }
-  .giant-word { font-size: 30vw; }
+  .giant-word { font-size: min(30vw, calc(var(--room) / (var(--chars, 4) * 0.78))); }
   .law-sticky { padding-top: 44svh; }
   .law-sticky-inner p { display: none; }
   .law-graph { margin-top: 10px; }

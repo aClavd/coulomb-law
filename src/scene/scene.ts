@@ -29,8 +29,9 @@ const FLOW = {
 const REACH_MIN = 0.4;
 const REACH_SPAN = 8;
 /** Cursore: rotazione massima della camera (gradi) e raggio della sonda (px CSS). */
-const POINTER_YAW = 4;
-const POINTER_PITCH = 2.5;
+/** Spostamento massimo delle cariche verso il cursore, in frazione della distanza della camera. */
+const FOLLOW_X = 0.07;
+const FOLLOW_Y = 0.05;
 const PROBE_RADIUS = 110;
 const SHELL_PROBE = 1.5;
 
@@ -58,6 +59,13 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
   const mobile = window.innerWidth < MOBILE;
   const scene = new THREE.Scene();
+  // Cariche, linee di campo e frecce stanno in un gruppo che segue il cursore:
+  // si spostano insieme (una traslazione non cambia né r né F). La polvere
+  // resta nella scena, ferma, e dà la profondità.
+  const rig = new THREE.Group();
+  scene.add(rig);
+  const camRight = new THREE.Vector3();
+  const camUp = new THREE.Vector3();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
 
   const uScale = { value: 1 };
@@ -121,7 +129,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       uniforms: {
         uScale, uMinSize, uTime, uGather, uDim, uProbe, uViewport, uProbeOn,
         uProbeRadius: uShellProbeRadius,
-        uPull: { value: 0.25 },
+        uPull: { value: 0 },
         uCenter: { value: new THREE.Vector3() },
         uRadius: { value: 0.3 },
         uColor: { value: new THREE.Color() },
@@ -133,7 +141,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
-    scene.add(pts);
+    rig.add(pts);
     return mat.uniforms;
   };
   const nShell = mobile ? SHELL_POINTS.mobile : SHELL_POINTS.desktop;
@@ -156,7 +164,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
   };
-  scene.add(
+  rig.add(
     new THREE.Points(
       flowGeo,
       new THREE.ShaderMaterial({
@@ -189,7 +197,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(ARROW_N).fill(0.036), 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
     const uniforms = { uScale, uMinSize, uDim, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
-    scene.add(
+    rig.add(
       new THREE.Points(
         geo,
         new THREE.ShaderMaterial({
@@ -305,7 +313,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let gatherTarget = 0;
   const listeners: ((s: SceneState) => void)[] = [];
 
-  // ── Cursore: camera che segue di pochi gradi e sonda sulle particelle ──
+  // ── Cursore: le cariche seguono il mouse, sonda luminosa sulle particelle ──
   // Solo con mouse/trackpad (hover + puntatore fine), da tablet in su e con
   // il movimento consentito. Non tocca lo stato: le letture restano quelle vere.
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
@@ -376,11 +384,19 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     // Camera in coordinate sferiche attorno al centro delle cariche presenti.
     const cx = (s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible) * WORLD;
-    const yaw = THREE.MathUtils.degToRad(s.camYaw + look.x * POINTER_YAW);
-    const pitch = THREE.MathUtils.degToRad(s.camPitch - look.y * POINTER_PITCH);
+    const yaw = THREE.MathUtils.degToRad(s.camYaw);
+    const pitch = THREE.MathUtils.degToRad(s.camPitch);
     const dist = s.camDist * (width < MOBILE ? 1.35 : 1);
     camera.position.set(cx + dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
     camera.lookAt(cx, 0, 0);
+    // Il gruppo delle cariche segue il cursore nel piano dello schermo.
+    camera.updateMatrixWorld();
+    camRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    camUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    rig.position
+      .copy(camRight)
+      .multiplyScalar(look.x * FOLLOW_X * dist)
+      .addScaledVector(camUp, -look.y * FOLLOW_Y * dist);
   };
 
   let last = performance.now();
