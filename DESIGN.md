@@ -123,7 +123,9 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), camYaw, camPitch, camDist,
 Dettagli tecnici:
 - `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
 - Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5.
-- Le linee si ricalcolano solo quando cambiano q o posizioni (percorso veloce: ~1,4 ms nel caso peggiore).
+- Le linee si ricalcolano solo quando cambia la *forma* del campo (rapporto q₂/q₁, posizioni): ~2,3 ms con due cariche. Con una carica sola non si ricalcolano mai.
+- **Fluidità**: 32 semi fissi per carica, ognuno con un posto fisso (slot) per le sue particelle. La densità ∝ |q| accende/spegne un sottoinsieme ben distribuito dei semi con dissolvenza (~200 ms); il segno inverte solo il verso di scorrimento. Le particelle non saltano mai da una linea all'altra.
+- **Propagazione del campo** (`reach` nello stato): sul titolo il campo è solo un alone attorno alla carica; al primo blocco del capitolo 01 il fronte si allarga fino a riempire la scena (smorzamento lento, 1,6/s). **Impulso** ("ping" dello strumento): ogni 6 s una banda più luminosa corre lungo le linee dalla carica verso l'esterno. Entrambi assenti con riduci movimento (campo pieno, fermo).
 - Il render si mette in pausa con la scheda nascosta.
 - **Senza WebGL:** fallback Canvas 2D statico con le linee di campo. Il testo e il pannello funzionano uguale.
 
@@ -132,7 +134,7 @@ Dettagli tecnici:
 | Capitolo | Cosa succede nella scena (scroll = scrub) | Pannello | Parola gigante |
 |---|---|---|---|
 | **Intro** | Nuvola di particelle sparsa che deriva lenta, scena a `dim 0.6`. Al click su "Entra" le particelle convergono nel guscio di q₁ (1,6 s). | nascosto | — |
-| **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Scorrendo q₁ sale fino a +4 µC: le linee diventano 4 volte tante (n ∝ \|q\|). Poi passa da + a − (attraversa 0: le linee si ritirano e riescono entrando). Camera: yaw 0° → 25°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
+| **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Tre blocchi: il campo si propaga fino a riempire la scena; q₁ sale a +4 µC (le linee si accendono fino a ~4 volte tante, n ∝ \|q\|); q₁ passa a −2 µC (attraversa 0, il flusso si inverte) e il testo chiude annunciando la seconda carica. Camera: yaw 0° → 30°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
 | **02 · Due segni** | Entra q₂ = +2 µC a destra (`q2Visible` 0 → 1), r = 20 cm. Coppia + +: linee che si respingono, punto neutro al centro. Poi q₂ diventa −: le linee si collegano da una carica all'altra. Compaiono le due forze, uguali e opposte. | tutti e 4 i valori | `± ∓` |
 | **03 · La legge** | r scende da 30 a 5 cm: le linee si addensano, le frecce si allungano. Nella colonna di testo c'è il grafico F(r) a linee sottili, sincronizzato con la scena: un punto ne segue l'r corrente. I termini della formula si accendono uno alla volta come in Fase 3. | F aggiornato in tempo reale (× 4 quando r si dimezza) | `1/r²` |
 | **04 · Il laboratorio** | Sezione pinnata: la scena diventa interattiva. Cariche trascinabili, slider q₁/q₂ nel pannello, vista "piano" (camera ortogonale dall'alto) o "spazio" (orbita), "lascia libere". La colonna di testo si ritira a una riga. | valori editabili | `k q₁q₂` |

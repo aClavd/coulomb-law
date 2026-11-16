@@ -18,6 +18,11 @@ export interface SceneState {
   camDist: number;
   /** Attenuazione generale della scena (0 = piena, 1 = spenta). */
   dim: number;
+  /**
+   * Fin dove è arrivato il campo, come frazione della regione disegnata
+   * (0 = solo attorno alla carica, 1 = tutto lo spazio). Anima la "propagazione".
+   */
+  reach: number;
 }
 
 export type StatePatch = Partial<SceneState>;
@@ -32,7 +37,11 @@ export const INITIAL_STATE: SceneState = {
   camPitch: 12,
   camDist: 9,
   dim: 0,
+  reach: 0.12,
 };
+
+/** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */
+export const DAMP_RATES: Partial<Record<keyof SceneState, number>> = { reach: 1.6 };
 
 const KEYS = Object.keys(INITIAL_STATE) as (keyof SceneState)[];
 
@@ -78,8 +87,17 @@ export function stateAt(base: SceneState, keys: readonly Keyframe[], y: number):
  * Insegue il bersaglio in modo indipendente dal frame rate:
  * frazione = 1 − e^(−rate·dt). Con rate = 6/s la costante di tempo è ~170 ms.
  */
-export function dampState(current: SceneState, target: SceneState, dt: number, rate = 6): SceneState {
-  return lerpState(current, target, 1 - Math.exp(-rate * Math.max(0, dt)));
+export function dampState(
+  current: SceneState,
+  target: SceneState,
+  dt: number,
+  rate = 6,
+  rates: Partial<Record<keyof SceneState, number>> = {},
+): SceneState {
+  const t = Math.max(0, dt);
+  const out = { ...current };
+  for (const k of KEYS) out[k] = current[k] + (target[k] - current[k]) * (1 - Math.exp(-(rates[k] ?? rate) * t));
+  return out;
 }
 
 /** Differenza massima tra due stati (per capire se qualcosa è cambiato). */

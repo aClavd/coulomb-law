@@ -44,10 +44,10 @@
   width: min(var(--col), 100%);
 }
 .block {
-  min-height: 92svh;
+  min-height: 80svh;
   padding: 22svh 0 0;
 }
-.block:last-child { min-height: 110svh; }
+.block:last-child { min-height: 96svh; }
 
 .chapter-label {
   display: flex;
@@ -131,7 +131,7 @@
 }
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }
-  .block { min-height: 100svh; padding-top: 52svh; }
+  .block { min-height: 88svh; padding-top: 50svh; }
   .giant { top: 12%; }
   .giant-word { font-size: 30vw; }
 }

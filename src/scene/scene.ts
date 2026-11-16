@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { fromMicroCoulomb, vec, type Charge } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
-import { INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
+import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
 import { pointFragment, pointVertex, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
 
@@ -22,9 +21,12 @@ export interface SceneHandle {
 const MOBILE = 760;
 const SHELL_POINTS = { desktop: 2600, mobile: 1300 };
 const FLOW = {
-  desktop: { perLine: 44, maxLines: 380, copies: 8 },
-  mobile: { perLine: 26, maxLines: 220, copies: 6 },
+  desktop: { perLine: 44, copies: 8 },
+  mobile: { perLine: 26, copies: 6 },
 };
+/** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
+const REACH_MIN = 0.4;
+const REACH_SPAN = 8;
 
 const neutral = new THREE.Color(COLORS.neutral);
 const warm = new THREE.Color(COLORS.positive);
@@ -131,6 +133,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   flowGeo.setAttribute('aAlpha', flowAlpha);
   flowGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(flow.alphas.length).fill(0.04), 1));
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
+  flowGeo.setDrawRange(0, flow.count);
   const flowUniforms = {
     uScale, uMinSize, uDim,
     uColor: { value: new THREE.Color(COLORS.particle) },
@@ -215,31 +218,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // ── Stato e loop ────────────────────────────────────────────────────────
   let target: SceneState = { ...INITIAL_STATE };
   let shown: SceneState = { ...INITIAL_STATE };
-  let built: SceneState | null = null;
   let reduced = false;
   let dirty = true;
   let gatherTarget = 0;
   const listeners: ((s: SceneState) => void)[] = [];
 
-  const charges = (s: SceneState): Charge[] => {
-    const list: Charge[] = [{ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }];
-    if (s.q2Visible > 0.02) list.push({ q: fromMicroCoulomb(s.q2 * s.q2Visible), pos: vec(s.x2, 0) });
-    return list;
-  };
-
-  const needsRebuild = (s: SceneState): boolean =>
-    !built ||
-    Math.abs(s.q1 - built.q1) > 0.01 ||
-    Math.abs(s.q2 * s.q2Visible - built.q2 * built.q2Visible) > 0.01 ||
-    Math.abs(s.x1 - built.x1) > 0.0005 ||
-    Math.abs(s.x2 - built.x2) > 0.0005;
-
   const apply = (s: SceneState) => {
-    if (needsRebuild(s)) {
-      flow.rebuild(charges(s));
-      built = { ...s };
-      flowGeo.setDrawRange(0, flow.count);
-    }
+    // La seconda carica conta con il suo peso di presenza (0 = assente).
+    flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2);
     shell1.uCenter!.value.set(s.x1 * WORLD, 0, 0);
     shell1.uRadius!.value = shellRadius(s.q1);
     chargeColor(shell1.uColor!.value, s.q1);
@@ -267,25 +253,24 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
 
-    const next = reduced ? target : dampState(shown, target, dt);
+    const next = reduced ? target : dampState(shown, target, dt, 6, DAMP_RATES);
     const changed = stateDelta(next, shown) > 1e-6;
     shown = next;
 
-    if (reduced) {
-      uGather.value = gatherTarget;
-    } else {
-      uTime.value += dt;
-      flow.advance(dt);
-      flowPos.needsUpdate = true;
-      flowAlpha.needsUpdate = true;
-    }
+    if (reduced) uGather.value = gatherTarget;
+    else uTime.value += dt;
 
     if (changed || dirty || !reduced) {
       apply(shown);
-      if (reduced) {
-        flowPos.needsUpdate = true;
-        flowAlpha.needsUpdate = true;
-      }
+      flow.advance({
+        dt: reduced ? 0 : dt,
+        time: uTime.value,
+        reach: REACH_MIN + REACH_SPAN * shown.reach,
+        ping: !reduced,
+        snap: reduced,
+      });
+      flowPos.needsUpdate = true;
+      flowAlpha.needsUpdate = true;
       renderer.render(scene, camera);
       dirty = false;
     }

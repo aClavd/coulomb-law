@@ -17,6 +17,8 @@ export const pointVertex = /* glsl */ `
   uniform float uMinSize;
   varying float vAlpha;
   void main() {
+    // Particelle spente: fuori dallo schermo, nessun pixel da disegnare.
+    if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     vAlpha = aAlpha;

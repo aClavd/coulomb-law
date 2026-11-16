@@ -1,17 +1,14 @@
-import {
-  fieldAt,
-  length,
-  revolveFieldLines,
-  traceFieldLines,
-  vec,
-  type Charge,
-  type FieldLine,
-  type FieldLineOptions,
-  type Vec3,
-} from '../physics';
+import { fieldAt, length, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
 
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
+
+/** Semi (linee nel piano) per carica. SEEDS/2 deve essere una potenza di 2. */
+const SEEDS = 32;
+const RANK_BITS = Math.log2(SEEDS / 2);
+/** Densità visibile: linee nel piano per µC, con un minimo che sfuma vicino a q = 0. */
+const PER_MICRO_C = 3.5;
+const MIN_LINES = 8;
 
 const TRACE: FieldLineOptions = {
   bounds: { minX: -0.65, maxX: 0.65, minY: -0.65, maxY: 0.65 },
@@ -19,138 +16,267 @@ const TRACE: FieldLineOptions = {
   maxSteps: 420,
   startRadius: 0.02,
   stopRadius: 0.016,
-  linesPerMicroC: 3.5,
-  minLines: 6,
-  maxLines: 22,
+  linesPerMicroC: PER_MICRO_C,
+  minLines: MIN_LINES,
+  maxLines: SEEDS,
+  fixedSeeds: SEEDS,
 };
 
 export interface FlowConfig {
   /** Particelle che scorrono su ogni linea. */
   perLine: number;
-  /** Linee 3D massime (dopo la rotazione attorno all'asse). */
-  maxLines: number;
   /** Copie massime di una linea attorno all'asse. */
   copies: number;
 }
 
+/** Parametri di disegno di un frame. */
+export interface FlowFrame {
+  /** Secondi trascorsi (0 = nessun movimento). */
+  dt: number;
+  /** Tempo totale, per l'impulso periodico. */
+  time: number;
+  /** Raggio (unità di scena) raggiunto dal fronte del campo. */
+  reach: number;
+  /** Impulso luminoso periodico lungo le linee. */
+  ping: boolean;
+  /** Salta subito allo stato finale (movimento ridotto). */
+  snap: boolean;
+}
+
 /** Campioni per linea, a passo costante lungo l'arco. */
 const K = 96;
+const PING_PERIOD = 6; // s
+const PING_SPEED = 2.4; // unità di scena / s
 
 /**
  * Particelle che scorrono lungo le linee di campo, nel verso di E.
- * Le linee si ricalcolano (rebuild) solo quando cambiano cariche o posizioni;
- * ogni frame advance() fa avanzare le particelle e scrive posizioni e alpha.
- * La velocità di ogni tratto cresce con log|E| (scala visiva, non fisica).
+ *
+ * Per un'animazione fluida ogni linea ha un posto fisso (slot) deciso da
+ * (carica, seme, copia attorno all'asse): quando cambia q le particelle
+ * restano sulla loro linea, che al massimo si deforma con continuità.
+ * - La geometria dipende solo dalla FORMA del campo (rapporto q₂/q₁ e
+ *   posizioni): con una carica sola non si ritraccia mai.
+ * - Il segno inverte solo il verso di scorrimento.
+ * - La densità ∝ |q| accende un sottoinsieme ben distribuito dei semi, con
+ *   dissolvenza (scala visiva; i numeri del pannello restano quelli veri).
  */
 export class FieldFlow {
   readonly positions: Float32Array;
   readonly alphas: Float32Array;
-  /** Particelle attive (drawRange). */
-  count = 0;
+  /** Particelle totali (drawRange): quelle spente hanno alpha 0. */
+  readonly count: number;
+
+  private readonly slots: number;
+  private readonly slotStart = new Int32Array(2 * SEEDS);
+  private readonly slotCopies = new Int32Array(2 * SEEDS);
+  private readonly rank = new Float32Array(SEEDS);
+  /** Seme (0…SEEDS−1) di ogni slot. */
+  private readonly slotSeed: Uint8Array;
 
   private readonly pts: Float32Array;
-  private readonly speed: Float32Array;
-  private readonly bright: Float32Array;
+  private readonly logE: Float32Array;
   private readonly len: Float32Array;
   private readonly openStart: Uint8Array;
   private readonly openEnd: Uint8Array;
+  private readonly exists: Uint8Array;
+  private readonly owner: Uint8Array;
+  private readonly srcX: Float32Array;
+  private readonly presence: Float32Array;
   private readonly u: Float32Array;
-  private lines = 0;
+
+  private key: number[] | null = null;
+  private dirSign = 1;
+  private logOffset = 0;
+  private readonly lineTarget = [0, 0];
 
   constructor(private readonly cfg: FlowConfig) {
-    const n = cfg.maxLines * cfg.perLine;
+    let s = 0;
+    const seedOf: number[] = [];
+    for (let c = 0; c < 2; c++) {
+      for (let k = 0; k < SEEDS; k++) {
+        const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
+        const n = Math.max(1, Math.round(cfg.copies * Math.abs(Math.sin(a))));
+        this.slotStart[c * SEEDS + k] = s;
+        this.slotCopies[c * SEEDS + k] = n;
+        for (let j = 0; j < n; j++) seedOf.push(k);
+        s += n;
+      }
+    }
+    this.slotSeed = Uint8Array.from(seedOf);
+    for (let k = 0; k < SEEDS; k++) {
+      // Le linee simmetriche (k e SEEDS−1−k) si accendono insieme; l'ordine
+      // a bit invertiti fa sì che ogni sottoinsieme sia distribuito con regolarità.
+      const p = k < SEEDS / 2 ? k : SEEDS - 1 - k;
+      this.rank[k] = bitReverse(p, RANK_BITS);
+    }
+    this.slots = s;
+    const n = s * cfg.perLine;
+    this.count = n;
     this.positions = new Float32Array(n * 3);
     this.alphas = new Float32Array(n);
-    this.pts = new Float32Array(cfg.maxLines * K * 3);
-    this.speed = new Float32Array(cfg.maxLines * K);
-    this.bright = new Float32Array(cfg.maxLines * K);
-    this.len = new Float32Array(cfg.maxLines);
-    this.openStart = new Uint8Array(cfg.maxLines);
-    this.openEnd = new Uint8Array(cfg.maxLines);
-    // Posizione iniziale lungo la linea: distribuita in modo uniforme con un po' di rumore.
+    this.pts = new Float32Array(s * K * 3);
+    this.logE = new Float32Array(s * K);
+    this.len = new Float32Array(s);
+    this.openStart = new Uint8Array(s);
+    this.openEnd = new Uint8Array(s);
+    this.exists = new Uint8Array(s);
+    this.owner = new Uint8Array(s);
+    this.srcX = new Float32Array(s);
+    this.presence = new Float32Array(s);
     this.u = Float32Array.from({ length: n }, (_, i) => ((i % cfg.perLine) + Math.random() * 0.8) / cfg.perLine);
   }
 
-  /** Ricalcola le linee per le cariche date (in SI, tutte sull'asse x). */
-  rebuild(charges: readonly Charge[]): void {
-    const active = charges.filter((c) => c.q !== 0);
-    let j = 0;
-    if (active.length) {
-      for (const line of traceFieldLines(active, TRACE)) {
-        const sampled = resample(line);
-        if (!sampled) continue;
-        // |E| calcolato una volta sola sulla linea nel piano: le copie ruotate,
-        // per simmetria assiale, hanno lo stesso modulo nei punti corrispondenti.
-        const speeds = new Float32Array(K);
-        const brights = new Float32Array(K);
-        sampled.points.forEach((p, i) => {
-          const e = Math.log10(Math.max(1, length(fieldAt(p, active))));
-          speeds[i] = 0.25 + 0.22 * Math.min(4.5, Math.max(0, e - 4));
-          brights[i] = 0.22 + 0.78 * Math.min(1, Math.max(0, (e - 4) / 3.5));
-        });
-        for (const copy of revolveFieldLines([sampled], this.cfg.copies)) {
-          if (j >= this.cfg.maxLines) break;
-          copy.points.forEach((p, i) => {
-            const o = (j * K + i) * 3;
-            this.pts[o] = p.x * WORLD;
-            this.pts[o + 1] = p.y * WORLD;
-            this.pts[o + 2] = p.z * WORLD;
-          });
-          this.speed.set(speeds, j * K);
-          this.bright.set(brights, j * K);
-          this.len[j] = sampled.length * WORLD;
-          this.openStart[j] = line.from === null ? 1 : 0;
-          this.openEnd[j] = line.to === null ? 1 : 0;
-          j++;
-        }
-      }
+  /**
+   * Cariche attuali: q in µC, x in metri (sull'asse x). Si chiama ogni frame:
+   * le linee si ritracciano solo se cambia la forma del campo.
+   */
+  setCharges(q1: number, x1: number, q2: number, x2: number): void {
+    const scale = Math.max(Math.abs(q1), Math.abs(q2));
+    for (const [c, q] of [q1, q2].entries()) {
+      const a = Math.abs(q);
+      this.lineTarget[c] = a > 1e-6 ? Math.min(SEEDS, Math.max(a * PER_MICRO_C, MIN_LINES * smooth(a / 0.5))) : 0;
     }
-    this.lines = j;
-    this.count = j * this.cfg.perLine;
-    this.advance(0);
+    if (scale < 1e-6) return;
+    const ref = Math.sign(q1 !== 0 ? q1 : q2);
+    this.dirSign = ref;
+    // Campo delle cariche normalizzate (la più grande vale 1 µC): E vero = E_norm · scale.
+    this.logOffset = Math.log10(scale);
+    const key = [(q1 / scale) * ref, (q2 / scale) * ref, x1, x2];
+    const old = this.key;
+    if (
+      old &&
+      Math.abs(key[0]! - old[0]!) < 0.002 &&
+      Math.abs(key[1]! - old[1]!) < 0.002 &&
+      Math.abs(x1 - old[2]!) < 0.0005 &&
+      Math.abs(x2 - old[3]!) < 0.0005
+    )
+      return;
+    this.key = key;
+    this.rebuild([
+      { q: key[0]! * 1e-6, pos: vec(x1, 0) },
+      { q: key[1]! * 1e-6, pos: vec(x2, 0) },
+    ]);
   }
 
-  /** Fa avanzare le particelle di dt secondi e aggiorna posizioni/alpha. */
-  advance(dt: number): void {
+  private rebuild(charges: Charge[]): void {
+    const active = charges.filter((c) => c.q !== 0);
+    // Gli slot che non ricevono una linea si spengono in dissolvenza
+    // conservando la geometria precedente.
+    this.exists.fill(0);
+    if (!active.length) return;
+    const logE = new Float32Array(K);
+    for (const line of traceFieldLines(charges, TRACE)) {
+      const seed = line.seed;
+      const sampled = resample(line);
+      if (!seed || !sampled) continue;
+      const base = seed.charge * SEEDS + seed.index;
+      const start = this.slotStart[base]!;
+      const n = this.slotCopies[base]!;
+      sampled.points.forEach((p, i) => {
+        logE[i] = Math.log10(Math.max(1, length(fieldAt(p, active))));
+      });
+      for (let j = 0; j < n; j++) {
+        // Rotazione attorno all'asse x: per simmetria assiale resta una linea di campo.
+        const th = (j / n) * Math.PI;
+        const cs = Math.cos(th);
+        const sn = Math.sin(th);
+        const s = start + j;
+        sampled.points.forEach((p, i) => {
+          const o = (s * K + i) * 3;
+          this.pts[o] = p.x * WORLD;
+          this.pts[o + 1] = p.y * cs * WORLD;
+          this.pts[o + 2] = p.y * sn * WORLD;
+        });
+        this.logE.set(logE, s * K);
+        this.len[s] = sampled.length * WORLD;
+        this.openStart[s] = line.from === null ? 1 : 0;
+        this.openEnd[s] = line.to === null ? 1 : 0;
+        this.owner[s] = seed.charge;
+        this.srcX[s] = charges[seed.charge]!.pos.x * WORLD;
+        this.exists[s] = 1;
+      }
+    }
+  }
+
+  /** Fa avanzare le particelle e aggiorna posizioni e alpha. */
+  advance(f: FlowFrame): void {
     const { perLine } = this.cfg;
-    for (let j = 0; j < this.lines; j++) {
-      const L = this.len[j]!;
+    const fade = f.snap ? 1 : 1 - Math.exp(-5 * f.dt);
+    const step = f.dt * this.dirSign;
+    const pingPhase = (f.time % PING_PERIOD) / PING_PERIOD;
+    const pingR = pingPhase * PING_PERIOD * PING_SPEED - 0.4;
+    const pingGain = f.ping ? 1.5 * (1 - pingPhase) : 0;
+
+    for (let s = 0; s < this.slots; s++) {
+      const target = this.exists[s]
+        ? clamp(this.lineTarget[this.owner[s]!]! / 2 - this.rank[this.slotSeed[s]!]!, 0, 1)
+        : 0;
+      const pres = (this.presence[s]! += (target - this.presence[s]!) * fade);
+      const p0 = s * perLine;
+      if (pres < 0.003) {
+        if (this.alphas[p0] !== 0) this.alphas.fill(0, p0, p0 + perLine);
+        continue;
+      }
+      const L = this.len[s]!;
+      const sx = this.srcX[s]!;
       for (let k = 0; k < perLine; k++) {
-        const p = j * perLine + k;
+        const p = p0 + k;
         let u = this.u[p]!;
-        const f = u * (K - 1);
-        const i0 = Math.min(K - 2, Math.floor(f));
-        if (dt > 0 && L > 0) {
-          u += (dt * this.speed[j * K + i0]!) / L;
-          if (u >= 1) u -= 1;
+        if (step !== 0 && L > 0) {
+          const i0 = Math.min(K - 2, Math.floor(u * (K - 1)));
+          const e = this.logE[s * K + i0]! + this.logOffset;
+          u += (step * (0.25 + 0.22 * clamp(e - 4, 0, 4.5))) / L;
+          u -= Math.floor(u);
           this.u[p] = u;
         }
         const g = u * (K - 1);
         const i = Math.min(K - 2, Math.floor(g));
         const t = g - i;
-        const a = (j * K + i) * 3;
+        const a = (s * K + i) * 3;
         const b = a + 3;
         const o = p * 3;
-        this.positions[o] = this.pts[a]! + (this.pts[b]! - this.pts[a]!) * t;
-        this.positions[o + 1] = this.pts[a + 1]! + (this.pts[b + 1]! - this.pts[a + 1]!) * t;
-        this.positions[o + 2] = this.pts[a + 2]! + (this.pts[b + 2]! - this.pts[a + 2]!) * t;
-        // Dissolvenza alle estremità: lunga verso l'infinito, breve sulle cariche.
-        const fadeIn = this.openStart[j] ? ramp(u / 0.25) : ramp(u / 0.03);
-        const fadeOut = this.openEnd[j] ? ramp((1 - u) / 0.3) : ramp((1 - u) / 0.03);
-        this.alphas[p] = this.bright[j * K + i]! * fadeIn * fadeOut;
+        const x = this.pts[a]! + (this.pts[b]! - this.pts[a]!) * t;
+        const y = this.pts[a + 1]! + (this.pts[b + 1]! - this.pts[a + 1]!) * t;
+        const z = this.pts[a + 2]! + (this.pts[b + 2]! - this.pts[a + 2]!) * t;
+        this.positions[o] = x;
+        this.positions[o + 1] = y;
+        this.positions[o + 2] = z;
+        // Luminosità: cresce con log|E|, sfuma alle estremità (lunga verso l'infinito).
+        const e = this.logE[s * K + i]! + this.logOffset;
+        const bright = 0.22 + 0.78 * clamp((e - 4) / 3.5, 0, 1);
+        const fadeIn = this.openStart[s] ? ramp(u / 0.25) : ramp(u / 0.03);
+        const fadeOut = this.openEnd[s] ? ramp((1 - u) / 0.3) : ramp((1 - u) / 0.03);
+        // Fronte del campo e impulso: dipendono dalla distanza dalla carica di partenza.
+        const d = Math.hypot(x - sx, y, z);
+        const front = ramp((f.reach - d) / 1.2);
+        const dp = (d - pingR) / 0.5;
+        const ping = pingGain > 0 ? 1 + pingGain * Math.exp(-dp * dp) : 1;
+        this.alphas[p] = bright * fadeIn * fadeOut * pres * front * ping;
       }
     }
   }
 }
 
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const ramp = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const smooth = (t: number): number => ramp(t);
+
+function bitReverse(v: number, bits: number): number {
+  let r = 0;
+  for (let i = 0; i < bits; i++) r = (r << 1) | ((v >> i) & 1);
+  return r;
+}
 
 /** Ricampiona una linea in K punti equidistanti lungo l'arco. */
-function resample(line: FieldLine): (FieldLine & { length: number }) | null {
+function resample(line: FieldLine): { points: Vec3[]; length: number } | null {
   const src = line.points;
   if (src.length < 2) return null;
   const cum = [0];
-  for (let i = 1; i < src.length; i++) cum.push(cum[i - 1]! + length(sub3(src[i]!, src[i - 1]!)));
+  for (let i = 1; i < src.length; i++) {
+    const a = src[i - 1]!;
+    const b = src[i]!;
+    cum.push(cum[i - 1]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+  }
   const total = cum.at(-1)!;
   if (!(total > 0)) return null;
   const points: Vec3[] = [];
@@ -164,7 +290,5 @@ function resample(line: FieldLine): (FieldLine & { length: number }) | null {
     const b = src[s + 1]!;
     points.push(vec(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t));
   }
-  return { points, from: line.from, to: line.to, length: total };
+  return { points, length: total };
 }
-
-const sub3 = (a: Vec3, b: Vec3): Vec3 => vec(a.x - b.x, a.y - b.y, a.z - b.z);

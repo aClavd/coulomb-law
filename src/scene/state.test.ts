@@ -44,3 +44,13 @@ describe('dampState', () => {
     expect(a.q1).toBeCloseTo(b.q1, 10);
   });
 });
+
+describe('dampState con velocità per chiave', () => {
+  it('una chiave più lenta resta indietro, le altre no', () => {
+    const a = { ...INITIAL_STATE, q1: 0, reach: 0 };
+    const b = { ...INITIAL_STATE, q1: 1, reach: 1 };
+    const s = dampState(a, b, 0.2, 6, { reach: 1.6 });
+    expect(s.q1).toBeCloseTo(1 - Math.exp(-1.2), 10);
+    expect(s.reach).toBeCloseTo(1 - Math.exp(-0.32), 10);
+  });
+});

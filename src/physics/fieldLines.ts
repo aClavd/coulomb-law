@@ -24,6 +24,13 @@ export interface FieldLineOptions {
   readonly linesPerMicroC: number;
   readonly minLines: number;
   readonly maxLines: number;
+  /**
+   * Semi fissi: ogni carica riceve esattamente questo numero di linee, agli
+   * angoli (k + ½)/n · 2π (simmetrici rispetto all'asse x), qualunque sia |q|.
+   * Serve all'animazione: le linee non cambiano posto quando cambia q, e la
+   * densità "∝ |q|" la decide chi disegna (accendendo un sottoinsieme).
+   */
+  readonly fixedSeeds?: number;
 }
 
 export interface FieldLine {
@@ -33,6 +40,8 @@ export interface FieldLine {
   readonly from: number | null;
   /** Indice della carica in cui la linea entra (null se va "all'infinito"). */
   readonly to: number | null;
+  /** Carica da cui è partito il tracciamento e indice del seme attorno a essa. */
+  readonly seed?: { readonly charge: number; readonly index: number };
 }
 
 /** Quante linee disegnare per una carica: proporzionale a |q|, con limiti. */
@@ -130,19 +139,19 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
   const stop2 = o.stopRadius * o.stopRadius;
 
   for (const { c, i } of order) {
-    const n = lineCount(c.q, o);
+    const n = o.fixedSeeds ?? lineCount(c.q, o);
     const dir = Math.sign(c.q);
 
     // Allinea le linee all'asse verso la carica più vicina, così il disegno
     // è simmetrico. Per cariche dello stesso segno sfasiamo di mezzo passo
     // (sull'asse c'è il punto di campo nullo).
-    let phase = 0;
+    let phase = o.fixedSeeds ? Math.PI / n : 0;
     let nearest: Charge | null = null;
     for (const [j, other] of charges.entries()) {
       if (j === i || other.q === 0) continue;
       if (!nearest || distance(other.pos, c.pos) < distance(nearest.pos, c.pos)) nearest = other;
     }
-    if (nearest) {
+    if (nearest && !o.fixedSeeds) {
       phase = Math.atan2(nearest.pos.y - c.pos.y, nearest.pos.x - c.pos.x);
       if (Math.sign(nearest.q) === dir) phase += Math.PI / n;
     }
@@ -178,8 +187,9 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
 
       if (end !== null && done.has(end)) continue; // già disegnata dall'altra carica
 
-      if (dir > 0) lines.push({ points: pts, from: i, to: end });
-      else lines.push({ points: pts.reverse(), from: end, to: i });
+      const seed = { charge: i, index: k };
+      if (dir > 0) lines.push({ points: pts, from: i, to: end, seed });
+      else lines.push({ points: pts.reverse(), from: end, to: i, seed });
     }
     done.add(i);
   }
@@ -212,7 +222,7 @@ export function revolveFieldLines(lines: readonly FieldLine[], copies: number): 
     for (let j = 0; j < n; j++) {
       const angle = (j / n) * Math.PI;
       const points = j === 0 ? line.points : line.points.map((p) => rotateAboutAxis(p, ZERO, axis, angle));
-      out3d.push({ points, from: line.from, to: line.to });
+      out3d.push({ points, from: line.from, to: line.to, seed: line.seed });
     }
   }
   return out3d;
