@@ -119,7 +119,7 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), camYaw, camPitch, camDist,
 | Linee di campo | calcolate con `traceFieldLines` nel piano z = 0 e **ruotate attorno all'asse delle cariche** (il campo di due cariche ha simmetria assiale, quindi è fisicamente corretto in 3D); su ogni linea scorrono particelle `--particle` nel verso di **E** (da + a −), velocità ∝ log\|E\| |
 | Polvere | ~300 punti sparsi lontani, statici, 1–2 px, `--particle` al 30%: danno profondità (Quantum) |
 | Forze | dal capitolo 02: due frecce fatte di punti, colore della carica su cui agiscono, lunghezza con `logScale` (0,01–30 N → 0,4–1,7 unità; × 0,6 su mobile), una luce che scorre verso la punta. Stanno sempre sul lato esterno della carica: con l'attrazione la punta tocca il guscio da fuori |
-| Cursore | solo mouse, da 760 px in su, movimento consentito: la camera ruota di ±4° / ±2,5° seguendo il cursore (smorzata), e le particelle del campo entro ~110 px si illuminano (sonda). Non cambia lo stato né le letture |
+| Cursore | solo mouse, da 760 px in su, movimento consentito: la camera gira attorno alle cariche seguendo il cursore (±25° in orizzontale, ±15° in verticale, smorzata): le cariche restano ferme al centro e cambia la prospettiva, e le particelle del campo entro ~110 px si illuminano (sonda). Non cambia lo stato né le letture |
 
 Dettagli tecnici:
 - `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
