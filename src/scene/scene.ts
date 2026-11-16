@@ -32,6 +32,7 @@ const REACH_SPAN = 8;
 const POINTER_YAW = 4;
 const POINTER_PITCH = 2.5;
 const PROBE_RADIUS = 110;
+const SHELL_PROBE = 1.5;
 
 const neutral = new THREE.Color(COLORS.neutral);
 const warm = new THREE.Color(COLORS.positive);
@@ -64,6 +65,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const uTime = { value: 0 };
   const uGather = { value: 0 };
   const uDim = { value: 1 };
+
+  const uProbe = { value: new THREE.Vector2(-1e4, -1e4) };
+  const uViewport = { value: new THREE.Vector2(1, 1) };
+  const uProbeOn = { value: 0 };
+  // Raggio della sonda in pixel del buffer: per i gusci è più ampio, così la
+  // carica "sente" il cursore già quando ci si avvicina.
+  const uProbeRadius = { value: PROBE_RADIUS };
+  const uShellProbeRadius = { value: PROBE_RADIUS * SHELL_PROBE };
 
   // ── Gusci delle due cariche ──────────────────────────────────────────────
   const makeShell = (n: number) => {
@@ -110,7 +119,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       vertexShader: shellVertex,
       fragmentShader: pointFragment,
       uniforms: {
-        uScale, uMinSize, uTime, uGather, uDim,
+        uScale, uMinSize, uTime, uGather, uDim, uProbe, uViewport, uProbeOn,
+        uProbeRadius: uShellProbeRadius,
+        uPull: { value: 0.25 },
         uCenter: { value: new THREE.Vector3() },
         uRadius: { value: 0.3 },
         uColor: { value: new THREE.Color() },
@@ -139,12 +150,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   flowGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(flow.alphas.length).fill(0.04), 1));
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
   flowGeo.setDrawRange(0, flow.count);
-  const uProbe = { value: new THREE.Vector2(-1e4, -1e4) };
-  const uViewport = { value: new THREE.Vector2(1, 1) };
-  const uProbeOn = { value: 0 };
-  const uProbeRadius = { value: PROBE_RADIUS };
   const flowUniforms = {
     uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius,
+    uPull: { value: 0.12 },
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
   };
@@ -284,6 +292,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uMinSize.value = 1.2 * dpr;
     uViewport.value.set(w * dpr, h * dpr);
     uProbeRadius.value = PROBE_RADIUS * dpr;
+    uShellProbeRadius.value = PROBE_RADIUS * SHELL_PROBE * dpr;
     bufferDpr = dpr;
     dirty = true;
   };

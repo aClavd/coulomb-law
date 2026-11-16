@@ -10,6 +10,26 @@ const sizeChunk = /* glsl */ `
   vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
 `;
 
+/**
+ * "Sonda" del cursore (dopo aver calcolato gl_Position): i punti vicini al
+ * cursore, misurati sullo schermo in pixel, si illuminano e vengono attirati
+ * verso di esso di una frazione uPull della distanza. Solo effetto visivo.
+ */
+const probeUniforms = /* glsl */ `
+  uniform vec2 uProbe;      // cursore in pixel del buffer (origine in basso a sinistra)
+  uniform vec2 uViewport;   // dimensioni del buffer in pixel
+  uniform float uProbeOn;   // 0 = spenta, 1 = accesa
+  uniform float uProbeRadius;
+  uniform float uPull;
+`;
+const probeChunk = /* glsl */ `
+  vec2 screen = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
+  vec2 toProbe = uProbe - screen;
+  float pd = length(toProbe) / uProbeRadius;
+  float probe = uProbeOn * exp(-pd * pd);
+  gl_Position.xy += toProbe * (uPull * probe) / uViewport * 2.0 * gl_Position.w;
+`;
+
 export const pointVertex = /* glsl */ `
   attribute float aSize;
   attribute float aAlpha;
@@ -36,18 +56,13 @@ export const flowVertex = /* glsl */ `
   attribute float aAlpha;
   uniform float uScale;
   uniform float uMinSize;
-  uniform vec2 uProbe;      // cursore in pixel del buffer (origine in basso a sinistra)
-  uniform vec2 uViewport;   // dimensioni del buffer in pixel
-  uniform float uProbeOn;   // 0 = spenta, 1 = accesa
-  uniform float uProbeRadius;
+  ${probeUniforms}
   varying float vAlpha;
   void main() {
     if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    vec2 screen = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
-    float d = length(screen - uProbe) / uProbeRadius;
-    float probe = uProbeOn * exp(-d * d);
+    ${probeChunk}
     vAlpha = aAlpha * (1.0 + 3.0 * probe);
     float px = aSize * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
     gl_PointSize = max(px, uMinSize);
@@ -68,6 +83,7 @@ export const shellVertex = /* glsl */ `
   uniform float uGather;
   uniform vec3 uCenter;
   uniform float uRadius;
+  ${probeUniforms}
   varying float vAlpha;
   void main() {
     // "Respiro": il raggio oscilla del ±3% con un periodo di 6 s, sfasato per direzione.
@@ -80,7 +96,12 @@ export const shellVertex = /* glsl */ `
     vec3 p = mix(aScatter + drift, shell, g);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    vAlpha = aAlpha * mix(0.55, 1.0, g);
+    // La carica reagisce al cursore: i punti del guscio ne sono attirati,
+    // con un tremolio proprio, e si accendono.
+    ${probeChunk}
+    vec2 jitter = vec2(sin(uTime * 7.0 + aRand * 40.0), cos(uTime * 6.0 + aRand * 31.0)) * 4.0 * probe * g;
+    gl_Position.xy += jitter / uViewport * 2.0 * gl_Position.w;
+    vAlpha = aAlpha * mix(0.55, 1.0, g) * (1.0 + 1.6 * probe * g);
     ${sizeChunk}
   }
 `;
