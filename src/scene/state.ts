@@ -1,3 +1,5 @@
+import { pairMaxForSingle } from './framing';
+
 /**
  * Stato della scena fissa. Lo scroll sceglie uno stato "bersaglio" interpolando
  * tra keyframe; il render loop lo insegue con uno smorzamento esponenziale.
@@ -46,8 +48,9 @@ export const INITIAL_STATE: SceneState = {
   dim: 0,
   reach: 0.12,
   forces: 0,
-  frameRef: 0.2,
-  pairMax: 0.45,
+  // Titolo e capitolo 01: carica sola, inquadrata grande (22,5% della larghezza).
+  frameRef: 0,
+  pairMax: pairMaxForSingle(1, 0.225),
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */

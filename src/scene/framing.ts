@@ -98,14 +98,19 @@ export const arrowVisibility = (s: SceneState, gather = 1): number =>
   Math.max(0, s.forces * Math.min(1, s.q2Visible * 2 - 1) * Math.max(0, (gather - 0.5) * 2));
 
 // ── Composizione: i punti che devono stare nel frame ───────────────────────
-/** Direzioni su una sfera: 6 assi + 8 diagonali, gonfiate del 4% (la proiezione è un po' più larga, e i punti hanno una dimensione). */
+/** Margine sulle sfere: la proiezione è un po' più larga, e i punti hanno una dimensione. */
+const INFLATE = 1.04;
+/** Raggio dei gusci della coppia di riferimento: fisso (2 µC), così la camera non insegue la grandezza delle cariche. */
+const REF_RADIUS = shellRadius(2);
+
+/** Direzioni su una sfera: 6 assi + 8 diagonali, gonfiate di INFLATE. */
 const SPHERE_DIRS: P3[] = (() => {
   const d: P3[] = [
     [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
   ];
   const k = 1 / Math.sqrt(3);
   for (const x of [-k, k]) for (const y of [-k, k]) for (const z of [-k, k]) d.push([x, y, z]);
-  return d.map(([x, y, z]) => [x * 1.04, y * 1.04, z * 1.04] as P3);
+  return d.map(([x, y, z]) => [x * INFLATE, y * INFLATE, z * INFLATE] as P3);
 })();
 
 const sphere = (cx: number, r: number, out: P3[]) => {
@@ -123,7 +128,8 @@ export interface Composition {
 
 /**
  * Cariche + frecce dello stato, unite a una coppia di riferimento larga
- * `frameRef` (m) centrata sulla composizione: se le cariche si avvicinano la
+ * `frameRef` (m, con gusci di raggio fisso) centrata sulla composizione
+ * (frameRef = 0: un solo guscio di riferimento, per la carica sola): se le cariche si avvicinano la
  * camera non zooma (si vede che si avvicinano), se si allontanano si allarga.
  * La seconda carica entra con continuità (q2Visible), così la camera non salta.
  */
@@ -153,11 +159,20 @@ export function composition(s: SceneState, gather = 1): Composition {
   const cx = (lo + hi) / 2;
   // Coppia di riferimento: due gusci a ±frameRef/2 dal centro.
   const half = (s.frameRef / 2) * WORLD;
-  const rr = Math.max(r1, r2);
+  const rr = REF_RADIUS;
   const ref: P3[] = [];
   sphere(cx - half, rr, ref);
   sphere(cx + half, rr, ref);
   return { points: [...points, ...ref], pair: [...pair, ...ref], cx };
+}
+
+/**
+ * Carica sola (frameRef = 0): `pairMax` per cui il guscio di una carica da
+ * `uC` µC occupa `fraction` della larghezza. Il tetto si applica al più largo
+ * tra il guscio vero e quello di riferimento (gonfiati di INFLATE).
+ */
+export function pairMaxForSingle(uC: number, fraction: number): number {
+  return (fraction * INFLATE * Math.max(shellRadius(uC), REF_RADIUS)) / shellRadius(uC);
 }
 
 // ── Proiezione (come PerspectiveCamera + lookAt + setViewOffset) ──────────

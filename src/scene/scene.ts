@@ -97,6 +97,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // Raggio della sonda in pixel del buffer: per i gusci è più ampio, così la
   // carica "sente" il cursore già quando ci si avvicina.
   const uProbeRadius = { value: PROBE_RADIUS };
+  /** Dimensione massima delle particelle del campo sullo schermo (px del buffer). */
+  const uMaxSize = { value: 7 };
   const uShellProbeRadius = { value: PROBE_RADIUS * SHELL_PROBE };
 
   // ── Gusci delle due cariche ──────────────────────────────────────────────
@@ -146,6 +148,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       uniforms: {
         uScale, uMinSize, uTime, uGather, uDim, uProbe, uViewport, uProbeOn,
         uProbeRadius: uShellProbeRadius,
+        uMaxSize: { value: 1e4 },
         uPull: { value: 0 },
         uCenter: { value: new THREE.Vector3() },
         uRadius: { value: 0.3 },
@@ -176,7 +179,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
   flowGeo.setDrawRange(0, flow.count);
   const flowUniforms = {
-    uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius,
+    uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius, uMaxSize,
     uPull: { value: 0.12 },
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
@@ -312,6 +315,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     if (!frameSet) freeArea = freeAreaTarget = defaultFrame(w, h);
     uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     uMinSize.value = 1.2 * dpr;
+    uMaxSize.value = 7 * dpr;
     uViewport.value.set(w * dpr, h * dpr);
     uProbeRadius.value = PROBE_RADIUS * dpr;
     uShellProbeRadius.value = PROBE_RADIUS * SHELL_PROBE * dpr;
@@ -424,7 +428,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // Il timestamp di rAF può precedere il performance.now() letto al montaggio:
+    // il primo dt può essere negativo (anche di secondi). Va limitato a [0, 50 ms].
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
 
     const next = reduced ? target : dampState(shown, target, dt, 6, DAMP_RATES);
@@ -494,7 +500,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         return screenBox([[a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]], fit, view)!;
       });
       const pairW = Math.max(...charges.map((c) => c.right)) - Math.min(...charges.map((c) => c.left));
-      return { charges, arrows: arrowBoxes, frame: freeArea, pairFraction: pairW / view.width };
+      return { charges, arrows: arrowBoxes, frame: freeArea, pairFraction: pairW / view.width, dist: fit.dist, offX: fit.offX };
     };
     Object.assign(window, {
       /** Stato mostrato e inquadratura attuale (cursore compreso). */

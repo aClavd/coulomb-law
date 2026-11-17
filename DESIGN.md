@@ -79,12 +79,13 @@ Scala:
 - **Scena: inquadratura nello spazio libero** (`src/scene/framing.ts`, puro e testato; `src/scene/freeArea.ts` misura la pagina).
   - **Spazio libero:** su desktop va dal bordo destro della colonna di testo al bordo sinistro del pannello letture, sotto l'indicatore di capitolo, con 12 px di margine. Su mobile è tutta la larghezza, tra la fascia dell'indicatore e il 44% dell'altezza (dove inizia il testo). Su tablet stretto, se tra testo e pannello resta meno del 30%, è lo spazio a destra del testo e sopra il pannello. Si rimisura a ogni `ScrollTrigger.refresh` e con un `ResizeObserver` (la barra di scorrimento che compare dopo l'intro sposta il pannello).
   - **Inquadratura:** a ogni frame si cercano la distanza della camera e lo spostamento dell'immagine (`setViewOffset`) per cui cariche **e** frecce delle forze stanno nello spazio libero, il più grandi possibile. La camera che segue il cursore cambia la prospettiva, e l'inquadratura si riadatta di conseguenza.
-  - **Coppia di riferimento** (`frameRef`, 20 cm nei capitoli): se le cariche sono più vicine la camera non zooma, così si vede che si avvicinano; se sono più lontane si allarga.
+  - **Coppia di riferimento** (`frameRef`, 20 cm nei capitoli 02–03, gusci di raggio fisso pari a quello di 2 µC): se le cariche sono più vicine la camera non zooma, così si vede che si avvicinano; se sono più lontane si allarga.
+  - **Capitolo 01 (e titolo):** `frameRef = 0` e tetto calcolato blocco per blocco (`pairMaxForSingle`), quindi la carica sola occupa il 22–25% della larghezza su desktop (22,5% a +1 µC, 25% a +4 µC, 23,6% a −2 µC) e il 32% su mobile. `frameRef` e `pairMax` sono parametri dello stato, quindi rispettano i plateau: la camera si muove solo nel vuoto tra due blocchi, e si allontana fino alla coppia solo tra il capitolo 01 e il 02 (verificato: la camera è identica in ogni punto di ogni banda di lettura, a 1440×900, 1280×720 e 375×812).
+  - Con la camera vicina, le particelle del campo sfumano sotto ~2 unità di profondità e hanno un tetto di 7 px (× densità di pixel) sullo schermo: niente macchie in primo piano.
   - **Tetto** (`pairMax`): la coppia non supera il 45% della larghezza (60% nel laboratorio).
   - **Risultato misurato:**
     - capitoli 02–03 a 20–30 cm: coppia al 35–38% a 1280×720 e 1440×900, 44–45% a 375×812;
     - capitolo 03 a 15 e 7,5 cm: 34% e 22%, volutamente (riferimento fisso);
-    - capitolo 01, una carica sola: ~10–12%;
     - laboratorio a riposo: 38–42% su desktop, 59% su mobile.
   - **Verifica:** nessuna carica e nessuna freccia tocca testo, pannello o indicatore a 1440×900, 1280×720 e 375×812, controllando tutta la pagina a passi di 1/8 di schermo e il cursore ai quattro angoli.
   - Il cambio di spazio libero (ingresso nel laboratorio, resize) è smorzato come lo stato.

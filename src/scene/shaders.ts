@@ -21,6 +21,7 @@ const probeUniforms = /* glsl */ `
   uniform float uProbeOn;   // 0 = spenta, 1 = accesa
   uniform float uProbeRadius;
   uniform float uPull;
+  uniform float uMaxSize;
 `;
 const probeChunk = /* glsl */ `
   vec2 screen = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
@@ -64,8 +65,12 @@ export const flowVertex = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     ${probeChunk}
     vAlpha = aAlpha * (1.0 + 3.0 * probe);
+    // Con la camera vicina (carica sola grande) le particelle che passano
+    // accanto all'obiettivo diventerebbero macchie: sfumano sotto ~2 unità di
+    // profondità e la loro dimensione sullo schermo ha un tetto.
+    vAlpha *= smoothstep(0.7, 2.2, -mv.z);
     float px = aSize * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
-    gl_PointSize = max(px, uMinSize);
+    gl_PointSize = clamp(px, uMinSize, uMaxSize);
     vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
   }
 `;

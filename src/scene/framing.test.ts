@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
-import { WORLD, arrowSpans, composition, fitCamera, screenBox, shellRadius, toScreen, type Rect, type View } from './framing';
+import { WORLD, arrowSpans, composition, fitCamera, pairMaxForSingle, screenBox, shellRadius, toScreen, type Rect, type View } from './framing';
 
 const pairState = (patch: Partial<SceneState> = {}): SceneState => ({
-  ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.1, x2: 0.1, forces: 1, ...patch,
+  ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.1, x2: 0.1, forces: 1, frameRef: 0.2, pairMax: 0.45, ...patch,
 });
 const view = (patch: Partial<View> = {}): View => ({ yaw: 6, pitch: 14, fov: 35, width: 1280, height: 720, ...patch });
 const frame: Rect = { left: 456, right: 1000, top: 70, bottom: 704 };
@@ -99,4 +99,22 @@ describe('fitCamera', () => {
     expect(near.dist).toBeCloseTo(ref.dist, 6);
     expect(far.dist).toBeGreaterThan(ref.dist * 1.1);
   });
+});
+
+describe('carica sola (capitolo 01)', () => {
+  const wide: Rect = { left: 532, right: 1124, top: 60, bottom: 888 };
+  const v = view({ width: 1440, height: 900, yaw: 0, pitch: 12 });
+  for (const [q, pct] of [[1, 0.225], [4, 0.25], [-2, 0.24]] as const) {
+    it(`${q} µC occupa il ${pct * 100}% della larghezza`, () => {
+      const s = { ...INITIAL_STATE, q1: q, frameRef: 0, pairMax: pairMaxForSingle(q, pct) };
+      const c = composition(s);
+      const fit = fitCamera(c, v, wide, s.pairMax);
+      const r = shellRadius(q);
+      const pts: [number, number, number][] = [[-r, 0, 0], [r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]];
+      const box = screenBox(pts, fit, v)!;
+      expect((box.right - box.left) / v.width).toBeCloseTo(pct, 2);
+      expect(box.left).toBeGreaterThanOrEqual(wide.left);
+      expect(box.right).toBeLessThanOrEqual(wide.right);
+    });
+  }
 });
