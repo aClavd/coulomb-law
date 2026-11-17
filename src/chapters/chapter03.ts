@@ -4,9 +4,16 @@ import { chapterLabel, giantWord } from './common';
 import { lawGraphMarkup } from './lawGraph';
 
 /**
- * Capitolo 03 · La legge. Coppia +2 / −2 µC: prima a 30 cm, poi r si dimezza
+ * Capitolo 03 · La legge. Coppia +2 / +2 µC: prima a 30 cm, poi r si dimezza
  * due volte (15 e 7,5 cm) mentre il grafico F(r) resta fermo (sticky) e un
  * punto segue la distanza mostrata dalla scena.
+ *
+ * Frecce in scala lineare (arrowLinear = 1): la parte fuori dalla carica è
+ * proporzionale a F (×1, ×4, ×16) e un segno fantasma resta alla lunghezza
+ * di 30 cm. Stesso segno, così le frecce puntano verso l'esterno e hanno
+ * spazio per crescere. frameRef 0,37 m: il riferimento dell'inquadratura
+ * contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo
+ * e la crescita delle frecce si vede davvero.
  *
  * I tre marcatori dentro .law-scrub sono punti: il plateau di un punto a
  * quota T va da T − 70svh a T − 30svh di scroll (vedi plateauKeyframes).
@@ -15,14 +22,14 @@ import { lawGraphMarkup } from './lawGraph';
  * 15 → 7,5 tra W+115 e W+150, poi 7,5 fermo fino all'uscita (span).
  */
 const at = (cm: number) => ({ x1: -cm / 200, x2: cm / 200 });
-const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(-2), 0.3));
+const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(2), 0.3));
 const kSci = formatSci(K, '', 3).trim();
 
 export const chapter03Markup = `
   <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
     ${giantWord('1/r²', true)}
     <div class="chapter-col">
-      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: -2, ...at(30), forces: 1, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.37, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}
         <h2 id="c03-title">Una riga per la forza</h2>
         <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
@@ -33,7 +40,7 @@ export const chapter03Markup = `
           <div><dt>|q₁ q₂|</dt><dd>il prodotto delle cariche, in C²: raddoppi una carica, raddoppia F</dd></div>
           <div><dt>r²</dt><dd>il quadrato della distanza, in m²</dd></div>
         </dl>
-        <p>Con ±2 µC a 30 cm la forza vale ${formatSci(F30, 'N')}. Ora avviciniamo le cariche.</p>
+        <p>Due cariche da +2 µC a 30 cm: la forza vale ${formatSci(F30, 'N')}. Qui le frecce sono in scala lineare: la parte fuori dalla carica è proporzionale alla forza, e il trattino chiaro ne segna la lunghezza a 30 cm. Ora avviciniamo le cariche.</p>
       </div>
 
       <div class="law-scrub">
@@ -43,7 +50,7 @@ export const chapter03Markup = `
         <div class="law-sticky">
           <div class="law-sticky-inner" data-block>
             <h3>Metà distanza, quattro volte la forza</h3>
-            <p>Da 30 a 15 cm la forza non raddoppia: diventa <strong>quattro</strong> volte più grande, perché r compare al quadrato. Dimezza ancora, a 7,5 cm, e si moltiplica di nuovo per quattro: sedici volte in tutto.</p>
+            <p>Da 30 a 15 cm la forza non raddoppia: diventa <strong>quattro</strong> volte più grande, perché r compare al quadrato. Dimezza ancora, a 7,5 cm, e si moltiplica di nuovo per quattro: sedici volte in tutto. Le frecce, rispetto al trattino chiaro, fanno lo stesso.</p>
             ${lawGraphMarkup}
           </div>
         </div>

@@ -2,14 +2,17 @@ import * as THREE from 'three';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
 import {
+  GHOST_HALF,
   HEAD_ANGLE,
   HEAD_LEN,
+  arrowPoints,
   arrowSpans,
   arrowVisibility,
   composition,
   fitCamera,
   screenBox,
   shellRadius,
+  toScreen,
   type Fit,
   type Rect,
   type View,
@@ -200,21 +203,22 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   );
 
   // ── Frecce delle forze (dal capitolo 02) ────────────────────────────────
-  // Fatte di punti come il resto della scena. Stanno sempre sul lato esterno
-  // della carica: con l'attrazione la punta tocca il guscio da fuori, così da
-  // vicino la freccia non attraversa l'altra carica.
-  const SHAFT = 56;
+  // Fatte di punti come il resto della scena. Partono dal centro della carica
+  // su cui agiscono e puntano nel verso della forza (geometria in framing.ts);
+  // il tratto dentro il guscio è attenuato.
+  const SHAFT = 72;
   const HEAD = 12;
   const ARROW_N = SHAFT + 2 * HEAD;
-  const makeArrow = () => {
-    const pos = new Float32Array(ARROW_N * 3);
-    const alpha = new Float32Array(ARROW_N);
+  const GHOST_N = 14;
+  const makeArrow = (n = ARROW_N, size = 0.036) => {
+    const pos = new Float32Array(n * 3);
+    const alpha = new Float32Array(n);
     const geo = new THREE.BufferGeometry();
     const pAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
     const aAttr = new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', pAttr);
     geo.setAttribute('aAlpha', aAttr);
-    geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(ARROW_N).fill(0.036), 1));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
     const uniforms = { uScale, uMinSize, uDim, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
     rig.add(
@@ -234,15 +238,21 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return { pos, alpha, pAttr, aAttr, uniforms };
   };
   const arrows = [makeArrow(), makeArrow()] as const;
+  // Segni fantasma (scala lineare, cap. 03): lunghezza della freccia a 30 cm, in grigio.
+  const ghosts = [makeArrow(GHOST_N, 0.03), makeArrow(GHOST_N, 0.03)] as const;
+  for (const g of ghosts) g.uniforms.uColor.value.set(COLORS.particle);
 
-  /** Freccia da `tail` a `tip` (x in unità di scena, sull'asse delle cariche). */
-  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, time: number, sy: number, sz: number) => {
+  /** Freccia da `tail` (centro della carica, raggio r) a `tip` (x in unità di scena, sull'asse). */
+  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, r: number, time: number, sy: number, sz: number) => {
     const dir = Math.sign(tip - tail) || 1;
     for (let i = 0; i < SHAFT; i++) {
       const t = i / (SHAFT - 1);
-      a.pos.set([tail + (tip - tail) * t, 0, 0], i * 3);
+      const x = tail + (tip - tail) * t;
+      a.pos.set([x, 0, 0], i * 3);
       // Una luce che scorre verso la punta: mostra il verso anche da lontano.
-      a.alpha[i] = 0.4 + 0.35 * (0.5 + 0.5 * Math.cos((t - ((time * 0.6) % 1)) * Math.PI * 2));
+      const glow = 0.4 + 0.35 * (0.5 + 0.5 * Math.cos((t - ((time * 0.6) % 1)) * Math.PI * 2));
+      // Dentro il guscio la freccia c'è (parte dal centro) ma resta in secondo piano.
+      a.alpha[i] = Math.abs(x - tail) < r ? glow * 0.3 : glow;
     }
     for (let h = 0; h < HEAD; h++) {
       const back = (HEAD_LEN * (h + 1)) / HEAD;
@@ -257,6 +267,17 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     }
     a.pAttr.needsUpdate = true;
     a.aAttr.needsUpdate = true;
+  };
+
+  /** Segno fantasma: trattino perpendicolare all'asse in x, rivolto alla camera (sy, sz). */
+  const drawGhost = (g: ReturnType<typeof makeArrow>, x: number, sy: number, sz: number) => {
+    for (let i = 0; i < GHOST_N; i++) {
+      const w = ((i / (GHOST_N - 1)) * 2 - 1) * GHOST_HALF;
+      g.pos.set([x, w * sy, w * sz], i * 3);
+      g.alpha[i] = 0.55;
+    }
+    g.pAttr.needsUpdate = true;
+    g.aAttr.needsUpdate = true;
   };
 
   // ── Polvere: punti lontani e fermi che danno profondità ─────────────────
@@ -401,13 +422,17 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     hz /= hn;
     arrows.forEach((a, i) => {
       const span = spans[i];
+      const g = ghosts[i]!;
       if (!span) {
         a.uniforms.uOpacity.value = 0;
+        g.uniforms.uOpacity.value = 0;
         return;
       }
-      drawArrow(a, span.tail, span.tip, uTime.value, hy, hz);
+      drawArrow(a, span.tail, span.tip, span.r, uTime.value, hy, hz);
       chargeColor(a.uniforms.uColor.value, span.q);
       a.uniforms.uOpacity.value = Math.min(1, showF);
+      if (span.ghostAlpha > 0.01) drawGhost(g, span.ghost, hy, hz);
+      g.uniforms.uOpacity.value = span.ghostAlpha > 0.01 ? span.ghostAlpha : 0;
     });
 
     // Camera: inquadratura automatica nello spazio libero tra testo e pannello.
@@ -493,14 +518,19 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       };
       const charges = [sphereBox(s.x1, s.q1)];
       if (s.q2Visible > 0.5) charges.push(sphereBox(s.x2, s.q2));
-      const arrowBoxes = arrowSpans(s, Math.min(1, arrowVisibility(s, gather))).map((a) => {
-        const dir = Math.sign(a.tip - a.tail) || 1;
-        const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
-        const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
-        return screenBox([[a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]], fit, view)!;
-      });
+      const spans = arrowSpans(s, Math.min(1, arrowVisibility(s, gather)));
+      const arrowBoxes = spans.map((a) => screenBox(arrowPoints(a), fit, view)!);
       const pairW = Math.max(...charges.map((c) => c.right)) - Math.min(...charges.map((c) => c.left));
-      return { charges, arrows: arrowBoxes, frame: freeArea, pairFraction: pairW / view.width, dist: fit.dist, offX: fit.offX };
+      // Per le verifiche delle frecce: centro della carica, punta e fantasma sullo schermo.
+      const arrowScreen = spans.map((a) => ({
+        center: toScreen([a.tail, 0, 0], fit, view),
+        tip: toScreen([a.tip, 0, 0], fit, view),
+        ghost: a.ghostAlpha > 0.01 ? toScreen([a.ghost, 0, 0], fit, view) : null,
+        tipX: a.tip,
+        tailX: a.tail,
+        r: a.r,
+      }));
+      return { charges, arrows: arrowBoxes, arrowScreen, frame: freeArea, pairFraction: pairW / view.width, dist: fit.dist, offX: fit.offX };
     };
     Object.assign(window, {
       /** Stato mostrato e inquadratura attuale (cursore compreso). */

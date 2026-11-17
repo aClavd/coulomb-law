@@ -26,6 +26,8 @@ export interface SceneState {
   reach: number;
   /** Visibilità delle frecce delle forze (0 = nascoste, 1 = visibili). */
   forces: number;
+  /** Scala delle frecce: 0 = logaritmica, 1 = lineare con segno fantasma a 30 cm (capitolo 03). */
+  arrowLinear: number;
   /**
    * Larghezza (m, da centro a centro) della coppia di riferimento per
    * l'inquadratura: le cariche più vicine di così non fanno zoomare la camera.
@@ -48,6 +50,7 @@ export const INITIAL_STATE: SceneState = {
   dim: 0,
   reach: 0.12,
   forces: 0,
+  arrowLinear: 0,
   // Titolo e capitolo 01: carica sola, inquadrata grande (22,5% della larghezza).
   frameRef: 0,
   pairMax: pairMaxForSingle(1, 0.225),

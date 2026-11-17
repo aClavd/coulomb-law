@@ -1,7 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
-import { WORLD, arrowSpans, composition, fitCamera, pairMaxForSingle, screenBox, shellRadius, toScreen, type Rect, type View } from './framing';
+import {
+  LINEAR_REF_EXT,
+  WORLD,
+  arrowSpans,
+  composition,
+  fitCamera,
+  pairMaxForSingle,
+  screenBox,
+  shellRadius,
+  toScreen,
+  type Rect,
+  type View,
+} from './framing';
 
 const pairState = (patch: Partial<SceneState> = {}): SceneState => ({
   ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.1, x2: 0.1, forces: 1, frameRef: 0.2, pairMax: 0.45, ...patch,
@@ -29,6 +41,48 @@ describe('frecce', () => {
         expect(far - r).toBeLessThanOrEqual(r + 1e-9);
       });
     }
+  });
+  it('partono dal centro della carica su cui agiscono', () => {
+    for (const s of [pairState(), pairState({ q2: -2 })]) {
+      const [a, b] = arrowSpans(s, 1);
+      expect(a!.tail).toBeCloseTo(s.x1 * WORLD, 12);
+      expect(b!.tail).toBeCloseTo(s.x2 * WORLD, 12);
+    }
+  });
+  it('scala logaritmica: la parte fuori dal guscio è tra 0,25 R e 1 R', () => {
+    for (const F of [pairState({ q1: 0.1, q2: 0.1, x1: -0.25, x2: 0.25 }), pairState(), pairState({ q1: 5, q2: 5, x1: -0.03, x2: 0.03 })]) {
+      for (const a of arrowSpans(F, 1)) {
+        const ext = Math.abs(a.tip - a.tail) - a.r;
+        expect(ext).toBeGreaterThanOrEqual(0.25 * a.r - 1e-9);
+        expect(ext).toBeLessThanOrEqual(a.r + 1e-9);
+        expect(a.ghostAlpha).toBe(0);
+      }
+    }
+  });
+  it('attrazione: la punta non entra mai nel guscio dell\'altra carica', () => {
+    for (const r of [0.2, 0.08, 0.06, 0.045]) {
+      const s = pairState({ q1: 3, q2: -3, x1: -r / 2, x2: r / 2 });
+      const [a, b] = arrowSpans(s, 1);
+      expect(s.x2 * WORLD - a!.tip).toBeGreaterThanOrEqual(shellRadius(-3) + 0.04 - 1e-9);
+      expect(b!.tip - s.x1 * WORLD).toBeGreaterThanOrEqual(shellRadius(3) + 0.04 - 1e-9);
+    }
+  });
+  it('scala lineare (cap. 03): la parte fuori dal guscio cresce come F, 1 : 4 : 16, fantasma a 30 cm', () => {
+    const ext = (cm: number) => {
+      const s = pairState({ q2: 2, x1: -cm / 200, x2: cm / 200, arrowLinear: 1 });
+      const [a, b] = arrowSpans(s, 1);
+      expect(Math.abs(a!.ghost - a!.tail)).toBeCloseTo(a!.r + LINEAR_REF_EXT, 12);
+      expect(a!.ghostAlpha).toBe(1);
+      expect(b!.tip - b!.tail).toBeCloseTo(a!.tail - a!.tip, 12); // terza legge: stessa lunghezza
+      return Math.abs(a!.tip - a!.tail) - a!.r;
+    };
+    expect(ext(30)).toBeCloseTo(LINEAR_REF_EXT, 9);
+    expect(ext(15) / ext(30)).toBeCloseTo(4, 9);
+    expect(ext(7.5) / ext(30)).toBeCloseTo(16, 9);
+  });
+  it('compaiono crescendo dal guscio (vis), senza salti', () => {
+    const [a] = arrowSpans(pairState(), 0.002);
+    expect(Math.abs(a!.tip - a!.tail)).toBeCloseTo(a!.r, 2);
   });
   it('nessuna freccia senza seconda carica o con forze spente', () => {
     expect(arrowSpans(pairState(), 0)).toEqual([]);

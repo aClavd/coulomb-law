@@ -51,46 +51,87 @@ export interface Fit {
 type P3 = readonly [number, number, number];
 
 // ── Frecce delle forze ─────────────────────────────────────────────────────
+// Ogni freccia parte dal centro della carica su cui agisce e punta nel verso
+// della forza. Conta la parte che sporge oltre il guscio ("est.", in unità di
+// scena): è quella che si vede. Due scale, mescolate da `arrowLinear` (0–1):
+// - logaritmica (racconto e laboratorio): est. tra 0,25 R e 1 R;
+// - lineare (capitolo 03): est. proporzionale a F, con un segno fantasma alla
+//   lunghezza che la freccia ha a 30 cm (×1, poi ×4 e ×16 dimezzando r).
+// I numeri del pannello restano quelli veri: questa è solo scala visiva.
+
 /** Mappa logaritmica del modulo della forza in [0, 1] (solo per il disegno). */
 const ARROW_LOG = { vMin: 0.01, vMax: 30, minLen: 0, maxLen: 1 };
-/** Distacco tra guscio e freccia, in raggi. */
-export const ARROW_GAP = 0.06;
-/** Lunghezza della freccia in raggi: da 0,25 R (forze minime) a 0,9 R (massime). */
-const ARROW_MIN = 0.25;
-const ARROW_SPAN = 0.65;
+/** Scala logaritmica: sporgenza da 0,25 R (forze minime) a 1 R (massime). */
+const LOG_MIN = 0.25;
+const LOG_SPAN = 0.75;
+/** Scala lineare: forza di riferimento (±2 µC a 30 cm, N) e sua sporgenza (unità di scena). */
+export const LINEAR_REF_FORCE = (8.9875e9 * 2e-6 * 2e-6) / (0.3 * 0.3);
+export const LINEAR_REF_EXT = 0.09;
+/** Con l'attrazione la punta si ferma prima del guscio dell'altra carica (unità di scena). */
+const CLEARANCE = 0.04;
 /** Punta della freccia (unità di scena). */
 export const HEAD_LEN = 0.13;
 export const HEAD_ANGLE = 0.46;
+/** Mezza lunghezza del segno fantasma (unità di scena). */
+export const GHOST_HALF = 0.1;
 
 export interface ArrowSpan {
-  /** Coda e punta sull'asse x (unità di scena). */
+  /** Coda (centro della carica) e punta sull'asse x (unità di scena). */
   tail: number;
   tip: number;
+  /** Raggio del guscio (unità di scena): la parte di freccia dentro il guscio è attenuata. */
+  r: number;
   /** Carica su cui agisce (µC), per il colore. */
   q: number;
+  /** Segno fantasma: x della lunghezza a 30 cm (solo scala lineare), e sua opacità (0–1). */
+  ghost: number;
+  ghostAlpha: number;
 }
 
 /**
- * Frecce delle forze per lo stato `s` (vuoto se non visibili). La parte che
- * sporge oltre il guscio è al massimo 1 raggio: (0,06 + 0,9) R.
- * `vis` (0–1) accorcia le frecce mentre compaiono, così l'inquadratura non salta.
+ * Frecce delle forze per lo stato `s` (vuoto se non visibili).
+ * `vis` (0–1) le fa crescere dal guscio mentre compaiono, così l'inquadratura non salta.
  */
 export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   if (vis <= 0.001) return [];
   const f = coulombForces({ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }, { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) });
   if (f.magnitude === 0) return [];
   const t = logScale(f.magnitude, ARROW_LOG);
+  const lin = Math.min(1, Math.max(0, s.arrowLinear));
+  const d = Math.abs(s.x2 - s.x1) * WORLD;
   const sides = [
-    { x: s.x1, q: s.q1, out: Math.sign(s.x1 - s.x2) || -1, fx: f.onA.x },
-    { x: s.x2, q: s.q2, out: Math.sign(s.x2 - s.x1) || 1, fx: f.onB.x },
+    { x: s.x1, q: s.q1, fx: f.onA.x, other: s.q2 },
+    { x: s.x2, q: s.q2, fx: f.onB.x, other: s.q1 },
   ];
   return sides.map((c) => {
     const r = shellRadius(c.q);
-    const near = c.x * WORLD + c.out * r * (1 + ARROW_GAP);
-    const far = near + c.out * r * (ARROW_MIN + ARROW_SPAN * t) * vis;
-    const outward = Math.sign(c.fx) === c.out;
-    return { tail: outward ? near : far, tip: outward ? far : near, q: c.q };
+    const dir = Math.sign(c.fx) || 1;
+    const extLog = r * (LOG_MIN + LOG_SPAN * t);
+    const extLin = (LINEAR_REF_EXT * f.magnitude) / LINEAR_REF_FORCE;
+    let len = r + (extLog + (extLin - extLog) * lin) * vis;
+    // Attrazione: la freccia punta verso l'altra carica e non deve entrarci.
+    const towardOther = Math.sign((sides[0] === c ? s.x2 - s.x1 : s.x1 - s.x2) || 0) === dir;
+    if (towardOther) len = Math.min(len, Math.max(0, d - shellRadius(c.other) - CLEARANCE));
+    const cx = c.x * WORLD;
+    return {
+      tail: cx,
+      tip: cx + dir * len,
+      r,
+      q: c.q,
+      ghost: cx + dir * (r + LINEAR_REF_EXT),
+      ghostAlpha: lin * vis,
+    };
   });
+}
+
+/** Punti da inquadrare per una freccia: coda, punta, ali della punta e segno fantasma. */
+export function arrowPoints(a: ArrowSpan): P3[] {
+  const dir = Math.sign(a.tip - a.tail) || 1;
+  const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
+  const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
+  const pts: P3[] = [[a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]];
+  if (a.ghostAlpha > 0.01) pts.push([a.ghost, GHOST_HALF, 0], [a.ghost, -GHOST_HALF, 0], [a.ghost, 0, GHOST_HALF], [a.ghost, 0, -GHOST_HALF]);
+  return pts;
 }
 
 /** Visibilità delle frecce: forze accese, seconda carica presente. */
@@ -144,12 +185,7 @@ export function composition(s: SceneState, gather = 1): Composition {
   sphere(x2, r2, pair);
   const points: P3[] = [...pair];
   const arrows = arrowSpans(s, arrowVisibility(s, gather));
-  for (const a of arrows) {
-    const dir = Math.sign(a.tip - a.tail) || 1;
-    const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
-    const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
-    points.push([a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]);
-  }
+  for (const a of arrows) points.push(...arrowPoints(a));
   let lo = Infinity;
   let hi = -Infinity;
   for (const p of points) {
