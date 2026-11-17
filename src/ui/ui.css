@@ -50,6 +50,10 @@ html.is-entered .readings { opacity: 1; }
   background: var(--bg-raised);
   font-family: var(--mono);
 }
+/* Sotto i 1440 px il pannello è più stretto (224 px): più spazio per la scena. */
+@media (min-width: 760px) and (max-width: 1439px) {
+  .readings { width: 224px; }
+}
 .readings-head {
   display: flex;
   justify-content: space-between;

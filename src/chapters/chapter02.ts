@@ -10,7 +10,7 @@ export const chapter02Markup = `
   <section class="chapter" id="cap-02" data-chapter="02" data-chapter-name="Due segni" aria-labelledby="c02-title">
     ${giantWord('± ∓', true)}
     <div class="chapter-col">
-      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, q2Visible: 1, ...pair, forces: 1, reach: 1, camYaw: 6, camPitch: 14, camDist: 10 })}' data-scene-mobile='{"dim":0.35}'>
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, q2Visible: 1, ...pair, forces: 1, reach: 1, camYaw: 6, camPitch: 14 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('02', 'Due segni')}
         <h2 id="c02-title">Arriva la seconda carica</h2>
         <p class="lead">Due cariche positive da +2 µC, a 20 cm l'una dall'altra. Le loro linee si piegano e si evitano: a metà strada c'è un punto in cui il campo è nullo.</p>

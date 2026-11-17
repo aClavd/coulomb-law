@@ -74,10 +74,21 @@ Scala:
 - **Livelli, dal fondo:**
   1. `canvas` WebGL `position: fixed; inset: 0`, z 0 — la scena.
   2. Parole giganti contornate, z 1, scorrono con la pagina.
-  3. Colonna di testo, z 2: colonne 1–5 (max 460 px, ~60 caratteri per riga).
+  3. Colonna di testo, z 2: colonne 1–5 (max 460 px, ~60 caratteri per riga; **400 px sotto i 1440 px** di larghezza, per lasciare spazio alla scena). Il blocco del titolo è largo quanto la colonna.
   4. Interfaccia fissa, z 3: indicatore capitolo in alto a destra, pannello letture in basso a destra.
-- **Scena:** su desktop le cariche stanno a ~62% della larghezza (spostamento della camera con `setViewOffset`), così la colonna a sinistra non le copre.
-- **Pannello letture:** fisso, `right: 40px; bottom: 40px`, larghezza 248 px, bordo 1 px `--line`, angoli vivi, fondo `--bg-raised`. Righe etichetta/valore separate da filetti (alla Perlis/Space Trash).
+- **Scena: inquadratura nello spazio libero** (`src/scene/framing.ts`, puro e testato; `src/scene/freeArea.ts` misura la pagina).
+  - **Spazio libero:** su desktop va dal bordo destro della colonna di testo al bordo sinistro del pannello letture, sotto l'indicatore di capitolo, con 12 px di margine. Su mobile è tutta la larghezza, tra la fascia dell'indicatore e il 44% dell'altezza (dove inizia il testo). Su tablet stretto, se tra testo e pannello resta meno del 30%, è lo spazio a destra del testo e sopra il pannello. Si rimisura a ogni `ScrollTrigger.refresh` e con un `ResizeObserver` (la barra di scorrimento che compare dopo l'intro sposta il pannello).
+  - **Inquadratura:** a ogni frame si cercano la distanza della camera e lo spostamento dell'immagine (`setViewOffset`) per cui cariche **e** frecce delle forze stanno nello spazio libero, il più grandi possibile. La camera che segue il cursore cambia la prospettiva, e l'inquadratura si riadatta di conseguenza.
+  - **Coppia di riferimento** (`frameRef`, 20 cm nei capitoli): se le cariche sono più vicine la camera non zooma, così si vede che si avvicinano; se sono più lontane si allarga.
+  - **Tetto** (`pairMax`): la coppia non supera il 45% della larghezza (60% nel laboratorio).
+  - **Risultato misurato:**
+    - capitoli 02–03 a 20–30 cm: coppia al 35–38% a 1280×720 e 1440×900, 44–45% a 375×812;
+    - capitolo 03 a 15 e 7,5 cm: 34% e 22%, volutamente (riferimento fisso);
+    - capitolo 01, una carica sola: ~10–12%;
+    - laboratorio a riposo: 38–42% su desktop, 59% su mobile.
+  - **Verifica:** nessuna carica e nessuna freccia tocca testo, pannello o indicatore a 1440×900, 1280×720 e 375×812, controllando tutta la pagina a passi di 1/8 di schermo e il cursore ai quattro angoli.
+  - Il cambio di spazio libero (ingresso nel laboratorio, resize) è smorzato come lo stato.
+- **Pannello letture:** fisso, `right: 40px; bottom: 40px`, larghezza 248 px (224 px sotto i 1440 px), bordo 1 px `--line`, angoli vivi, fondo `--bg-raised`. Righe etichetta/valore separate da filetti (alla Perlis/Space Trash).
 - **Indicatore capitolo:** fisso in alto a destra (a sinistra il testo che scorre ci passerebbe sotto), `01 / 05 — LA CARICA`, Plex Mono 11px. Sotto i 760 px diventa una fascia piena in alto.
 - **≤ 760 px:**
   - la scena porta le cariche nella metà alta (offset camera verticale);
@@ -101,8 +112,9 @@ Etichetta di capitolo (in testa a ogni capitolo):
 ### Stato della scena
 
 ```
-SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), camYaw, camPitch, camDist,
-               q2Visible (0..1), fieldDensity (0..1), dim (0..1) }
+SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), q2Visible (0..1), camYaw, camPitch,
+               dim, reach, forces (0..1), frameRef (m), pairMax (frazione della larghezza) }
+// la distanza della camera non è nello stato: la calcola l'inquadratura (framing.ts)
 ```
 
 - Ogni blocco di testo (`data-scene`) dichiara lo stato della scena che descrive.
@@ -146,7 +158,7 @@ Dettagli tecnici:
 | **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Tre blocchi: il campo si propaga fino a riempire la scena; q₁ sale a +4 µC (le linee si accendono fino a ~4 volte tante, n ∝ \|q\|); q₁ passa a −2 µC (attraversa 0, il flusso si inverte) e il testo chiude annunciando la seconda carica. Camera: yaw 0° → 30°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
 | **02 · Due segni** | Due blocchi. Entra q₂ = +2 µC (`q2Visible` 0 → 1), q₁ torna a +2 µC, r = 20 cm: coppia + +, linee che si evitano, punto neutro al centro, compaiono le due forze (`forces` 0 → 1), uguali e opposte. Poi q₂ passa a −2 µC: le linee collegano le cariche, le forze si invertono, il modulo resta uguale. | tutti e 4 i valori | `± ∓` (corsivo, niente maiuscolo) |
 | **03 · La legge** | Coppia +2 / −2 µC a 30 cm. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | `1/r²` (corsivo) |
-| **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **Spazio** (trascinando il vuoto si gira attorno) o **Piano** (dall'alto), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Camera a distanza 15, centro fisso (`centerLock`). Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | `k q₁q₂` (ferma) |
+| **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **Spazio** (trascinando il vuoto si gira attorno) o **Piano** (dall'alto), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Colonna ritirata a 340 px su desktop, quindi spazio libero più largo: coppia di riferimento 16 cm, tetto 60%. L'inquadratura si riadatta anche durante il trascinamento: la carica non esce mai dallo spazio libero; se il cursore va oltre il bordo la carica si allontana e la camera si allarga. Slider con area utile di 36 px e cursore di 18 px; nessun testo sotto i 13 px. Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | `k q₁q₂` (ferma) |
 | **05 · Le tue mani** | Finale HUD. Quando la webcam è accesa: distanza pollice–indice → r, altezza della mano → q₁. La scena reagisce in diretta. Video piccolo in un angolo con landmark, mirino sulla mano. Con la webcam spenta: stessi slider del 04. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | `MANI` |
 | **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |
 

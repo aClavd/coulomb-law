@@ -12,10 +12,9 @@ export interface SceneState {
   x2: number;
   /** Quanto è presente la seconda carica (0 = assente, 1 = presente). */
   q2Visible: number;
-  /** Camera: angoli in gradi, distanza in unità di scena. */
+  /** Camera: angoli in gradi. La distanza la calcola l'inquadratura (framing.ts). */
   camYaw: number;
   camPitch: number;
-  camDist: number;
   /** Attenuazione generale della scena (0 = piena, 1 = spenta). */
   dim: number;
   /**
@@ -26,12 +25,12 @@ export interface SceneState {
   /** Visibilità delle frecce delle forze (0 = nascoste, 1 = visibili). */
   forces: number;
   /**
-   * Centro della camera: 0 = punto medio delle cariche (racconto),
-   * 1 = origine fissa (laboratorio: la carica trascinata resta sotto il cursore).
+   * Larghezza (m, da centro a centro) della coppia di riferimento per
+   * l'inquadratura: le cariche più vicine di così non fanno zoomare la camera.
    */
-  centerLock: number;
-  /** Punto (x, m) guardato dalla camera quando centerLock = 1. */
-  centerX: number;
+  frameRef: number;
+  /** Larghezza massima della coppia, in frazione della larghezza della finestra. */
+  pairMax: number;
 }
 
 export type StatePatch = Partial<SceneState>;
@@ -44,12 +43,11 @@ export const INITIAL_STATE: SceneState = {
   q2Visible: 0,
   camYaw: 0,
   camPitch: 12,
-  camDist: 9,
   dim: 0,
   reach: 0.12,
   forces: 0,
-  centerLock: 0,
-  centerX: 0,
+  frameRef: 0.2,
+  pairMax: 0.45,
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */

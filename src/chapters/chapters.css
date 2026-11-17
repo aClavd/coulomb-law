@@ -9,7 +9,8 @@
   align-items: end;
   padding: 0 var(--margin) 12svh;
 }
-.title-copy { max-width: 640px; }
+/* Larga come la colonna di testo: a destra c'è lo spazio della scena. */
+.title-copy { max-width: var(--col); }
 .title-kicker,
 .scroll-cue {
   font-size: 11px;

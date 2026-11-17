@@ -18,8 +18,6 @@ const VIEWS: Record<View, { yaw: number; pitch: number }> = {
   space: { yaw: 0, pitch: 14 },
   plane: { yaw: 0, pitch: 88 },
 };
-/** Più lontana che nel racconto: anche a r = 50 cm le cariche restano libere dal pannello. */
-const CAM_DIST = 15;
 
 const toScene = (s: LabState, cam: { yaw: number; pitch: number }): SceneState => ({
   ...INITIAL_STATE,
@@ -31,13 +29,12 @@ const toScene = (s: LabState, cam: { yaw: number; pitch: number }): SceneState =
   forces: 1,
   reach: 1,
   dim: 0,
-  centerLock: 1,
-  // Su desktop guardiamo un po' a destra dell'origine: le cariche si spostano
-  // verso sinistra e restano libere dal pannello letture anche alla parete.
-  centerX: window.innerWidth >= 900 ? 0.06 : 0,
+  // Inquadratura: coppia di riferimento più stretta e tetto più alto che nei
+  // capitoli, quindi cariche più grandi. Si allarga se le cariche si allontanano.
+  frameRef: 0.16,
+  pairMax: 0.6,
   camYaw: cam.yaw,
   camPitch: cam.pitch,
-  camDist: CAM_DIST,
 });
 
 const range = (key: string, label: string, min: number, max: number, step: number) => `
@@ -79,7 +76,8 @@ export const labMarkup = `
   </section>
 `;
 
-export function initLab(root: HTMLElement, scene: SceneHandle, director: Director): void {
+/** `onToggle`: chiamata quando il laboratorio si attiva o si disattiva (lo spazio libero cambia). */
+export function initLab(root: HTMLElement, scene: SceneHandle, director: Director, onToggle?: () => void): void {
   const section = root.querySelector<HTMLElement>('#cap-04')!;
   const $ = <T extends HTMLElement>(k: string) => section.querySelector<T>(`[data-lab="${k}"]`)!;
   const stage = $('stage');
@@ -143,6 +141,11 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   };
   viewBtns.space.addEventListener('click', () => setView('space'));
   viewBtns.plane.addEventListener('click', () => setView('plane'));
+
+  // Inquadratura durante il trascinamento: la camera si riadatta a ogni
+  // movimento, quindi la carica trascinata non esce mai dallo spazio libero.
+  // Se il cursore va oltre il bordo, la carica si allontana e la camera si
+  // allarga; tornando dentro, la camera si stringe di nuovo (fino a 16 cm).
 
   const setFree = (on: boolean) => {
     free = on;
@@ -250,6 +253,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     if (on === active) return;
     active = on;
     section.classList.toggle('is-active', on);
+    onToggle?.();
     director.pause(on);
     scene.setInteractive(on);
     if (mode) mode.textContent = on ? 'laboratorio' : 'tempo reale';

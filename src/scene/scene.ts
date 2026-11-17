@@ -1,7 +1,19 @@
 import * as THREE from 'three';
-import { coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
+import {
+  HEAD_ANGLE,
+  HEAD_LEN,
+  arrowSpans,
+  arrowVisibility,
+  composition,
+  fitCamera,
+  screenBox,
+  shellRadius,
+  type Fit,
+  type Rect,
+  type View,
+} from './framing';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
 import { flowVertex, pointFragment, pointVertex, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
@@ -23,6 +35,8 @@ export interface SceneHandle {
   axisFromScreen(clientX: number, clientY: number): number | null;
   /** Dove compare sullo schermo il punto x (m) dell'asse, e il raggio in px di una carica q (µC) lì. */
   screenOf(x: number, q: number): { x: number; y: number; radius: number };
+  /** Spazio libero (px CSS) in cui inquadrare cariche e frecce: tra testo e pannello letture. */
+  setFrame(frame: Rect): void;
 }
 
 const MOBILE = 760;
@@ -54,8 +68,6 @@ function chargeColor(out: THREE.Color, uC: number): THREE.Color {
   return out.copy(neutral).lerp(uC >= 0 ? warm : cold, t);
 }
 
-/** Raggio del guscio in unità di scena: cresce come la radice cubica di |q|. */
-const shellRadius = (uC: number): number => 0.16 + 0.15 * Math.cbrt(Math.abs(uC));
 
 export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let renderer: THREE.WebGLRenderer;
@@ -219,9 +231,6 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return { pos, alpha, pAttr, aAttr, uniforms };
   };
   const arrows = [makeArrow(), makeArrow()] as const;
-  const ARROW_SCALE = { vMin: 0.01, vMax: 30, minLen: 0.4, maxLen: 1.7 };
-  const HEAD_LEN = 0.26;
-  const HEAD_ANGLE = 0.46; // rad
 
   /** Freccia da `tail` a `tip` (x in unità di scena, sull'asse delle cariche). */
   const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, time: number, sy: number, sz: number) => {
@@ -298,12 +307,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Le cariche non stanno al centro: a destra su desktop, in alto su mobile,
-    // così non finiscono sotto la colonna di testo.
-    if (w >= 900) camera.setViewOffset(w, h, -0.12 * w, 0, w, h);
-    else if (w >= MOBILE) camera.setViewOffset(w, h, -0.06 * w, 0, w, h);
-    else camera.setViewOffset(w, h, 0, 0.16 * h, w, h);
+    // Lo spostamento dell'immagine (setViewOffset) lo decide l'inquadratura a ogni frame.
     camera.updateProjectionMatrix();
+    if (!frameSet) freeArea = freeAreaTarget = defaultFrame(w, h);
     uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     uMinSize.value = 1.2 * dpr;
     uViewport.value.set(w * dpr, h * dpr);
@@ -312,6 +318,17 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     bufferDpr = dpr;
     dirty = true;
   };
+
+  // ── Inquadratura: cariche e frecce nello spazio libero ────────────────────
+  /** Prima che la pagina misuri il frame: la metà destra (desktop) o la parte alta (mobile). */
+  const defaultFrame = (w: number, h: number): Rect =>
+    w >= MOBILE ? { left: w * 0.42, right: w * 0.78, top: 64, bottom: h - 24 } : { left: 16, right: w - 16, top: 60, bottom: h * 0.44 - 16 };
+  let freeArea: Rect = defaultFrame(window.innerWidth, window.innerHeight);
+  /** Il frame cambia (laboratorio, resize): la camera lo insegue smorzata invece di saltare. */
+  let freeAreaTarget: Rect = { ...freeArea };
+  let frameSet = false;
+  let lastFit: Fit | null = null;
+  let lastView: View | null = null;
 
   // ── Stato e loop ────────────────────────────────────────────────────────
   let target: SceneState = { ...INITIAL_STATE };
@@ -365,48 +382,43 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     flowUniforms.uOpacity.value = Math.min(1, qMax / 0.3) * Math.max(0, (uGather.value - 0.5) * 2);
     uDim.value = 1 - s.dim;
 
-    // Forze: calcolate dal modulo di fisica sullo stato mostrato (come il pannello).
-    const showF = s.forces * Math.min(1, s.q2Visible * 2 - 1) * Math.max(0, (uGather.value - 0.5) * 2);
-    if (showF > 0.001) {
-      const f = coulombForces(
-        { q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) },
-        { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) },
-      );
-      const len = logScale(f.magnitude, ARROW_SCALE) * (width < MOBILE ? 0.6 : 1);
-      const fade = Math.min(1, f.magnitude / ARROW_SCALE.vMin);
-      const sides = [
-        { x: s.x1, q: s.q1, out: Math.sign(s.x1 - s.x2) || -1, fx: f.onA.x },
-        { x: s.x2, q: s.q2, out: Math.sign(s.x2 - s.x1) || 1, fx: f.onB.x },
-      ];
-      // Direzione perpendicolare all'asse x e alla linea di vista: (0, −cos p·cos y, sin p).
-      const yawR = THREE.MathUtils.degToRad(s.camYaw);
-      const pitchR = THREE.MathUtils.degToRad(s.camPitch);
-      let hy = Math.cos(pitchR) * Math.cos(yawR);
-      let hz = -Math.sin(pitchR);
-      const hn = Math.hypot(hy, hz) || 1;
-      hy /= hn;
-      hz /= hn;
-      sides.forEach((c, i) => {
-        const a = arrows[i]!;
-        const near = c.x * WORLD + c.out * (shellRadius(c.q) + 0.12);
-        const far = near + c.out * len;
-        const outward = Math.sign(c.fx) === c.out;
-        drawArrow(a, outward ? near : far, outward ? far : near, uTime.value, hy, hz);
-        chargeColor(a.uniforms.uColor.value, c.q);
-        a.uniforms.uOpacity.value = showF * fade;
-      });
-    } else {
-      for (const a of arrows) a.uniforms.uOpacity.value = 0;
-    }
+    // Forze: frecce calcolate dal modulo di fisica sullo stato mostrato (framing.ts).
+    const showF = arrowVisibility(s, uGather.value);
+    const spans = arrowSpans(s, Math.min(1, showF));
+    // Direzione perpendicolare all'asse x e alla linea di vista: (0, −cos p·cos y, sin p).
+    const yawDeg = s.camYaw + look.x * ORBIT_YAW;
+    const pitchDeg = THREE.MathUtils.clamp(s.camPitch - look.y * ORBIT_PITCH, -40, 80);
+    const yaw = THREE.MathUtils.degToRad(yawDeg);
+    const pitch = THREE.MathUtils.degToRad(pitchDeg);
+    let hy = Math.cos(pitch) * Math.cos(yaw);
+    let hz = -Math.sin(pitch);
+    const hn = Math.hypot(hy, hz) || 1;
+    hy /= hn;
+    hz /= hn;
+    arrows.forEach((a, i) => {
+      const span = spans[i];
+      if (!span) {
+        a.uniforms.uOpacity.value = 0;
+        return;
+      }
+      drawArrow(a, span.tail, span.tip, uTime.value, hy, hz);
+      chargeColor(a.uniforms.uColor.value, span.q);
+      a.uniforms.uOpacity.value = Math.min(1, showF);
+    });
 
-    // Camera in coordinate sferiche attorno al centro delle cariche presenti.
-    const mid = s.x1 + ((s.x2 - s.x1) / 2) * s.q2Visible;
-    const cx = (mid + (s.centerX - mid) * s.centerLock) * WORLD;
-    const yaw = THREE.MathUtils.degToRad(s.camYaw + look.x * ORBIT_YAW);
-    const pitch = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(s.camPitch - look.y * ORBIT_PITCH, -40, 80));
-    const dist = s.camDist * (width < MOBILE ? 1.35 : 1);
-    camera.position.set(cx + dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), dist * Math.cos(pitch) * Math.cos(yaw));
-    camera.lookAt(cx, 0, 0);
+    // Camera: inquadratura automatica nello spazio libero tra testo e pannello.
+    const view: View = { yaw: yawDeg, pitch: pitchDeg, fov: camera.fov, width, height };
+    const fit = fitCamera(composition(s, uGather.value), view, freeArea, s.pairMax);
+    lastFit = fit;
+    lastView = view;
+    camera.position.set(
+      fit.cx + fit.dist * Math.cos(pitch) * Math.sin(yaw),
+      fit.dist * Math.sin(pitch),
+      fit.dist * Math.cos(pitch) * Math.cos(yaw),
+    );
+    camera.lookAt(fit.cx, 0, 0);
+    camera.setViewOffset(width, height, fit.offX, fit.offY, width, height);
+    camera.updateProjectionMatrix();
   };
 
   let last = performance.now();
@@ -421,6 +433,18 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     if (reduced) uGather.value = gatherTarget;
     else uTime.value += dt;
+
+    // Frame smorzato come lo stato (τ ≈ 170 ms); con movimento ridotto salta subito.
+    let frameMoving = false;
+    for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+      const d = freeAreaTarget[k] - freeArea[k];
+      if (Math.abs(d) < 0.25) freeArea[k] = freeAreaTarget[k];
+      else {
+        freeArea[k] = reduced ? freeAreaTarget[k] : freeArea[k] + d * (1 - Math.exp(-6 * dt));
+        frameMoving = true;
+      }
+    }
+    if (frameMoving) dirty = true;
 
     // Cursore smorzato (più lento dello stato: la camera "galleggia").
     const allowed = pointerAllowed();
@@ -450,6 +474,39 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     if (changed) for (const cb of listeners) cb(shown);
   };
 
+  if (import.meta.env.DEV) {
+    // Solo in sviluppo, per le verifiche automatiche: dove stanno sullo schermo
+    // cariche e frecce (px CSS) con lo stato mostrato e l'inquadratura attuale.
+    const geometryFor = (s: SceneState, fit: Fit, view: View, gather: number) => {
+      const sphereBox = (x: number, q: number) => {
+        const r = shellRadius(q);
+        const pts: [number, number, number][] = [];
+        for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const)
+          pts.push([x * WORLD + d[0] * r, d[1] * r, d[2] * r]);
+        return screenBox(pts, fit, view)!;
+      };
+      const charges = [sphereBox(s.x1, s.q1)];
+      if (s.q2Visible > 0.5) charges.push(sphereBox(s.x2, s.q2));
+      const arrowBoxes = arrowSpans(s, Math.min(1, arrowVisibility(s, gather))).map((a) => {
+        const dir = Math.sign(a.tip - a.tail) || 1;
+        const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
+        const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
+        return screenBox([[a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]], fit, view)!;
+      });
+      const pairW = Math.max(...charges.map((c) => c.right)) - Math.min(...charges.map((c) => c.left));
+      return { charges, arrows: arrowBoxes, frame: freeArea, pairFraction: pairW / view.width };
+    };
+    Object.assign(window, {
+      /** Stato mostrato e inquadratura attuale (cursore compreso). */
+      __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),
+      /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
+      __sceneGeometryFor: (s: SceneState) => {
+        const view: View = { yaw: s.camYaw, pitch: s.camPitch, fov: camera.fov, width, height };
+        return geometryFor(s, fitCamera(composition(s, 1), view, freeArea, s.pairMax), view, 1);
+      },
+    });
+  }
+
   window.addEventListener('resize', resize);
   resize();
   apply(shown);
@@ -472,6 +529,13 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     setInteractive(on) {
       interactive = on;
+    },
+    setFrame(r) {
+      freeAreaTarget = { ...r };
+      // La prima misura vale subito (niente animazione all'avvio).
+      if (!frameSet) freeArea = { ...r };
+      frameSet = true;
+      dirty = true;
     },
     axisFromScreen(clientX, clientY) {
       ndc.set((clientX / width) * 2 - 1, -(clientY / height) * 2 + 1);

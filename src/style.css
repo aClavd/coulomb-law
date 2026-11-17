@@ -18,6 +18,8 @@
   --margin: 40px;
   --col: 460px;
 }
+/* Sotto i 1440 px colonna di testo più stretta: più spazio libero per la scena (DESIGN.md §4). */
+@media (max-width: 1439px) { :root { --col: 400px; } }
 @media (max-width: 1100px) { :root { --margin: 24px; } }
 @media (max-width: 759px) { :root { --margin: 16px; } }
 

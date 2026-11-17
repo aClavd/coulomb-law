@@ -35,6 +35,13 @@ export const LAB = {
   restitution: 0.85,
 } as const;
 
+/** Pareti: tratto dell'asse (m) in cui possono stare i centri delle cariche. */
+export interface Walls {
+  min: number;
+  max: number;
+}
+export const DEFAULT_WALLS: Walls = { min: -LAB.xMax, max: LAB.xMax };
+
 export const LAB_DEFAULT: LabState = { q1: 2, q2: -2, x1: -0.08, x2: 0.08, v1: 0, v2: 0 };
 
 export const distanceOf = (s: Pick<LabState, 'x1' | 'x2'>): number => s.x2 - s.x1;
@@ -45,11 +52,12 @@ export const clampCharge = (uC: number): number => clamp(Math.round(uC * 10) / 1
 
 /**
  * Sposta la carica `which` in `x` (m) rispettando le pareti e la distanza
- * minima dall'altra carica, che resta ferma.
+ * minima dall'altra carica, che resta ferma. Se la carica è già oltre una
+ * parete (pareti appena ristrette) può tornare indietro ma non allontanarsi.
  */
-export function moveCharge(s: LabState, which: 1 | 2, x: number): LabState {
-  if (which === 1) return { ...s, x1: clamp(x, -LAB.xMax, s.x2 - LAB.rMin), v1: 0 };
-  return { ...s, x2: clamp(x, s.x1 + LAB.rMin, LAB.xMax), v2: 0 };
+export function moveCharge(s: LabState, which: 1 | 2, x: number, walls: Walls = DEFAULT_WALLS): LabState {
+  if (which === 1) return { ...s, x1: clamp(x, Math.min(walls.min, s.x1), s.x2 - LAB.rMin), v1: 0 };
+  return { ...s, x2: clamp(x, s.x1 + LAB.rMin, Math.max(walls.max, s.x2)), v2: 0 };
 }
 
 /** Imposta la distanza r (m) lasciando fermo il punto medio, entro le pareti. */
@@ -67,7 +75,12 @@ export type FreeEvent = 'contact' | null;
  * Se due cariche di segno opposto arrivano a contatto il moto si ferma:
  * il modello a cariche puntiformi lì smette di valere.
  */
-export function stepFree(s: LabState, dtReal: number, hold: 0 | 1 | 2 = 0): { state: LabState; event: FreeEvent } {
+export function stepFree(
+  s: LabState,
+  dtReal: number,
+  hold: 0 | 1 | 2 = 0,
+  walls: Walls = DEFAULT_WALLS,
+): { state: LabState; event: FreeEvent } {
   const simDt = Math.min(dtReal, 1 / 30) / LAB.slowdown;
   const n = Math.max(1, Math.ceil(simDt / LAB.maxSubstep));
   const h = simDt / n;
@@ -80,12 +93,12 @@ export function stepFree(s: LabState, dtReal: number, hold: 0 | 1 | 2 = 0): { st
       if (hold === i + 1) return { ...bodies[i]!, vel: vec(0, 0) };
       let x = b.pos.x;
       let v = b.vel.x;
-      if (x < -LAB.xMax) {
-        x = -LAB.xMax;
+      if (x < walls.min) {
+        x = walls.min;
         v = Math.abs(v) * LAB.restitution;
       }
-      if (x > LAB.xMax) {
-        x = LAB.xMax;
+      if (x > walls.max) {
+        x = walls.max;
         v = -Math.abs(v) * LAB.restitution;
       }
       return { ...b, pos: vec(x, 0), vel: vec(v, 0) };

@@ -22,7 +22,7 @@ export const chapter03Markup = `
   <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
     ${giantWord('1/r²', true)}
     <div class="chapter-col">
-      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: -2, ...at(30), forces: 1, camYaw: 0, camPitch: 12, camDist: 11 })}' data-scene-mobile='{"dim":0.35}'>
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: -2, ...at(30), forces: 1, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}
         <h2 id="c03-title">Una riga per la forza</h2>
         <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
@@ -38,8 +38,8 @@ export const chapter03Markup = `
 
       <div class="law-scrub">
         <div class="law-marker" style="top: 70svh" data-scene='${JSON.stringify({ ...at(30) })}' data-scene-mobile='{"dim":0.35}'></div>
-        <div class="law-marker" style="top: 145svh" data-scene='${JSON.stringify({ ...at(15), camDist: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
-        <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camDist: 9, camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 145svh" data-scene='${JSON.stringify({ ...at(15) })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
         <div class="law-sticky">
           <div class="law-sticky-inner" data-block>
             <h3>Metà distanza, quattro volte la forza</h3>

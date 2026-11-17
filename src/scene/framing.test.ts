@@ -1,0 +1,102 @@
+import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { INITIAL_STATE, type SceneState } from './state';
+import { WORLD, arrowSpans, composition, fitCamera, screenBox, shellRadius, toScreen, type Rect, type View } from './framing';
+
+const pairState = (patch: Partial<SceneState> = {}): SceneState => ({
+  ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.1, x2: 0.1, forces: 1, ...patch,
+});
+const view = (patch: Partial<View> = {}): View => ({ yaw: 6, pitch: 14, fov: 35, width: 1280, height: 720, ...patch });
+const frame: Rect = { left: 456, right: 1000, top: 70, bottom: 704 };
+const inside = (r: Rect, f: Rect, eps = 0.5) =>
+  r.left >= f.left - eps && r.right <= f.right + eps && r.top >= f.top - eps && r.bottom <= f.bottom + eps;
+
+describe('frecce', () => {
+  it('repulsione: puntano verso l\'esterno; attrazione: verso l\'altra carica', () => {
+    const [a, b] = arrowSpans(pairState(), 1);
+    expect(a!.tip).toBeLessThan(a!.tail);
+    expect(b!.tip).toBeGreaterThan(b!.tail);
+    const [c, d] = arrowSpans(pairState({ q2: -2 }), 1);
+    expect(c!.tip).toBeGreaterThan(c!.tail);
+    expect(d!.tip).toBeLessThan(d!.tail);
+  });
+  it('la parte che sporge oltre il guscio è al massimo 1 raggio, anche con forze enormi', () => {
+    for (const s of [pairState(), pairState({ q1: 5, q2: 5, x1: -0.02, x2: 0.02 }), pairState({ q2: -5, q1: 5 })]) {
+      const spans = arrowSpans(s, 1);
+      [s.x1, s.x2].forEach((x, i) => {
+        const r = shellRadius(i ? s.q2 : s.q1);
+        const far = Math.max(Math.abs(spans[i]!.tip - x * WORLD), Math.abs(spans[i]!.tail - x * WORLD));
+        expect(far - r).toBeLessThanOrEqual(r + 1e-9);
+      });
+    }
+  });
+  it('nessuna freccia senza seconda carica o con forze spente', () => {
+    expect(arrowSpans(pairState(), 0)).toEqual([]);
+  });
+});
+
+describe('fitCamera', () => {
+  const cases: [string, SceneState, View][] = [
+    ['cap. 02 +2/+2 a 20 cm, 1280×720', pairState(), view()],
+    ['cap. 03 a 30 cm', pairState({ q2: -2, x1: -0.15, x2: 0.15 }), view({ yaw: 0, pitch: 12 })],
+    ['cap. 03 a 7,5 cm', pairState({ q2: -2, x1: -0.0375, x2: 0.0375 }), view({ yaw: 10, pitch: 12 })],
+    ['cap. 01 carica sola', { ...INITIAL_STATE, q1: 4 }, view({ yaw: 16 })],
+    ['cursore: camera girata di 25°', pairState(), view({ yaw: 31, pitch: -1 })],
+  ];
+  for (const [name, s, v] of cases) {
+    it(`${name}: cariche e frecce dentro il frame`, () => {
+      const c = composition(s);
+      const fit = fitCamera(c, v, frame, s.pairMax);
+      expect(inside(screenBox(c.points, fit, v)!, frame)).toBe(true);
+    });
+  }
+
+  it('stessa proiezione di Three.js (PerspectiveCamera + lookAt + setViewOffset)', () => {
+    const s = pairState();
+    const v = view();
+    const c = composition(s);
+    const fit = fitCamera(c, v, frame, s.pairMax);
+    const cam = new THREE.PerspectiveCamera(v.fov, v.width / v.height, 0.1, 1000);
+    const yaw = THREE.MathUtils.degToRad(v.yaw);
+    const pitch = THREE.MathUtils.degToRad(v.pitch);
+    cam.position.set(fit.cx + fit.dist * Math.cos(pitch) * Math.sin(yaw), fit.dist * Math.sin(pitch), fit.dist * Math.cos(pitch) * Math.cos(yaw));
+    cam.lookAt(fit.cx, 0, 0);
+    cam.setViewOffset(v.width, v.height, fit.offX, fit.offY, v.width, v.height);
+    cam.updateMatrixWorld();
+    for (const p of c.points) {
+      const ndc = new THREE.Vector3(...p).project(cam);
+      const mine = toScreen(p, fit, v)!;
+      expect(((ndc.x + 1) / 2) * v.width).toBeCloseTo(mine[0], 6);
+      expect(((1 - ndc.y) / 2) * v.height).toBeCloseTo(mine[1], 6);
+    }
+  });
+
+  it('il frame viene riempito: la composizione tocca un lato (non è più piccola del necessario)', () => {
+    const s = pairState();
+    const v = view();
+    const c = composition(s);
+    const box = screenBox(c.points, fitCamera(c, v, frame, 1), v)!;
+    const fillW = (box.right - box.left) / (frame.right - frame.left);
+    const fillH = (box.bottom - box.top) / (frame.bottom - frame.top);
+    expect(Math.max(fillW, fillH)).toBeGreaterThan(0.995);
+  });
+
+  it('pairMax limita la coppia su schermi larghi', () => {
+    const s = pairState({ forces: 0 });
+    const v = view({ width: 375, height: 812 });
+    const wide: Rect = { left: 16, right: 359, top: 60, bottom: 340 };
+    const c = composition(s);
+    const fit = fitCamera(c, v, wide, 0.45);
+    const pair = screenBox(c.pair, fit, v)!;
+    expect(pair.right - pair.left).toBeLessThanOrEqual(0.45 * 375 + 0.5);
+  });
+
+  it('cariche vicine: la camera non zooma (riferimento), lontane: si allarga', () => {
+    const v = view({ yaw: 0, pitch: 12 });
+    const near = fitCamera(composition(pairState({ forces: 0, x1: -0.0375, x2: 0.0375 })), v, frame, 0.45);
+    const ref = fitCamera(composition(pairState({ forces: 0 })), v, frame, 0.45);
+    const far = fitCamera(composition(pairState({ forces: 0, x1: -0.15, x2: 0.15 })), v, frame, 0.45);
+    expect(near.dist).toBeCloseTo(ref.dist, 6);
+    expect(far.dist).toBeGreaterThan(ref.dist * 1.1);
+  });
+});

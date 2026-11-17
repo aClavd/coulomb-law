@@ -1,0 +1,270 @@
+import { coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
+import type { SceneState } from './state';
+
+/**
+ * Inquadratura automatica della scena. Modulo puro (niente DOM, niente
+ * Three.js): è testato in framing.test.ts.
+ *
+ * La scena deve stare nello spazio libero tra la colonna di testo e il
+ * pannello letture (il "frame", in px CSS). A ogni frame si cerca la distanza
+ * della camera e lo spostamento dell'immagine (setViewOffset) tali che le
+ * cariche E le frecce delle forze stiano dentro il frame, con la coppia di
+ * riferimento più grande possibile ma non oltre `pairMax` della larghezza.
+ *
+ * Coordinate di scena: 1 unità = 10 cm (WORLD), cariche sull'asse x.
+ */
+
+export const WORLD = 10;
+
+/** Raggio del guscio (unità di scena): cresce come la radice cubica di |q| (µC). */
+export const shellRadius = (uC: number): number => 0.16 + 0.15 * Math.cbrt(Math.abs(uC));
+
+/** Rettangolo in px CSS (origine in alto a sinistra). */
+export interface Rect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface View {
+  /** Angoli della camera in gradi (attorno al centro della composizione). */
+  yaw: number;
+  pitch: number;
+  /** Campo visivo verticale (gradi). */
+  fov: number;
+  /** Dimensioni della finestra (px CSS). */
+  width: number;
+  height: number;
+}
+
+export interface Fit {
+  /** Punto guardato (x, unità di scena). */
+  cx: number;
+  /** Distanza della camera (unità di scena). */
+  dist: number;
+  /** Spostamento dell'immagine per setViewOffset (px CSS). */
+  offX: number;
+  offY: number;
+}
+
+type P3 = readonly [number, number, number];
+
+// ── Frecce delle forze ─────────────────────────────────────────────────────
+/** Mappa logaritmica del modulo della forza in [0, 1] (solo per il disegno). */
+const ARROW_LOG = { vMin: 0.01, vMax: 30, minLen: 0, maxLen: 1 };
+/** Distacco tra guscio e freccia, in raggi. */
+export const ARROW_GAP = 0.06;
+/** Lunghezza della freccia in raggi: da 0,25 R (forze minime) a 0,9 R (massime). */
+const ARROW_MIN = 0.25;
+const ARROW_SPAN = 0.65;
+/** Punta della freccia (unità di scena). */
+export const HEAD_LEN = 0.13;
+export const HEAD_ANGLE = 0.46;
+
+export interface ArrowSpan {
+  /** Coda e punta sull'asse x (unità di scena). */
+  tail: number;
+  tip: number;
+  /** Carica su cui agisce (µC), per il colore. */
+  q: number;
+}
+
+/**
+ * Frecce delle forze per lo stato `s` (vuoto se non visibili). La parte che
+ * sporge oltre il guscio è al massimo 1 raggio: (0,06 + 0,9) R.
+ * `vis` (0–1) accorcia le frecce mentre compaiono, così l'inquadratura non salta.
+ */
+export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
+  if (vis <= 0.001) return [];
+  const f = coulombForces({ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }, { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) });
+  if (f.magnitude === 0) return [];
+  const t = logScale(f.magnitude, ARROW_LOG);
+  const sides = [
+    { x: s.x1, q: s.q1, out: Math.sign(s.x1 - s.x2) || -1, fx: f.onA.x },
+    { x: s.x2, q: s.q2, out: Math.sign(s.x2 - s.x1) || 1, fx: f.onB.x },
+  ];
+  return sides.map((c) => {
+    const r = shellRadius(c.q);
+    const near = c.x * WORLD + c.out * r * (1 + ARROW_GAP);
+    const far = near + c.out * r * (ARROW_MIN + ARROW_SPAN * t) * vis;
+    const outward = Math.sign(c.fx) === c.out;
+    return { tail: outward ? near : far, tip: outward ? far : near, q: c.q };
+  });
+}
+
+/** Visibilità delle frecce: forze accese, seconda carica presente. */
+export const arrowVisibility = (s: SceneState, gather = 1): number =>
+  Math.max(0, s.forces * Math.min(1, s.q2Visible * 2 - 1) * Math.max(0, (gather - 0.5) * 2));
+
+// ── Composizione: i punti che devono stare nel frame ───────────────────────
+/** Direzioni su una sfera: 6 assi + 8 diagonali, gonfiate del 4% (la proiezione è un po' più larga, e i punti hanno una dimensione). */
+const SPHERE_DIRS: P3[] = (() => {
+  const d: P3[] = [
+    [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+  ];
+  const k = 1 / Math.sqrt(3);
+  for (const x of [-k, k]) for (const y of [-k, k]) for (const z of [-k, k]) d.push([x, y, z]);
+  return d.map(([x, y, z]) => [x * 1.04, y * 1.04, z * 1.04] as P3);
+})();
+
+const sphere = (cx: number, r: number, out: P3[]) => {
+  for (const [x, y, z] of SPHERE_DIRS) out.push([cx + x * r, y * r, z * r]);
+};
+
+export interface Composition {
+  /** Tutti i punti da inquadrare (cariche, frecce, coppia di riferimento). */
+  points: P3[];
+  /** Solo i gusci (veri e di riferimento): servono al limite pairMax. */
+  pair: P3[];
+  /** Centro sull'asse x (unità di scena). */
+  cx: number;
+}
+
+/**
+ * Cariche + frecce dello stato, unite a una coppia di riferimento larga
+ * `frameRef` (m) centrata sulla composizione: se le cariche si avvicinano la
+ * camera non zooma (si vede che si avvicinano), se si allontanano si allarga.
+ * La seconda carica entra con continuità (q2Visible), così la camera non salta.
+ */
+export function composition(s: SceneState, gather = 1): Composition {
+  const r1 = shellRadius(s.q1);
+  const v = Math.min(1, Math.max(0, s.q2Visible));
+  const x1 = s.x1 * WORLD;
+  const x2 = (s.x1 + (s.x2 - s.x1) * v) * WORLD;
+  const r2 = r1 + (shellRadius(s.q2) - r1) * v;
+  const pair: P3[] = [];
+  sphere(x1, r1, pair);
+  sphere(x2, r2, pair);
+  const points: P3[] = [...pair];
+  const arrows = arrowSpans(s, arrowVisibility(s, gather));
+  for (const a of arrows) {
+    const dir = Math.sign(a.tip - a.tail) || 1;
+    const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
+    const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
+    points.push([a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]);
+  }
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of points) {
+    lo = Math.min(lo, p[0]);
+    hi = Math.max(hi, p[0]);
+  }
+  const cx = (lo + hi) / 2;
+  // Coppia di riferimento: due gusci a ±frameRef/2 dal centro.
+  const half = (s.frameRef / 2) * WORLD;
+  const rr = Math.max(r1, r2);
+  const ref: P3[] = [];
+  sphere(cx - half, rr, ref);
+  sphere(cx + half, rr, ref);
+  return { points: [...points, ...ref], pair: [...pair, ...ref], cx };
+}
+
+// ── Proiezione (come PerspectiveCamera + lookAt + setViewOffset) ──────────
+interface Basis {
+  eye: P3;
+  x: P3;
+  y: P3;
+  z: P3;
+  focal: number;
+}
+
+function basis(cx: number, dist: number, v: View): Basis {
+  const yaw = (v.yaw * Math.PI) / 180;
+  const pitch = (v.pitch * Math.PI) / 180;
+  // z: dalla mira verso l'occhio; x = up × z; y = z × x (come Object3D.lookAt).
+  const z: P3 = [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+  let x: P3 = [z[2], 0, -z[0]]; // (0,1,0) × z
+  const xn = Math.hypot(x[0], x[2]) || 1;
+  x = [x[0] / xn, 0, x[2] / xn];
+  const y: P3 = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  const eye: P3 = [cx + z[0] * dist, z[1] * dist, z[2] * dist];
+  const focal = v.height / 2 / Math.tan(((v.fov / 2) * Math.PI) / 180);
+  return { eye, x, y, z, focal };
+}
+
+/** Posizione sullo schermo (px CSS dal centro dell'immagine, y verso l'alto) di un punto. */
+function project(p: P3, b: Basis): [number, number] | null {
+  const d: P3 = [p[0] - b.eye[0], p[1] - b.eye[1], p[2] - b.eye[2]];
+  const depth = -(d[0] * b.z[0] + d[1] * b.z[1] + d[2] * b.z[2]);
+  if (depth <= 1e-3) return null;
+  return [
+    (b.focal * (d[0] * b.x[0] + d[1] * b.x[1] + d[2] * b.x[2])) / depth,
+    (b.focal * (d[0] * b.y[0] + d[1] * b.y[1] + d[2] * b.y[2])) / depth,
+  ];
+}
+
+interface Box {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function bounds(points: readonly P3[], b: Basis): Box | null {
+  const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+  for (const p of points) {
+    const s = project(p, b);
+    if (!s) return null;
+    box.minX = Math.min(box.minX, s[0]);
+    box.maxX = Math.max(box.maxX, s[0]);
+    box.minY = Math.min(box.minY, s[1]);
+    box.maxY = Math.max(box.maxY, s[1]);
+  }
+  return box;
+}
+
+/**
+ * Distanza minima della camera tale che la composizione stia nel frame e la
+ * coppia non superi `pairMax` della larghezza; poi l'immagine viene spostata
+ * in modo che la composizione sia centrata nel frame.
+ */
+export function fitCamera(c: Composition, v: View, frame: Rect, pairMax: number): Fit {
+  const fw = Math.max(40, frame.right - frame.left);
+  const fh = Math.max(40, frame.bottom - frame.top);
+  const ok = (dist: number): boolean => {
+    const b = basis(c.cx, dist, v);
+    const all = bounds(c.points, b);
+    const pair = bounds(c.pair, b);
+    if (!all || !pair) return false;
+    return all.maxX - all.minX <= fw && all.maxY - all.minY <= fh && pair.maxX - pair.minX <= pairMax * v.width;
+  };
+  let lo = 0.5;
+  let hi = 400;
+  for (let i = 0; i < 40 && !ok(hi); i++) hi *= 2;
+  for (let i = 0; i < 32; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  const dist = hi;
+  const box = bounds(c.points, basis(c.cx, dist, v))!;
+  // Centro della composizione sullo schermo = centro del frame.
+  const bx = (box.minX + box.maxX) / 2;
+  const by = (box.minY + box.maxY) / 2;
+  return {
+    cx: c.cx,
+    dist,
+    offX: v.width / 2 + bx - (frame.left + frame.right) / 2,
+    offY: v.height / 2 - by - (frame.top + frame.bottom) / 2,
+  };
+}
+
+/** Posizione sullo schermo (px CSS, y verso il basso) di un punto, con l'inquadratura `fit`. */
+export function toScreen(p: P3, fit: Fit, v: View): [number, number] | null {
+  const s = project(p, basis(fit.cx, fit.dist, v));
+  if (!s) return null;
+  return [v.width / 2 + s[0] - fit.offX, v.height / 2 - s[1] - fit.offY];
+}
+
+/** Riquadro sullo schermo (px CSS) di un insieme di punti con l'inquadratura `fit`. */
+export function screenBox(points: readonly P3[], fit: Fit, v: View): Rect | null {
+  const box = bounds(points, basis(fit.cx, fit.dist, v));
+  if (!box) return null;
+  return {
+    left: v.width / 2 + box.minX - fit.offX,
+    right: v.width / 2 + box.maxX - fit.offX,
+    top: v.height / 2 - box.maxY - fit.offY,
+    bottom: v.height / 2 - box.minY - fit.offY,
+  };
+}

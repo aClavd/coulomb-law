@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { LAB, LAB_DEFAULT, clampCharge, distanceOf, moveCharge, setDistance, stepFree } from './model';
 
+const walls = { min: -0.12, max: 0.1 };
+
 describe('laboratorio: vincoli', () => {
   it('una carica non scavalca l\'altra e resta a distanza ≥ rMin', () => {
     const s = moveCharge(LAB_DEFAULT, 1, 0.5);
@@ -53,6 +55,24 @@ describe('laboratorio: moto libero', () => {
     let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.29, v2: 50 };
     s = stepFree(s, 1 / 30).state;
     expect(s.x2).toBeLessThanOrEqual(LAB.xMax);
+    expect(s.v2).toBeLessThan(0);
+  });
+});
+
+describe('laboratorio: pareti dallo spazio libero', () => {
+  it('il trascinamento si ferma alle pareti date', () => {
+    expect(moveCharge(LAB_DEFAULT, 2, 0.5, walls).x2).toBe(0.1);
+    expect(moveCharge(LAB_DEFAULT, 1, -0.5, walls).x1).toBe(-0.12);
+  });
+  it('una carica già oltre la parete può rientrare ma non allontanarsi', () => {
+    const out = { ...LAB_DEFAULT, x2: 0.2 };
+    expect(moveCharge(out, 2, 0.3, walls).x2).toBe(0.2);
+    expect(moveCharge(out, 2, 0.05, walls).x2).toBe(0.05);
+  });
+  it('nel moto libero si rimbalza sulle pareti date', () => {
+    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.09, v2: 50 };
+    s = stepFree(s, 1 / 30, 0, walls).state;
+    expect(s.x2).toBeLessThanOrEqual(walls.max);
     expect(s.v2).toBeLessThan(0);
   });
 });

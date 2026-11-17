@@ -5,7 +5,7 @@
   height: 170svh;
   padding: 0;
   /* Spazio per la transizione verso il capitolo 05 (≥ 200 px anche a 720 px di altezza). */
-  margin-bottom: 12svh;
+  margin-bottom: 25svh;
 }
 /* Marcatore dello stato del laboratorio: all'altezza a cui inizia il suo testo. */
 .lab-enter { position: absolute; top: 16svh; left: 0; width: 1px; height: 1px; }
@@ -29,7 +29,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--margin) + var(--col) + 32px);
+  left: calc(var(--margin) + var(--lab-col) + 16px);
   right: 0;
   pointer-events: none;
   touch-action: pan-y;
@@ -37,11 +37,13 @@
 .lab.is-active .lab-stage { pointer-events: auto; }
 .lab-stage.is-dragging { cursor: grabbing !important; }
 
+/* Nel laboratorio la colonna si ritira (340 px su desktop): più spazio per la scena. */
+.lab { --lab-col: 340px; }
 .lab-panel {
   position: relative;
   /* Il vuoto del pannello (sopra, su mobile) non deve coprire la scena. */
   pointer-events: none;
-  width: min(var(--col), calc(100% - 2 * var(--margin)));
+  width: min(var(--lab-col), calc(100% - 2 * var(--margin)));
   margin-left: var(--margin);
   padding-top: 16svh;
 }
@@ -49,7 +51,7 @@
 .lab-panel h2 { margin-bottom: 10px; }
 .lab-hint {
   max-width: 400px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   letter-spacing: 0.02em;
   color: var(--muted);
@@ -61,17 +63,17 @@
 }
 .lab-range {
   display: grid;
-  grid-template-columns: 34px 1fr 92px;
+  grid-template-columns: 34px 1fr 104px;
   align-items: center;
   gap: 14px;
-  padding: 12px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
   font-family: var(--mono);
 }
-.lab-range-name { font-size: 15px; color: var(--text); }
+.lab-range-name { font-size: 17px; color: var(--text); }
 .lab-range output {
   justify-self: end;
-  font-size: 13px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -79,9 +81,10 @@
 .lab-range output.neg { color: var(--negative); }
 
 /* Slider: una linea sottile e un cursore quadrato, come uno strumento. */
+/* Slider grandi: 36 px di area utile, cursore 18 px. */
 .lab-range input {
   width: 100%;
-  height: 24px;
+  height: 36px;
   margin: 0;
   background: none;
   appearance: none;
@@ -92,16 +95,16 @@
 .lab-range input::-moz-range-track { height: 1px; background: var(--line-strong); }
 .lab-range input::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
   border: 1px solid var(--text);
   border-radius: 0;
   background: var(--bg);
 }
 .lab-range input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--text);
   border-radius: 0;
   background: var(--bg);
@@ -115,17 +118,20 @@
   margin-top: 22px;
 }
 .lab-views { display: flex; gap: 6px; }
-.lab-btn { padding: 11px 16px; font-size: 11px; color: var(--muted); }
+.lab-btn { padding: 12px 16px; font-size: 13px; letter-spacing: 0.14em; color: var(--muted); }
+/* Nel laboratorio nessun testo sotto i 13 px. */
+.lab .chapter-label { font-size: 13px; }
 .lab-btn[aria-pressed='true'] { --br: var(--text); color: var(--text); }
 .lab-status {
   min-height: 2.8em;
   margin-top: 16px;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
 }
 
 @media (max-width: 899px) {
+  .lab { --lab-col: 100%; }
   .lab-enter { top: 50svh; }
   .lab-stage { left: 0; bottom: 50svh; }
   .lab-panel { padding-top: 52svh; }
@@ -136,8 +142,8 @@
   .lab-panel .chapter-label, .lab-hint { display: none; }
   .lab-panel h2 { font-size: 26px; margin-bottom: 4px; }
   .lab-controls { margin-top: 8px; }
-  .lab-range { padding: 6px 0; grid-template-columns: 26px 1fr 84px; }
+  .lab-range { padding: 2px 0; grid-template-columns: 26px 1fr 96px; }
   .lab-buttons { margin-top: 10px; gap: 6px; }
-  .lab-btn { padding: 9px 11px; letter-spacing: 0.12em; }
+  .lab-btn { padding: 10px 10px; letter-spacing: 0.06em; }
   .lab-status { min-height: 0; margin-top: 8px; }
 }

@@ -9,6 +9,7 @@ import './intro/intro.css';
 import { initSmoothScroll, MEDIA, mm, ScrollTrigger } from './motion/motion';
 import { mountScene } from './scene/scene';
 import { initDirector } from './scene/director';
+import { measureFreeArea } from './scene/freeArea';
 import { INITIAL_STATE } from './scene/state';
 import { readingsMarkup, initReadings } from './ui/readings';
 import { chapterIndicatorMarkup, initChapterIndicator } from './ui/chapterIndicator';
@@ -46,7 +47,16 @@ scene.onChange(initLawGraph(app.querySelector<HTMLElement>('.law-graph')!));
 initChapterMotion(app);
 initChapter03(app);
 const director = initDirector(scene, INITIAL_STATE);
-initLab(app, scene, director);
+// La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
+// a ogni refresh (resize, font caricati).
+const updateFreeArea = () => scene.setFrame(measureFreeArea());
+updateFreeArea();
+ScrollTrigger.addEventListener('refresh', updateFreeArea);
+// La larghezza utile cambia anche senza resize della finestra: per esempio
+// quando, finita l'intro, compare la barra di scorrimento e il pannello si sposta.
+new ResizeObserver(updateFreeArea).observe(document.documentElement);
+initLab(app, scene, director, updateFreeArea);
+
 
 initIntro({
   main: app,

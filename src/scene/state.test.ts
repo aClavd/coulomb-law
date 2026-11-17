@@ -19,7 +19,7 @@ describe('stateAt', () => {
     expect(s.camYaw).toBe(0);
   });
   it('le modifiche si accumulano e il segno passa per lo zero', () => {
-    expect(stateAt(INITIAL_STATE, keys, 1000)).toMatchObject({ q1: -2, camYaw: 20, camDist: INITIAL_STATE.camDist });
+    expect(stateAt(INITIAL_STATE, keys, 1000)).toMatchObject({ q1: -2, camYaw: 20, camPitch: INITIAL_STATE.camPitch });
     const mid = stateAt(INITIAL_STATE, keys, 350);
     expect(mid.q1).toBeCloseTo(1, 12);
   });
