@@ -144,6 +144,27 @@ export function plateauKeyframes(blocks: readonly BlockSpan[], vh: number): Keyf
   return keys;
 }
 
+/** Sotto questo spazio (px) tra due testi la transizione è troppo corta: in sviluppo il director avvisa. */
+export const PLATEAU_MIN_SPACE = 200;
+
+/**
+ * Spazio disponibile (px di scroll) per la transizione tra ogni coppia di
+ * blocchi consecutivi: da quando il testo precedente esce dalla banda di
+ * lettura a quando entra il successivo. Negativo = i due testi stanno nella
+ * banda nello stesso momento. `index` è la posizione del blocco successivo
+ * nell'array ricevuto.
+ */
+export function plateauSpaces(blocks: readonly BlockSpan[], vh: number): { prev: number; next: number; space: number }[] {
+  const order = blocks.map((b, i) => ({ b, i })).sort((a, c) => a.b.top - c.b.top);
+  const out: { prev: number; next: number; space: number }[] = [];
+  for (let k = 1; k < order.length; k++) {
+    const p = order[k - 1]!;
+    const n = order[k]!;
+    out.push({ prev: p.i, next: n.i, space: n.b.top - p.b.bottom - (PLATEAU.enter - PLATEAU.leave) * vh });
+  }
+  return out;
+}
+
 /**
  * Insegue il bersaglio in modo indipendente dal frame rate:
  * frazione = 1 − e^(−rate·dt). Con rate = 6/s la costante di tempo è ~170 ms.

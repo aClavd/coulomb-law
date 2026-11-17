@@ -3,6 +3,8 @@
   position: relative;
   z-index: 2;
   min-height: 100svh;
+  /* Il titolo del sito esce di scena prima che entri quello del capitolo 01. */
+  margin-bottom: 30svh;
   display: grid;
   align-items: end;
   padding: 0 var(--margin) 12svh;
@@ -43,11 +45,19 @@
   z-index: 2;
   width: min(var(--col), 100%);
 }
+/* Ritmo: un blocco di testo per schermata. Almeno 100svh, contenuto
+   centrato, e 45svh di vuoto sopra e sotto il testo: tra due testi ci sono
+   sempre ≥ 90svh, cioè 50svh di scroll per la transizione della scena oltre
+   alla banda di lettura (30–70%, vedi plateauKeyframes). Così due titoli non
+   sono mai visibili insieme e i plateau restano puliti anche su schermi bassi. */
 .block {
-  min-height: 80svh;
-  padding: 22svh 0 0;
+  box-sizing: border-box;
+  min-height: 100svh;
+  padding: 45svh 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
-.block:last-child { min-height: 96svh; }
 
 .chapter-label {
   display: flex;
@@ -165,7 +175,8 @@
 
 /* La sezione del grafico resta ferma (sticky) mentre r si dimezza due volte;
    i marcatori invisibili sono i keyframe della scena. */
-.law-scrub { position: relative; height: 260svh; margin-bottom: 10svh; }
+/* margin-bottom: spazio per la transizione verso il laboratorio (≥ 200 px anche a 720 px di altezza). */
+.law-scrub { position: relative; height: 260svh; margin-bottom: 45svh; }
 .law-marker { position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
 .law-sticky {
   position: sticky;
@@ -198,7 +209,8 @@
 }
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }
-  .block { min-height: 88svh; padding-top: 50svh; }
+  /* Mobile: la scena sta in alto, il testo nella metà bassa (sopra la barra letture). */
+  .block { padding: 50svh 0 22svh; justify-content: flex-start; }
   .giant { top: 12%; }
   .giant-word { font-size: min(30vw, calc(var(--room) / (var(--chars, 4) * 0.78))); }
   .law-sticky { padding-top: 44svh; }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { INITIAL_STATE, PLATEAU, plateauKeyframes, stateAt, dampState, stateDelta, type BlockSpan, type Keyframe } from './state';
+import { INITIAL_STATE, PLATEAU, plateauKeyframes, plateauSpaces, stateAt, dampState, stateDelta, type BlockSpan, type Keyframe } from './state';
 
 const keys: Keyframe[] = [
   { start: 100, end: 200, patch: { q1: 4 } },
@@ -118,5 +118,37 @@ describe('plateauKeyframes', () => {
 
   it('l\'ordine dei blocchi in ingresso non conta', () => {
     expect(plateauKeyframes([...blocks].reverse(), vh)).toEqual(keys);
+  });
+});
+
+describe('plateauSpaces', () => {
+  it('spazio per la transizione = distanza tra i testi meno la banda di lettura', () => {
+    const vh = 900;
+    const spaces = plateauSpaces(
+      [
+        { top: 2100, bottom: 2400, patch: {} },
+        { top: 1200, bottom: 1500, patch: {} },
+        { top: 2500, bottom: 2800, patch: {} },
+      ],
+      vh,
+    );
+    // ordine per posizione: 1 → 0 → 2
+    expect(spaces.map(({ prev, next }) => [prev, next])).toEqual([
+      [1, 0],
+      [0, 2],
+    ]);
+    expect(spaces[0]!.space).toBeCloseTo(2100 - 1500 - 0.4 * vh, 9);
+    expect(spaces[1]!.space).toBeCloseTo(2500 - 2400 - 0.4 * vh, 9);
+    expect(spaces[1]!.space).toBeLessThan(0); // testi in banda insieme
+  });
+  it('coincide con la durata della transizione calcolata da plateauKeyframes', () => {
+    const vh = 720;
+    const blocks = [
+      { top: 1000, bottom: 1300, patch: { q1: 1 } },
+      { top: 2000, bottom: 2350, patch: { q1: 2 } },
+    ];
+    const [k0, k1] = plateauKeyframes(blocks, vh);
+    expect(k0).toBeDefined();
+    expect(k1!.end - k1!.start).toBeCloseTo(plateauSpaces(blocks, vh)[0]!.space, 9);
   });
 });

@@ -1,8 +1,23 @@
 import { ScrollTrigger } from '../motion/motion';
-import { plateauKeyframes, stateAt, type BlockSpan, type Keyframe, type SceneState, type StatePatch } from './state';
+import {
+  PLATEAU_MIN_SPACE,
+  plateauKeyframes,
+  plateauSpaces,
+  stateAt,
+  type BlockSpan,
+  type Keyframe,
+  type SceneState,
+  type StatePatch,
+} from './state';
 import type { SceneHandle } from './scene';
 
 const MOBILE = 760;
+
+/** Spostamento verticale dato da un transform (es. y di GSAP), 0 se non c'è. */
+function shiftY(el: Element): number {
+  const t = getComputedStyle(el).transform;
+  return t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0;
+}
 
 /**
  * Collega lo scroll alla scena. Ogni elemento con `data-scene='{"q1":4,...}'`
@@ -27,6 +42,7 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
   const els = [...document.querySelectorAll<HTMLElement>('[data-scene]')];
   let keys: Keyframe[] = [];
   let paused = false;
+  let blocks: BlockSpan[] = [];
 
   const parse = (json: string | undefined): StatePatch => {
     if (!json) return {};
@@ -38,6 +54,35 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
     }
   };
 
+  /** Nome leggibile di un blocco per i messaggi: titolo, oppure capitolo + posizione. */
+  const nameOf = (el: HTMLElement): string => {
+    const title = el.querySelector('h2, h3')?.textContent?.trim();
+    if (title) return `«${title}»`;
+    const chapter = el.closest<HTMLElement>('[data-chapter-name]')?.dataset.chapterName ?? '?';
+    const siblings = [...(el.parentElement?.querySelectorAll(':scope > [data-scene]') ?? [])];
+    return `${chapter} · ${el.className || 'blocco'} ${siblings.indexOf(el) + 1}/${siblings.length}`;
+  };
+
+  /**
+   * Solo in sviluppo: avvisa se tra due testi non c'è spazio per la
+   * transizione (testo aggiunto, blocco troppo basso…). In quel caso la scena
+   * cambierebbe mentre uno dei due testi si sta ancora leggendo.
+   */
+  const warned = new Set<string>();
+  const warnTightSpaces = (blocks: BlockSpan[], vh: number) => {
+    for (const { prev, next, space } of plateauSpaces(blocks, vh)) {
+      if (space >= PLATEAU_MIN_SPACE) continue;
+      // Una volta per coppia di blocchi e dimensione della finestra (refresh ripetuti).
+      const key = `${prev}-${next}-${window.innerWidth}x${vh}`;
+      if (warned.has(key)) continue;
+      warned.add(key);
+      console.warn(
+        `[scena] plateau stretti: ${Math.round(space)} px tra ${nameOf(els[prev]!)} e ${nameOf(els[next]!)} ` +
+          `(minimo ${PLATEAU_MIN_SPACE} px, finestra ${window.innerWidth}×${vh}). La scena cambierà mentre si legge.`,
+      );
+    }
+  };
+
   const update = () => {
     if (!paused) scene.setTarget(stateAt(base, keys, window.scrollY));
   };
@@ -45,11 +90,14 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
   const measure = () => {
     const vh = window.innerHeight;
     const mobile = window.innerWidth < MOBILE;
-    const blocks: BlockSpan[] = els.map((el) => {
+    /** Posizione nel documento senza lo spostamento delle animazioni di comparsa (translateY). */
+    const docTop = (e: Element) => e.getBoundingClientRect().top + window.scrollY - shiftY(e);
+    const docBottom = (e: Element) => e.getBoundingClientRect().bottom + window.scrollY - shiftY(e);
+    blocks = els.map((el) => {
       const first = el.firstElementChild ?? el;
       const last = el.lastElementChild ?? el;
       const patch = { ...parse(el.dataset.scene), ...(mobile ? parse(el.dataset.sceneMobile) : {}) };
-      let bottom = last.getBoundingClientRect().bottom + window.scrollY;
+      let bottom = docBottom(last);
       const span = el.dataset.sceneSpan ? el.closest<HTMLElement>(el.dataset.sceneSpan) : null;
       const pinned = span && el.dataset.scenePinned ? span.querySelector<HTMLElement>(el.dataset.scenePinned) : null;
       const sticky = pinned?.parentElement;
@@ -61,11 +109,21 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
       } else if (span) {
         bottom = span.getBoundingClientRect().bottom + window.scrollY;
       }
-      return { top: first.getBoundingClientRect().top + window.scrollY, bottom, patch };
+      return { top: docTop(first), bottom, patch };
     });
     keys = plateauKeyframes(blocks, vh);
+    if (import.meta.env.DEV) warnTightSpaces(blocks, vh);
     update();
   };
+
+  if (import.meta.env.DEV) {
+    // Solo in sviluppo, per le verifiche automatiche: i blocchi come li misura
+    // il director e lo stato bersaglio a una posizione di scroll qualsiasi.
+    Object.assign(window, {
+      __sceneBlocks: () => blocks.map((b, i) => ({ name: nameOf(els[i]!), top: b.top, bottom: b.bottom, lab: !!els[i]!.closest('.lab') })),
+      __sceneTargetAt: (y: number) => stateAt(base, keys, y),
+    });
+  }
 
   ScrollTrigger.addEventListener('refresh', measure);
   window.addEventListener('scroll', update, { passive: true });
