@@ -133,3 +133,24 @@ html.is-entered .readings { opacity: 1; }
   .readings dt { font-size: 11px; color: var(--muted); }
   .readings dd { font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* ── Etichette ×1 / ×4 / ×16 delle frecce (capitolo 03) ────────────────── */
+/* Sopra la scena (stesso livello del canvas, dopo nel DOM), sotto il testo. */
+.arrow-labels {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.arrow-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}

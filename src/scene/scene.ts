@@ -10,6 +10,9 @@ import {
   arrowVisibility,
   composition,
   fitCamera,
+  fitFrame,
+  forceMultiple,
+  formatMultiple,
   screenBox,
   shellRadius,
   toScreen,
@@ -20,6 +23,19 @@ import {
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
 import { flowVertex, pointFragment, pointVertex, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
+
+/** Etichetta di una freccia sullo schermo (px CSS). */
+export interface ArrowLabel {
+  /** Punta della freccia. */
+  x: number;
+  y: number;
+  /** Verso della freccia sullo schermo: l'etichetta sta oltre la punta. */
+  dir: number;
+  text: string;
+  /** Carica su cui agisce la freccia (µC): l'etichetta ne prende il colore. */
+  q: number;
+  alpha: number;
+}
 
 export interface SceneHandle {
   /** Stato verso cui la scena si muove; con `snap` lo applica subito (trascinamento, moto libero). */
@@ -32,6 +48,8 @@ export interface SceneHandle {
   setReduced(reduced: boolean): void;
   /** Chiamata a ogni frame in cui lo stato mostrato è cambiato. */
   onChange(cb: (s: SceneState) => void): void;
+  /** Chiamata dopo ogni frame disegnato con le etichette delle frecce da mostrare (px CSS). */
+  onFrame(cb: (labels: ArrowLabel[]) => void): void;
   /** Laboratorio: la camera non segue più il cursore (il mouse serve a trascinare). */
   setInteractive(on: boolean): void;
   /** Punto dell'asse delle cariche (x in metri) più vicino al cursore, o null. */
@@ -363,6 +381,23 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let gatherTarget = 0;
   let interactive = false;
   const listeners: ((s: SceneState) => void)[] = [];
+  const frameListeners: ((labels: ArrowLabel[]) => void)[] = [];
+
+  /**
+   * Etichette ×1/×4/×16 delle frecce (solo scala lineare): punta sullo schermo,
+   * verso (±1 in x), testo e opacità. Il testo dipende dallo stato mostrato,
+   * quindi cambia solo quando cambia lo stato (nei vuoti tra i blocchi).
+   */
+  const arrowLabels = (s: SceneState): ArrowLabel[] => {
+    if (!lastFit || !lastView) return [];
+    const spans = arrowSpans(s, Math.min(1, arrowVisibility(s, uGather.value)));
+    const text = formatMultiple(forceMultiple(s));
+    return spans.map((a) => {
+      const tip = toScreen([a.tip, 0, 0], lastFit!, lastView!) ?? [0, 0];
+      const tail = toScreen([a.tail, 0, 0], lastFit!, lastView!) ?? [0, 0];
+      return { x: tip[0], y: tip[1], dir: Math.sign(tip[0] - tail[0]) || 1, text, q: a.q, alpha: a.ghostAlpha };
+    });
+  };
 
   // ── Cursore: la camera gira attorno alle cariche, sonda luminosa sulle particelle ──
   // Solo con mouse/trackpad (hover + puntatore fine), da tablet in su e con
@@ -437,7 +472,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     // Camera: inquadratura automatica nello spazio libero tra testo e pannello.
     const view: View = { yaw: yawDeg, pitch: pitchDeg, fov: camera.fov, width, height };
-    const fit = fitCamera(composition(s, uGather.value), view, freeArea, s.pairMax);
+    const fit = fitCamera(composition(s, uGather.value), view, fitFrame(freeArea, s), s.pairMax);
     lastFit = fit;
     lastView = view;
     camera.position.set(
@@ -500,6 +535,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       flowPos.needsUpdate = true;
       flowAlpha.needsUpdate = true;
       renderer.render(scene, camera);
+      if (frameListeners.length) {
+        const labels = arrowLabels(shown);
+        for (const cb of frameListeners) cb(labels);
+      }
       dirty = false;
     }
     if (changed) for (const cb of listeners) cb(shown);
@@ -538,7 +577,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
       __sceneGeometryFor: (s: SceneState) => {
         const view: View = { yaw: s.camYaw, pitch: s.camPitch, fov: camera.fov, width, height };
-        return geometryFor(s, fitCamera(composition(s, 1), view, freeArea, s.pairMax), view, 1);
+        return geometryFor(s, fitCamera(composition(s, 1), view, fitFrame(freeArea, s), s.pairMax), view, 1);
       },
     });
   }
@@ -604,6 +643,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     setReduced(r) {
       reduced = r;
       dirty = true;
+    },
+    onFrame(cb) {
+      frameListeners.push(cb);
     },
     onChange(cb) {
       listeners.push(cb);

@@ -124,6 +124,35 @@ export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   });
 }
 
+// ── Etichette ×1 / ×4 / ×16 (scala lineare, capitolo 03) ────────────────
+/** Spazio (px) riservato a ciascun lato dello spazio libero per l'etichetta oltre la punta. */
+export const LABEL_PAD = 40;
+/** Distanza (px) tra la punta della freccia e l'etichetta. */
+export const LABEL_GAP = 6;
+
+/**
+ * Spazio libero per l'inquadratura: con la scala lineare si tengono liberi
+ * LABEL_PAD px a destra e a sinistra, così le etichette oltre le punte non
+ * toccano testo né pannello. Cresce con arrowLinear, quindi segue i plateau.
+ */
+export function fitFrame(frame: Rect, s: SceneState): Rect {
+  const pad = LABEL_PAD * Math.min(1, Math.max(0, s.arrowLinear)) * Math.min(1, Math.max(0, s.forces));
+  return { ...frame, left: frame.left + pad, right: frame.right - pad };
+}
+
+/** Quante volte la freccia (parte fuori dalla carica) contiene il segno fantasma: F / F(30 cm). */
+export function forceMultiple(s: SceneState): number {
+  const f = coulombForces({ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }, { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) });
+  return f.magnitude / LINEAR_REF_FORCE;
+}
+
+/** "×1", "×4", "×16"; nei passaggi tra i blocchi una cifra decimale ("×2,4"). */
+export function formatMultiple(v: number): string {
+  const n = Math.round(v);
+  if (Math.abs(v - n) < 0.05) return `×${n}`;
+  return `×${v.toFixed(1).replace('.', ',')}`;
+}
+
 /** Punti da inquadrare per una freccia: coda, punta, ali della punta e segno fantasma. */
 export function arrowPoints(a: ArrowSpan): P3[] {
   const dir = Math.sign(a.tip - a.tail) || 1;

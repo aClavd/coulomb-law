@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
 import {
+  LABEL_PAD,
   LINEAR_REF_EXT,
+  fitFrame,
+  forceMultiple,
+  formatMultiple,
   WORLD,
   arrowSpans,
   composition,
@@ -171,4 +175,25 @@ describe('carica sola (capitolo 01)', () => {
       expect(box.right).toBeLessThanOrEqual(wide.right);
     });
   }
+});
+
+describe('etichette ×1 / ×4 / ×16 (cap. 03)', () => {
+  it('rapporto F / F(30 cm): 1, 4, 16 dimezzando r', () => {
+    const at = (cm: number) => forceMultiple(pairState({ x1: -cm / 200, x2: cm / 200 }));
+    expect(at(30)).toBeCloseTo(1, 9);
+    expect(at(15)).toBeCloseTo(4, 9);
+    expect(at(7.5)).toBeCloseTo(16, 9);
+  });
+  it('formato: interi sui plateau, una cifra decimale nei passaggi', () => {
+    expect(formatMultiple(1)).toBe('×1');
+    expect(formatMultiple(4.02)).toBe('×4');
+    expect(formatMultiple(16)).toBe('×16');
+    expect(formatMultiple(2.37)).toBe('×2,4');
+  });
+  it('con la scala lineare lo spazio libero si restringe di LABEL_PAD per lato', () => {
+    const f = fitFrame(frame, pairState({ arrowLinear: 1 }));
+    expect(f.left).toBe(frame.left + LABEL_PAD);
+    expect(f.right).toBe(frame.right - LABEL_PAD);
+    expect(fitFrame(frame, pairState())).toEqual(frame);
+  });
 });
