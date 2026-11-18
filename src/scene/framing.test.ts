@@ -9,6 +9,7 @@ import {
   formatMultiple,
   WORLD,
   arrowSpans,
+  chargeRadii,
   composition,
   fitCamera,
   pairMaxForSingle,
@@ -67,8 +68,9 @@ describe('frecce', () => {
     for (const r of [0.2, 0.08, 0.06, 0.045]) {
       const s = pairState({ q1: 3, q2: -3, x1: -r / 2, x2: r / 2 });
       const [a, b] = arrowSpans(s, 1);
-      expect(s.x2 * WORLD - a!.tip).toBeGreaterThanOrEqual(shellRadius(-3) + 0.04 - 1e-9);
-      expect(b!.tip - s.x1 * WORLD).toBeGreaterThanOrEqual(shellRadius(3) + 0.04 - 1e-9);
+      const [r1, r2] = chargeRadii(s);
+      expect(s.x2 * WORLD - a!.tip).toBeGreaterThanOrEqual(r2 + 0.04 - 1e-9);
+      expect(b!.tip - s.x1 * WORLD).toBeGreaterThanOrEqual(r1 + 0.04 - 1e-9);
     }
   });
   it('scala lineare (cap. 03): la parte fuori dal guscio cresce come F, 1 : 4 : 16, fantasma a 30 cm', () => {
@@ -195,5 +197,30 @@ describe('etichette ×1 / ×4 / ×16 (cap. 03)', () => {
     expect(f.left).toBe(frame.left + LABEL_PAD);
     expect(f.right).toBe(frame.right - LABEL_PAD);
     expect(fitFrame(frame, pairState())).toEqual(frame);
+  });
+});
+
+describe('raggio visivo delle cariche (sempre < r/2)', () => {
+  const cases: [number, number, number][] = [
+    [2, 2, 0.3], [2, 2, 0.2], [2, 2, 0.075], [2, -2, 0.075], [5, 5, 0.04], [5, -1, 0.04], [0.5, 4, 0.06],
+  ];
+  for (const [q1, q2, r] of cases) {
+    it(`${q1}/${q2} µC a ${r * 100} cm: entrambi i raggi < r/2, gusci separati`, () => {
+      const s = pairState({ q1, q2, x1: -r / 2, x2: r / 2 });
+      const [r1, r2] = chargeRadii(s);
+      const half = (r * WORLD) / 2;
+      expect(r1).toBeLessThan(half);
+      expect(r2).toBeLessThan(half);
+      expect(r * WORLD - r1 - r2).toBeGreaterThanOrEqual(0.2 * r * WORLD - 1e-9);
+      // lontano dal limite il raggio è quello solito (∝ ∛|q|)
+      if (shellRadius(q1) < 0.8 * half) expect(r1).toBe(shellRadius(q1));
+    });
+  }
+  it('con una carica sola il limite non vale; entra con continuità con la seconda', () => {
+    const base = { ...INITIAL_STATE, q1: 4, q2: 4, x1: -0.02, x2: 0.02 };
+    expect(chargeRadii({ ...base, q2Visible: 0 })[0]).toBe(shellRadius(4));
+    const steps = [0, 0.25, 0.5, 0.75, 1].map((v) => chargeRadii({ ...base, q2Visible: v })[0]);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThanOrEqual(steps[i - 1]!);
+    expect(steps[4]).toBeCloseTo(0.8 * 0.2, 12);
   });
 });

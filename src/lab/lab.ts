@@ -198,7 +198,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     let best: 1 | 2 | null = null;
     let bestD = Infinity;
     for (const which of [1, 2] as const) {
-      const p = scene.screenOf(which === 1 ? state.x1 : state.x2, which === 1 ? state.q1 : state.q2);
+      const p = scene.screenOf(which);
       const d = Math.hypot(e.clientX - p.x, e.clientY - p.y);
       if (d < Math.max(26, p.radius + 12) && d < bestD) {
         best = which;
@@ -280,8 +280,8 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   if (import.meta.env.DEV) {
     // Solo in sviluppo: posizione delle cariche sullo schermo, per i test automatici.
     (window as unknown as { __labDebug: () => unknown }).__labDebug = () => {
-      const a = scene.screenOf(state.x1, state.q1);
-      const b = scene.screenOf(state.x2, state.q2);
+      const a = scene.screenOf(1);
+      const b = scene.screenOf(2);
       return { c1: [a.x, a.y], c2: [b.x, b.y], r: [a.radius, b.radius] };
     };
   }

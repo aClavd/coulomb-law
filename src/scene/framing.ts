@@ -19,6 +19,23 @@ export const WORLD = 10;
 /** Raggio del guscio (unità di scena): cresce come la radice cubica di |q| (µC). */
 export const shellRadius = (uC: number): number => 0.16 + 0.15 * Math.cbrt(Math.abs(uC));
 
+/** Raggio visivo massimo, in frazione di r/2: tra i due gusci resta almeno il 20% di r. */
+export const RADIUS_CAP = 0.8;
+
+/**
+ * Raggi da disegnare (unità di scena) per le due cariche dello stato: quelli
+ * di shellRadius, ma sempre < r/2 (al più RADIUS_CAP · r/2 = 0,4 r), così i gusci non
+ * si compenetrano quando le cariche sono vicine. Il limite entra con la
+ * seconda carica (q2Visible), quindi con continuità. Scala visiva soltanto:
+ * le cariche restano puntiformi nella fisica.
+ */
+export function chargeRadii(s: Pick<SceneState, 'q1' | 'q2' | 'x1' | 'x2' | 'q2Visible'>): [number, number] {
+  const v = Math.min(1, Math.max(0, s.q2Visible));
+  const cap = (RADIUS_CAP * Math.abs(s.x2 - s.x1) * WORLD) / 2;
+  const limit = (r: number) => r - (r - Math.min(r, cap)) * v;
+  return [limit(shellRadius(s.q1)), limit(shellRadius(s.q2))];
+}
+
 /** Rettangolo in px CSS (origine in alto a sinistra). */
 export interface Rect {
   left: number;
@@ -99,19 +116,20 @@ export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   const t = logScale(f.magnitude, ARROW_LOG);
   const lin = Math.min(1, Math.max(0, s.arrowLinear));
   const d = Math.abs(s.x2 - s.x1) * WORLD;
+  const [ra, rb] = chargeRadii(s);
   const sides = [
-    { x: s.x1, q: s.q1, fx: f.onA.x, other: s.q2 },
-    { x: s.x2, q: s.q2, fx: f.onB.x, other: s.q1 },
+    { x: s.x1, q: s.q1, fx: f.onA.x, r: ra, rOther: rb },
+    { x: s.x2, q: s.q2, fx: f.onB.x, r: rb, rOther: ra },
   ];
   return sides.map((c) => {
-    const r = shellRadius(c.q);
+    const r = c.r;
     const dir = Math.sign(c.fx) || 1;
     const extLog = r * (LOG_MIN + LOG_SPAN * t);
     const extLin = (LINEAR_REF_EXT * f.magnitude) / LINEAR_REF_FORCE;
     let len = r + (extLog + (extLin - extLog) * lin) * vis;
     // Attrazione: la freccia punta verso l'altra carica e non deve entrarci.
     const towardOther = Math.sign((sides[0] === c ? s.x2 - s.x1 : s.x1 - s.x2) || 0) === dir;
-    if (towardOther) len = Math.min(len, Math.max(0, d - shellRadius(c.other) - CLEARANCE));
+    if (towardOther) len = Math.min(len, Math.max(0, d - c.rOther - CLEARANCE));
     const cx = c.x * WORLD;
     return {
       tail: cx,
@@ -204,11 +222,12 @@ export interface Composition {
  * La seconda carica entra con continuità (q2Visible), così la camera non salta.
  */
 export function composition(s: SceneState, gather = 1): Composition {
-  const r1 = shellRadius(s.q1);
+  const [ra, rb] = chargeRadii(s);
+  const r1 = ra;
   const v = Math.min(1, Math.max(0, s.q2Visible));
   const x1 = s.x1 * WORLD;
   const x2 = (s.x1 + (s.x2 - s.x1) * v) * WORLD;
-  const r2 = r1 + (shellRadius(s.q2) - r1) * v;
+  const r2 = r1 + (rb - r1) * v;
   const pair: P3[] = [];
   sphere(x1, r1, pair);
   sphere(x2, r2, pair);

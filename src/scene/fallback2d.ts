@@ -76,7 +76,8 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
       const { ppm, cx } = layout();
       return (clientX - cx) / ppm;
     },
-    screenOf(x) {
+    screenOf(which) {
+      const x = which === 1 ? state.x1 : state.x2;
       const { ppm, cx, cy } = layout();
       return { x: cx + x * ppm, y: cy, radius: 10 };
     },

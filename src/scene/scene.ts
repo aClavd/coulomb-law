@@ -14,7 +14,7 @@ import {
   forceMultiple,
   formatMultiple,
   screenBox,
-  shellRadius,
+  chargeRadii,
   toScreen,
   type Fit,
   type Rect,
@@ -55,7 +55,7 @@ export interface SceneHandle {
   /** Punto dell'asse delle cariche (x in metri) più vicino al cursore, o null. */
   axisFromScreen(clientX: number, clientY: number): number | null;
   /** Dove compare sullo schermo il punto x (m) dell'asse, e il raggio in px di una carica q (µC) lì. */
-  screenOf(x: number, q: number): { x: number; y: number; radius: number };
+  screenOf(which: 1 | 2): { x: number; y: number; radius: number };
   /** Spazio libero (px CSS) in cui inquadrare cariche e frecce: tra testo e pannello letture. */
   setFrame(frame: Rect): void;
 }
@@ -431,11 +431,13 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     // La seconda carica conta con il suo peso di presenza (0 = assente).
     flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2);
     shell1.uCenter!.value.set(s.x1 * WORLD, 0, 0);
-    shell1.uRadius!.value = shellRadius(s.q1);
+    // Raggi visivi sempre < r/2 (framing.ts): i gusci non si compenetrano.
+    const [radius1, radius2] = chargeRadii(s);
+    shell1.uRadius!.value = radius1;
     chargeColor(shell1.uColor!.value, s.q1);
     shell1.uOpacity!.value = 0.35 + 0.65 * Math.min(1, Math.abs(s.q1) / 0.4);
     shell2.uCenter!.value.set(s.x2 * WORLD, 0, 0);
-    shell2.uRadius!.value = shellRadius(s.q2);
+    shell2.uRadius!.value = radius2;
     chargeColor(shell2.uColor!.value, s.q2);
     shell2.uOpacity!.value = s.q2Visible * (0.35 + 0.65 * Math.min(1, Math.abs(s.q2) / 0.4));
     const qMax = Math.max(Math.abs(s.q1), Math.abs(s.q2 * s.q2Visible));
@@ -548,15 +550,15 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     // Solo in sviluppo, per le verifiche automatiche: dove stanno sullo schermo
     // cariche e frecce (px CSS) con lo stato mostrato e l'inquadratura attuale.
     const geometryFor = (s: SceneState, fit: Fit, view: View, gather: number) => {
-      const sphereBox = (x: number, q: number) => {
-        const r = shellRadius(q);
+      const radii = chargeRadii(s);
+      const sphereBox = (x: number, r: number) => {
         const pts: [number, number, number][] = [];
         for (const d of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const)
           pts.push([x * WORLD + d[0] * r, d[1] * r, d[2] * r]);
         return screenBox(pts, fit, view)!;
       };
-      const charges = [sphereBox(s.x1, s.q1)];
-      if (s.q2Visible > 0.5) charges.push(sphereBox(s.x2, s.q2));
+      const charges = [sphereBox(s.x1, radii[0])];
+      if (s.q2Visible > 0.5) charges.push(sphereBox(s.x2, radii[1]));
       const spans = arrowSpans(s, Math.min(1, arrowVisibility(s, gather)));
       const arrowBoxes = spans.map((a) => screenBox(arrowPoints(a), fit, view)!);
       const pairW = Math.max(...charges.map((c) => c.right)) - Math.min(...charges.map((c) => c.left));
@@ -624,13 +626,15 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       const sx = (w.x - d.x * d.dot(w)) / denom;
       return sx / WORLD;
     },
-    screenOf(x, q) {
+    screenOf(which) {
+      const x = which === 1 ? shown.x1 : shown.x2;
+      const r = chargeRadii(shown)[which - 1]!;
       camera.updateMatrixWorld();
       const p = tmp.set(x * WORLD, 0, 0).add(rig.position).project(camera);
       const sx = ((p.x + 1) / 2) * width;
       const sy = ((1 - p.y) / 2) * height;
       // Raggio: proietta un punto spostato del raggio del guscio lungo l'alto della camera.
-      tmp2.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(shellRadius(q));
+      tmp2.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(r);
       const e = tmp2.add(tmp.set(x * WORLD, 0, 0).add(rig.position)).project(camera);
       return { x: sx, y: sy, radius: Math.hypot(((e.x + 1) / 2) * width - sx, ((1 - e.y) / 2) * height - sy) };
     },
