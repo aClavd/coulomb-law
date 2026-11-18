@@ -56,7 +56,7 @@ export const labMarkup = `
       <div class="lab-panel">
         ${chapterLabel('04', 'Il laboratorio').replace(' data-label', '')}
         <h2 id="c04-title">Ora prova tu</h2>
-        <p class="lab-hint mono">Trascina le cariche lungo l'asse. In vista spazio trascina il vuoto per girare attorno.</p>
+        <p class="lab-hint mono">Trascina le cariche lungo l'asse. In vista spazio trascina il vuoto per girare attorno. Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}
@@ -186,7 +186,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
       push();
       if (event === 'contact') {
         setFree(false);
-        say('Le cariche si sono toccate: qui il modello a cariche puntiformi smette di valere. Premi Ripristina.');
+        say('Le sferette sono arrivate a 4 cm: a questa distanza non sono più piccole rispetto a r, e la legge per cariche puntiformi non basta più. Premi Ripristina.');
         return;
       }
       loop();

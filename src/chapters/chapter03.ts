@@ -11,7 +11,7 @@ import { lawGraphMarkup } from './lawGraph';
  * Frecce in scala lineare (arrowLinear = 1): la parte fuori dalla carica è
  * proporzionale a F (×1, ×4, ×16) e un segno fantasma resta alla lunghezza
  * di 30 cm. Stesso segno, così le frecce puntano verso l'esterno e hanno
- * spazio per crescere. frameRef 0,37 m: il riferimento dell'inquadratura
+ * spazio per crescere. frameRef 0,355 m: il riferimento dell'inquadratura
  * contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo
  * e la crescita delle frecce si vede davvero.
  *
@@ -29,7 +29,7 @@ export const chapter03Markup = `
   <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
     ${giantWord('1/r²', true)}
     <div class="chapter-col">
-      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.37, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}
         <h2 id="c03-title">Una riga per la forza</h2>
         <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">

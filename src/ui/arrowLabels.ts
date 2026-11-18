@@ -2,7 +2,7 @@ import type { ArrowLabel, SceneHandle } from '../scene/scene';
 import { LABEL_GAP } from '../scene/framing';
 
 /**
- * Etichette ×1 / ×4 / ×16 accanto alla punta delle frecce (capitolo 03):
+ * Etichette ×1 / ×4 / ×16 sopra la punta delle frecce (capitolo 03):
  * quante volte la parte di freccia fuori dalla carica contiene il segno
  * fantasma, cioè F / F(30 cm). Monospace 12 px, nel colore della carica.
  * Sono decorative per i lettori di schermo: lo stesso valore è scritto sotto
@@ -27,10 +27,11 @@ export function initArrowLabels(root: HTMLElement, scene: SceneHandle): void {
       if (l.text !== prev.text) el.textContent = prev.text = l.text;
       const cls = `arrow-label mono ${l.q >= 0 ? 'pos' : 'neg'}`;
       if (cls !== prev.cls) el.className = prev.cls = cls;
-      // Oltre la punta, lungo il verso della freccia, centrata sull'asse.
-      // Con la freccia verso sinistra l'etichetta finisce alla punta (translateX −100%).
-      const x = l.x + l.dir * LABEL_GAP;
-      const transform = `translate3d(${x.toFixed(1)}px, ${l.y.toFixed(1)}px, 0) translate(${l.dir > 0 ? '0' : '-100%'}, -50%)`;
+      // Sopra la punta, più in alto della sferetta, allineata alla punta verso
+      // l'interno: verso destra finisce alla punta (−100%), verso sinistra ci comincia.
+      // Così sta dentro l'ingombro orizzontale di cariche e frecce.
+      const y = l.top - LABEL_GAP;
+      const transform = `translate3d(${l.x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(${l.dir > 0 ? '-100%' : '0'}, -100%)`;
       if (transform !== prev.transform) el.style.transform = prev.transform = transform;
     });
   });

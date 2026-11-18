@@ -40,6 +40,7 @@ src/
 - Distanza minima (`R_MIN`) per evitare la singolarità a r → 0.
 - Separare scala fisica e scala visiva: la lunghezza delle frecce usa scala logaritmica/clamp, ma i numeri mostrati sono sempre quelli reali.
 - Numeri mostrati in notazione scientifica leggibile (es. `8,99 × 10⁻¹ N`), formato italiano.
+- Le cariche sono **sferette conduttrici nel vuoto** di raggio fisso 1,75 cm (< r_min/2, r_min = 4 cm): carica solo in superficie, |q| letto dalla densità dei punti, induzione σ ∝ 1 + a·cos θ con a = −3(q′/q)(R/r)² (`src/physics/induction.ts`). Le forze restano quelle di Coulomb tra cariche puntiformi.
 - Ogni modifica a `src/physics/` va coperta da test Vitest.
 
 ## Regole di animazione

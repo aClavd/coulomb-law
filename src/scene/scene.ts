@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fromMicroCoulomb, inductionCoefficient } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, WORLD } from './fieldFlow';
 import {
@@ -10,10 +11,10 @@ import {
   arrowVisibility,
   composition,
   fitCamera,
-  fitFrame,
   forceMultiple,
   formatMultiple,
   screenBox,
+  CHARGE_RADIUS,
   chargeRadii,
   toScreen,
   type Fit,
@@ -21,7 +22,7 @@ import {
   type View,
 } from './framing';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
-import { flowVertex, pointFragment, pointVertex, shellVertex } from './shaders';
+import { flowVertex, pointFragment, pointVertex, shellFragment, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
 
 /** Etichetta di una freccia sullo schermo (px CSS). */
@@ -29,6 +30,8 @@ export interface ArrowLabel {
   /** Punta della freccia. */
   x: number;
   y: number;
+  /** Bordo superiore della sferetta sullo schermo (y): l'etichetta sta sopra. */
+  top: number;
   /** Verso della freccia sullo schermo: l'etichetta sta oltre la punta. */
   dir: number;
   text: string;
@@ -61,10 +64,15 @@ export interface SceneHandle {
 }
 
 const MOBILE = 760;
-const SHELL_POINTS = { desktop: 2600, mobile: 1300 };
+/** Punti per sferetta. Budget (CLAUDE.md): desktop 2×3000 + ~13k sulle linee + 320 ≈ 19,4k; mobile 2×1100 + ~5,4k + 160 ≈ 7,7k. */
+const SHELL_POINTS = { desktop: 3000, mobile: 1100 };
+/** Frazione dei punti accesa per µC (densità media): a 5 µC il 60% dei punti di carica. */
+const SURFACE_DENSITY = 0.12;
+/** Punti che disegnano sempre la sferetta di metallo (grigi, tenui), anche scarica. */
+const METAL_FRACTION = 0.1;
 const FLOW = {
-  desktop: { perLine: 44, copies: 8 },
-  mobile: { perLine: 26, copies: 6 },
+  desktop: { perLine: 40, copies: 8 },
+  mobile: { perLine: 22, copies: 6 },
 };
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;
@@ -122,58 +130,55 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const uMaxSize = { value: 7 };
   const uShellProbeRadius = { value: PROBE_RADIUS * SHELL_PROBE };
 
-  // ── Gusci delle due cariche ──────────────────────────────────────────────
+  // ── Sferette conduttrici delle due cariche ──────────────────────────────
+  // Punti solo sulla superficie (spirale di Fibonacci). Il valore di |q| si
+  // legge dalla densità dei punti accesi (shellVertex), il raggio è fisso.
   const makeShell = (n: number) => {
     const dir = new Float32Array(n * 3);
-    const rad = new Float32Array(n);
     const scatter = new Float32Array(n * 3);
     const rand = new Float32Array(n);
+    const pick = new Float32Array(n);
     const size = new Float32Array(n);
     const alpha = new Float32Array(n);
     const golden = Math.PI * (3 - Math.sqrt(5));
     for (let i = 0; i < n; i++) {
-      // 86% sulla superficie (spirale di Fibonacci), il resto nel nucleo.
-      const surface = i < n * 0.86;
-      let x: number, y: number, z: number;
-      if (surface) {
-        y = 1 - (2 * (i + 0.5)) / (n * 0.86);
-        const r = Math.sqrt(1 - y * y);
-        x = Math.cos(golden * i) * r;
-        z = Math.sin(golden * i) * r;
-      } else {
-        const t = Math.acos(2 * Math.random() - 1);
-        const p = Math.random() * Math.PI * 2;
-        x = Math.sin(t) * Math.cos(p);
-        y = Math.cos(t);
-        z = Math.sin(t) * Math.sin(p);
-      }
-      dir.set([x, y, z], i * 3);
-      rad[i] = surface ? 1 + (Math.random() - 0.5) * 0.1 : Math.random() ** 2 * 0.8;
+      const y = 1 - (2 * (i + 0.5)) / n;
+      const r = Math.sqrt(1 - y * y);
+      dir.set([Math.cos(golden * i) * r, y, Math.sin(golden * i) * r], i * 3);
       scatter.set([(Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10 - 2], i * 3);
       rand[i] = Math.random();
-      size[i] = surface ? 0.018 + Math.random() * 0.018 : 0.03 + Math.random() * 0.02;
-      alpha[i] = surface ? 0.16 + Math.random() * 0.34 : 0.1 + Math.random() * 0.15;
+      pick[i] = Math.random();
+      size[i] = 0.011 + Math.random() * 0.011;
+      alpha[i] = 0.35 + Math.random() * 0.4;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     geo.setAttribute('aDir', new THREE.BufferAttribute(dir, 3));
-    geo.setAttribute('aRad', new THREE.BufferAttribute(rad, 1));
     geo.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
     geo.setAttribute('aRand', new THREE.BufferAttribute(rand, 1));
+    geo.setAttribute('aPick', new THREE.BufferAttribute(pick, 1));
     geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
     const mat = new THREE.ShaderMaterial({
       vertexShader: shellVertex,
-      fragmentShader: pointFragment,
+      fragmentShader: shellFragment,
       uniforms: {
         uScale, uMinSize, uTime, uGather, uDim, uProbe, uViewport, uProbeOn,
         uProbeRadius: uShellProbeRadius,
         uMaxSize: { value: 1e4 },
         uPull: { value: 0 },
+        uNear: { value: 1 },
         uCenter: { value: new THREE.Vector3() },
-        uRadius: { value: 0.3 },
-        uColor: { value: new THREE.Color() },
+        uRadius: { value: CHARGE_RADIUS },
+        uCharge: { value: 0 },
+        uInduction: { value: 0 },
+        uOtherDir: { value: 0 },
+        uDensity: { value: SURFACE_DENSITY },
+        uMetalFrac: { value: METAL_FRACTION },
+        uColorPos: { value: warm.clone() },
+        uColorNeg: { value: cold.clone() },
+        uColorMetal: { value: neutral.clone() },
         uOpacity: { value: 1 },
       },
       transparent: true,
@@ -201,6 +206,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   flowGeo.setDrawRange(0, flow.count);
   const flowUniforms = {
     uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius, uMaxSize,
+    uNear: { value: 10 },
     uPull: { value: 0.12 },
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
@@ -256,6 +262,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return { pos, alpha, pAttr, aAttr, uniforms };
   };
   const arrows = [makeArrow(), makeArrow()] as const;
+  // Punto che segna il centro di ciascuna sferetta.
+  const centers = [makeArrow(1, 0.032), makeArrow(1, 0.032)] as const;
   // Segni fantasma (scala lineare, cap. 03): lunghezza della freccia a 30 cm, in grigio.
   const ghosts = [makeArrow(GHOST_N, 0.03), makeArrow(GHOST_N, 0.03)] as const;
   for (const g of ghosts) g.uniforms.uColor.value.set(COLORS.particle);
@@ -395,7 +403,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return spans.map((a) => {
       const tip = toScreen([a.tip, 0, 0], lastFit!, lastView!) ?? [0, 0];
       const tail = toScreen([a.tail, 0, 0], lastFit!, lastView!) ?? [0, 0];
-      return { x: tip[0], y: tip[1], dir: Math.sign(tip[0] - tail[0]) || 1, text, q: a.q, alpha: a.ghostAlpha };
+      // Bordo superiore della sferetta: il punto più alto tra quelli della sfera proiettata.
+      const up = lastFit && lastView ? screenBox([[a.tail, a.r, 0], [a.tail, 0, a.r], [a.tail, 0, -a.r]], lastFit, lastView) : null;
+      const top = Math.min(up?.top ?? tail[1], tip[1]);
+      return { x: tip[0], y: tip[1], top, dir: Math.sign(tip[0] - tail[0]) || 1, text, q: a.q, alpha: a.ghostAlpha };
     });
   };
 
@@ -431,15 +442,31 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     // La seconda carica conta con il suo peso di presenza (0 = assente).
     flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2);
     shell1.uCenter!.value.set(s.x1 * WORLD, 0, 0);
-    // Raggi visivi sempre < r/2 (framing.ts): i gusci non si compenetrano.
-    const [radius1, radius2] = chargeRadii(s);
-    shell1.uRadius!.value = radius1;
-    chargeColor(shell1.uColor!.value, s.q1);
-    shell1.uOpacity!.value = 0.35 + 0.65 * Math.min(1, Math.abs(s.q1) / 0.4);
+    // Sferette: raggio fisso, densità di superficie ∝ |q| con l'induzione.
+    const q2eff = s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0;
+    const rM = Math.abs(s.x2 - s.x1);
+    shell1.uCharge!.value = s.q1;
+    shell1.uInduction!.value = inductionCoefficient(fromMicroCoulomb(s.q1), fromMicroCoulomb(q2eff), rM);
+    shell1.uOtherDir!.value = q2eff !== 0 ? Math.sign(s.x2 - s.x1) : 0;
+    shell2.uCharge!.value = s.q2;
+    shell2.uInduction!.value = inductionCoefficient(fromMicroCoulomb(s.q2), fromMicroCoulomb(s.q1), rM);
+    shell2.uOtherDir!.value = Math.sign(s.x1 - s.x2);
+
     shell2.uCenter!.value.set(s.x2 * WORLD, 0, 0);
-    shell2.uRadius!.value = radius2;
-    chargeColor(shell2.uColor!.value, s.q2);
-    shell2.uOpacity!.value = s.q2Visible * (0.35 + 0.65 * Math.min(1, Math.abs(s.q2) / 0.4));
+    shell2.uOpacity!.value = s.q2Visible;
+    // Punto al centro di ogni carica: da qui partono le frecce.
+    const gatherVis = Math.max(0, (uGather.value - 0.5) * 2);
+    [
+      { c: centers[0], x: s.x1, q: s.q1, vis: 1 },
+      { c: centers[1], x: s.x2, q: s.q2, vis: s.q2Visible },
+    ].forEach(({ c, x, q, vis }) => {
+      c.pos.set([x * WORLD, 0, 0]);
+      c.alpha[0] = 0.9;
+      c.pAttr.needsUpdate = true;
+      c.aAttr.needsUpdate = true;
+      chargeColor(c.uniforms.uColor.value, q);
+      c.uniforms.uOpacity.value = vis * gatherVis;
+    });
     const qMax = Math.max(Math.abs(s.q1), Math.abs(s.q2 * s.q2Visible));
     flowUniforms.uOpacity.value = Math.min(1, qMax / 0.3) * Math.max(0, (uGather.value - 0.5) * 2);
     uDim.value = 1 - s.dim;
@@ -474,7 +501,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     // Camera: inquadratura automatica nello spazio libero tra testo e pannello.
     const view: View = { yaw: yawDeg, pitch: pitchDeg, fov: camera.fov, width, height };
-    const fit = fitCamera(composition(s, uGather.value), view, fitFrame(freeArea, s), s.pairMax);
+    const fit = fitCamera(composition(s, uGather.value), view, freeArea, s.pairMax);
     lastFit = fit;
     lastView = view;
     camera.position.set(
@@ -484,6 +511,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     );
     camera.lookAt(fit.cx, 0, 0);
     camera.setViewOffset(width, height, fit.offX, fit.offY, width, height);
+    flowUniforms.uNear.value = fit.dist;
     camera.updateProjectionMatrix();
   };
 
@@ -579,7 +607,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
       __sceneGeometryFor: (s: SceneState) => {
         const view: View = { yaw: s.camYaw, pitch: s.camPitch, fov: camera.fov, width, height };
-        return geometryFor(s, fitCamera(composition(s, 1), view, fitFrame(freeArea, s), s.pairMax), view, 1);
+        return geometryFor(s, fitCamera(composition(s, 1), view, freeArea, s.pairMax), view, 1);
       },
     });
   }

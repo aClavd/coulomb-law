@@ -1,4 +1,4 @@
-import { coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
+import { SPHERE_RADIUS, coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
 import type { SceneState } from './state';
 
 /**
@@ -16,24 +16,16 @@ import type { SceneState } from './state';
 
 export const WORLD = 10;
 
-/** Raggio del guscio (unità di scena): cresce come la radice cubica di |q| (µC). */
-export const shellRadius = (uC: number): number => 0.16 + 0.15 * Math.cbrt(Math.abs(uC));
-
-/** Raggio visivo massimo, in frazione di r/2: tra i due gusci resta almeno il 20% di r. */
-export const RADIUS_CAP = 0.8;
-
 /**
- * Raggi da disegnare (unità di scena) per le due cariche dello stato: quelli
- * di shellRadius, ma sempre < r/2 (al più RADIUS_CAP · r/2 = 0,4 r), così i gusci non
- * si compenetrano quando le cariche sono vicine. Il limite entra con la
- * seconda carica (q2Visible), quindi con continuità. Scala visiva soltanto:
- * le cariche restano puntiformi nella fisica.
+ * Raggio delle sferette (unità di scena): FISSO e uguale per tutte, perché le
+ * cariche sono sferette conduttrici (SPHERE_RADIUS = 1,75 cm < r_min/2).
+ * Il valore di |q| si legge dalla densità dei punti sulla superficie.
  */
-export function chargeRadii(s: Pick<SceneState, 'q1' | 'q2' | 'x1' | 'x2' | 'q2Visible'>): [number, number] {
-  const v = Math.min(1, Math.max(0, s.q2Visible));
-  const cap = (RADIUS_CAP * Math.abs(s.x2 - s.x1) * WORLD) / 2;
-  const limit = (r: number) => r - (r - Math.min(r, cap)) * v;
-  return [limit(shellRadius(s.q1)), limit(shellRadius(s.q2))];
+export const CHARGE_RADIUS = SPHERE_RADIUS * WORLD;
+
+/** Raggi da disegnare per le due cariche: sempre CHARGE_RADIUS (< r/2 per ogni r ≥ 4 cm). */
+export function chargeRadii(_s?: Pick<SceneState, 'q1' | 'q2' | 'x1' | 'x2' | 'q2Visible'>): [number, number] {
+  return [CHARGE_RADIUS, CHARGE_RADIUS];
 }
 
 /** Rettangolo in px CSS (origine in alto a sinistra). */
@@ -71,19 +63,19 @@ type P3 = readonly [number, number, number];
 // Ogni freccia parte dal centro della carica su cui agisce e punta nel verso
 // della forza. Conta la parte che sporge oltre il guscio ("est.", in unità di
 // scena): è quella che si vede. Due scale, mescolate da `arrowLinear` (0–1):
-// - logaritmica (racconto e laboratorio): est. tra 0,25 R e 1 R;
+// - logaritmica (racconto e laboratorio): est. tra 0,09 e 0,30 unità (< 2 raggi);
 // - lineare (capitolo 03): est. proporzionale a F, con un segno fantasma alla
 //   lunghezza che la freccia ha a 30 cm (×1, poi ×4 e ×16 dimezzando r).
 // I numeri del pannello restano quelli veri: questa è solo scala visiva.
 
 /** Mappa logaritmica del modulo della forza in [0, 1] (solo per il disegno). */
 const ARROW_LOG = { vMin: 0.01, vMax: 30, minLen: 0, maxLen: 1 };
-/** Scala logaritmica: sporgenza da 0,25 R (forze minime) a 1 R (massime). */
-const LOG_MIN = 0.25;
-const LOG_SPAN = 0.75;
+/** Scala logaritmica: sporgenza (unità di scena) da 0,09 (forze minime) a 0,30 (massime), cioè < 2 raggi. */
+const LOG_MIN = 0.09;
+const LOG_SPAN = 0.21;
 /** Scala lineare: forza di riferimento (±2 µC a 30 cm, N) e sua sporgenza (unità di scena). */
 export const LINEAR_REF_FORCE = (8.9875e9 * 2e-6 * 2e-6) / (0.3 * 0.3);
-export const LINEAR_REF_EXT = 0.09;
+export const LINEAR_REF_EXT = 0.08;
 /** Con l'attrazione la punta si ferma prima del guscio dell'altra carica (unità di scena). */
 const CLEARANCE = 0.04;
 /** Punta della freccia (unità di scena). */
@@ -124,7 +116,7 @@ export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   return sides.map((c) => {
     const r = c.r;
     const dir = Math.sign(c.fx) || 1;
-    const extLog = r * (LOG_MIN + LOG_SPAN * t);
+    const extLog = LOG_MIN + LOG_SPAN * t;
     const extLin = (LINEAR_REF_EXT * f.magnitude) / LINEAR_REF_FORCE;
     let len = r + (extLog + (extLin - extLog) * lin) * vis;
     // Attrazione: la freccia punta verso l'altra carica e non deve entrarci.
@@ -143,20 +135,12 @@ export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
 }
 
 // ── Etichette ×1 / ×4 / ×16 (scala lineare, capitolo 03) ────────────────
-/** Spazio (px) riservato a ciascun lato dello spazio libero per l'etichetta oltre la punta. */
-export const LABEL_PAD = 40;
-/** Distanza (px) tra la punta della freccia e l'etichetta. */
-export const LABEL_GAP = 6;
-
 /**
- * Spazio libero per l'inquadratura: con la scala lineare si tengono liberi
- * LABEL_PAD px a destra e a sinistra, così le etichette oltre le punte non
- * toccano testo né pannello. Cresce con arrowLinear, quindi segue i plateau.
+ * Distanza (px) tra il bordo superiore della sferetta e l'etichetta, che sta
+ * sopra la punta: così resta dentro l'ingombro orizzontale della composizione
+ * e non serve spazio in più ai lati.
  */
-export function fitFrame(frame: Rect, s: SceneState): Rect {
-  const pad = LABEL_PAD * Math.min(1, Math.max(0, s.arrowLinear)) * Math.min(1, Math.max(0, s.forces));
-  return { ...frame, left: frame.left + pad, right: frame.right - pad };
-}
+export const LABEL_GAP = 6;
 
 /** Quante volte la freccia (parte fuori dalla carica) contiene il segno fantasma: F / F(30 cm). */
 export function forceMultiple(s: SceneState): number {
@@ -188,8 +172,8 @@ export const arrowVisibility = (s: SceneState, gather = 1): number =>
 // ── Composizione: i punti che devono stare nel frame ───────────────────────
 /** Margine sulle sfere: la proiezione è un po' più larga, e i punti hanno una dimensione. */
 const INFLATE = 1.04;
-/** Raggio dei gusci della coppia di riferimento: fisso (2 µC), così la camera non insegue la grandezza delle cariche. */
-const REF_RADIUS = shellRadius(2);
+/** Raggio dei gusci della coppia di riferimento: quello delle sferette. */
+const REF_RADIUS = CHARGE_RADIUS;
 
 /** Direzioni su una sfera: 6 assi + 8 diagonali, gonfiate di INFLATE. */
 const SPHERE_DIRS: P3[] = (() => {
@@ -251,12 +235,11 @@ export function composition(s: SceneState, gather = 1): Composition {
 }
 
 /**
- * Carica sola (frameRef = 0): `pairMax` per cui il guscio di una carica da
- * `uC` µC occupa `fraction` della larghezza. Il tetto si applica al più largo
- * tra il guscio vero e quello di riferimento (gonfiati di INFLATE).
+ * Carica sola (frameRef = 0): `pairMax` per cui la sferetta occupa
+ * `fraction` della larghezza (il tetto si applica alla sfera gonfiata di INFLATE).
  */
-export function pairMaxForSingle(uC: number, fraction: number): number {
-  return (fraction * INFLATE * Math.max(shellRadius(uC), REF_RADIUS)) / shellRadius(uC);
+export function pairMaxForSingle(fraction: number): number {
+  return fraction * INFLATE;
 }
 
 // ── Proiezione (come PerspectiveCamera + lookAt + setViewOffset) ──────────

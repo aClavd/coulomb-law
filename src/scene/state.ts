@@ -48,12 +48,12 @@ export const INITIAL_STATE: SceneState = {
   camYaw: 0,
   camPitch: 12,
   dim: 0,
-  reach: 0.12,
+  reach: 0.02,
   forces: 0,
   arrowLinear: 0,
-  // Titolo e capitolo 01: carica sola, inquadrata grande (22,5% della larghezza).
+  // Titolo e capitolo 01: carica sola, inquadrata grande (24% della larghezza).
   frameRef: 0,
-  pairMax: pairMaxForSingle(1, 0.225),
+  pairMax: pairMaxForSingle(0.24),
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */

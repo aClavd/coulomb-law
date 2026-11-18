@@ -22,6 +22,7 @@ const probeUniforms = /* glsl */ `
   uniform float uProbeRadius;
   uniform float uPull;
   uniform float uMaxSize;
+  uniform float uNear;
 `;
 const probeChunk = /* glsl */ `
   vec2 screen = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
@@ -66,20 +67,32 @@ export const flowVertex = /* glsl */ `
     ${probeChunk}
     vAlpha = aAlpha * (1.0 + 3.0 * probe);
     // Con la camera vicina (carica sola grande) le particelle che passano
-    // accanto all'obiettivo diventerebbero macchie: sfumano sotto ~2 unità di
-    // profondità e la loro dimensione sullo schermo ha un tetto.
-    vAlpha *= smoothstep(0.7, 2.2, -mv.z);
+    // accanto all'obiettivo diventerebbero macchie: sfumano quando sono molto
+    // più vicine della carica inquadrata (uNear = distanza della camera dalla
+    // mira) e la loro dimensione sullo schermo ha un tetto.
+    vAlpha *= smoothstep(0.3 * uNear, 0.75 * uNear, -mv.z);
     float px = aSize * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
     gl_PointSize = clamp(px, uMinSize, uMaxSize);
     vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
   }
 `;
 
+/**
+ * Sferetta conduttrice: tutti i punti stanno sulla superficie (niente nucleo,
+ * niente "respiro"). Una piccola parte (uMetalFrac) disegna sempre il metallo
+ * in grigio tenue; gli altri sono la carica: si accendono nel colore del segno
+ * quando la densità locale supera la loro soglia casuale (aPick). La densità
+ * è uDensity·|q|·(1 + a·cos θ): il numero di punti accesi, e quindi la luce,
+ * è proporzionale a |q|, e l'induzione la sposta verso l'altra carica
+ * (a > 0) o lontano da essa (a < 0). θ: angolo con la direzione dell'altra
+ * carica (uOtherDir = ±1 sull'asse x, 0 se non c'è). Ogni punto si accende in
+ * dissolvenza, così cambiando q niente scatta.
+ */
 export const shellVertex = /* glsl */ `
   attribute vec3 aDir;
-  attribute float aRad;
   attribute vec3 aScatter;
   attribute float aRand;
+  attribute float aPick;
   attribute float aSize;
   attribute float aAlpha;
   uniform float uScale;
@@ -88,12 +101,19 @@ export const shellVertex = /* glsl */ `
   uniform float uGather;
   uniform vec3 uCenter;
   uniform float uRadius;
+  uniform float uCharge;
+  uniform float uInduction;
+  uniform float uOtherDir;
+  uniform float uDensity;
+  uniform float uMetalFrac;
+  uniform vec3 uColorPos;
+  uniform vec3 uColorNeg;
+  uniform vec3 uColorMetal;
   ${probeUniforms}
   varying float vAlpha;
+  varying vec3 vColor;
   void main() {
-    // "Respiro": il raggio oscilla del ±3% con un periodo di 6 s, sfasato per direzione.
-    float breath = 1.0 + 0.03 * sin(uTime * 1.0472 + dot(aDir, vec3(1.7, 2.3, 0.9)) * 3.0);
-    vec3 shell = uCenter + aDir * aRad * uRadius * breath;
+    vec3 shell = uCenter + aDir * uRadius;
     // Intro: ogni punto parte da una posizione sparsa e converge con un ritardo suo.
     vec3 drift = 0.35 * vec3(sin(uTime * 0.21 + aRand * 6.28), cos(uTime * 0.17 + aRand * 9.1), sin(uTime * 0.13 + aRand * 3.7));
     float delay = aRand * 0.45;
@@ -101,13 +121,35 @@ export const shellVertex = /* glsl */ `
     vec3 p = mix(aScatter + drift, shell, g);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    // La carica reagisce al cursore: i punti del guscio ne sono attirati,
-    // con un tremolio proprio, e si accendono.
+    // La carica reagisce al cursore: i punti si accendono, con un tremolio proprio.
     ${probeChunk}
     vec2 jitter = vec2(sin(uTime * 7.0 + aRand * 40.0), cos(uTime * 6.0 + aRand * 31.0)) * 4.0 * probe * g;
     gl_Position.xy += jitter / uViewport * 2.0 * gl_Position.w;
-    vAlpha = aAlpha * mix(0.55, 1.0, g) * (1.0 + 1.6 * probe * g);
+
+    bool metal = aPick < uMetalFrac;
+    float pick = (aPick - uMetalFrac) / (1.0 - uMetalFrac);
+    float cosT = aDir.x * uOtherDir;
+    float local = uDensity * abs(uCharge) * (1.0 + uInduction * cosT);
+    float lit = smoothstep(pick - 0.02, pick + 0.02, local);
+    float shellAlpha = metal ? 0.18 : lit;
+    vec3 shellColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
+    vColor = mix(uColorMetal, shellColor, g);
+    vAlpha = aAlpha * mix(0.55, shellAlpha, g) * (1.0 + 1.6 * probe * g);
     ${sizeChunk}
+  }
+`;
+
+/** Come pointFragment, ma con il colore per punto (vColor) della sferetta. */
+export const shellFragment = /* glsl */ `
+  uniform float uOpacity;
+  uniform float uDim;
+  varying float vAlpha;
+  varying vec3 vColor;
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    if (d > 1.0) discard;
+    float a = exp(-d * d * 4.5) * vAlpha * uOpacity * uDim;
+    gl_FragColor = vec4(vColor, a);
   }
 `;
 

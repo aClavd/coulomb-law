@@ -2,9 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
 import {
-  LABEL_PAD,
   LINEAR_REF_EXT,
-  fitFrame,
   forceMultiple,
   formatMultiple,
   WORLD,
@@ -14,7 +12,7 @@ import {
   fitCamera,
   pairMaxForSingle,
   screenBox,
-  shellRadius,
+  CHARGE_RADIUS,
   toScreen,
   type Rect,
   type View,
@@ -37,13 +35,13 @@ describe('frecce', () => {
     expect(c!.tip).toBeGreaterThan(c!.tail);
     expect(d!.tip).toBeLessThan(d!.tail);
   });
-  it('la parte che sporge oltre il guscio è al massimo 1 raggio, anche con forze enormi', () => {
+  it('la parte che sporge oltre la sferetta è al massimo 0,30 unità (< 2 raggi), anche con forze enormi', () => {
     for (const s of [pairState(), pairState({ q1: 5, q2: 5, x1: -0.02, x2: 0.02 }), pairState({ q2: -5, q1: 5 })]) {
       const spans = arrowSpans(s, 1);
       [s.x1, s.x2].forEach((x, i) => {
-        const r = shellRadius(i ? s.q2 : s.q1);
         const far = Math.max(Math.abs(spans[i]!.tip - x * WORLD), Math.abs(spans[i]!.tail - x * WORLD));
-        expect(far - r).toBeLessThanOrEqual(r + 1e-9);
+        expect(far - CHARGE_RADIUS).toBeLessThanOrEqual(0.3 + 1e-9);
+        expect(far - CHARGE_RADIUS).toBeLessThanOrEqual(2 * CHARGE_RADIUS + 1e-9);
       });
     }
   });
@@ -54,12 +52,12 @@ describe('frecce', () => {
       expect(b!.tail).toBeCloseTo(s.x2 * WORLD, 12);
     }
   });
-  it('scala logaritmica: la parte fuori dal guscio è tra 0,25 R e 1 R', () => {
+  it('scala logaritmica: la parte fuori dalla sferetta è tra 0,09 e 0,30 unità', () => {
     for (const F of [pairState({ q1: 0.1, q2: 0.1, x1: -0.25, x2: 0.25 }), pairState(), pairState({ q1: 5, q2: 5, x1: -0.03, x2: 0.03 })]) {
       for (const a of arrowSpans(F, 1)) {
         const ext = Math.abs(a.tip - a.tail) - a.r;
-        expect(ext).toBeGreaterThanOrEqual(0.25 * a.r - 1e-9);
-        expect(ext).toBeLessThanOrEqual(a.r + 1e-9);
+        expect(ext).toBeGreaterThanOrEqual(0.09 - 1e-9);
+        expect(ext).toBeLessThanOrEqual(0.3 + 1e-9);
         expect(a.ghostAlpha).toBe(0);
       }
     }
@@ -164,19 +162,22 @@ describe('fitCamera', () => {
 describe('carica sola (capitolo 01)', () => {
   const wide: Rect = { left: 532, right: 1124, top: 60, bottom: 888 };
   const v = view({ width: 1440, height: 900, yaw: 0, pitch: 12 });
-  for (const [q, pct] of [[1, 0.225], [4, 0.25], [-2, 0.24]] as const) {
-    it(`${q} µC occupa il ${pct * 100}% della larghezza`, () => {
-      const s = { ...INITIAL_STATE, q1: q, frameRef: 0, pairMax: pairMaxForSingle(q, pct) };
-      const c = composition(s);
-      const fit = fitCamera(c, v, wide, s.pairMax);
-      const r = shellRadius(q);
-      const pts: [number, number, number][] = [[-r, 0, 0], [r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]];
-      const box = screenBox(pts, fit, v)!;
-      expect((box.right - box.left) / v.width).toBeCloseTo(pct, 2);
-      expect(box.left).toBeGreaterThanOrEqual(wide.left);
-      expect(box.right).toBeLessThanOrEqual(wide.right);
-    });
-  }
+  const fits = [1, 4, -2].map((q) => {
+    const s = { ...INITIAL_STATE, q1: q, frameRef: 0, pairMax: pairMaxForSingle(0.24) };
+    return fitCamera(composition(s), v, wide, s.pairMax);
+  });
+  it('la sferetta occupa il 24% della larghezza, dentro lo spazio libero', () => {
+    const r = CHARGE_RADIUS;
+    const pts: [number, number, number][] = [[-r, 0, 0], [r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]];
+    const box = screenBox(pts, fits[0]!, v)!;
+    expect((box.right - box.left) / v.width).toBeCloseTo(0.24, 2);
+    expect(box.left).toBeGreaterThanOrEqual(wide.left);
+    expect(box.right).toBeLessThanOrEqual(wide.right);
+  });
+  it('raggio fisso: cambiando q la camera non si muove', () => {
+    expect(fits[1]!.dist).toBeCloseTo(fits[0]!.dist, 9);
+    expect(fits[2]!.dist).toBeCloseTo(fits[0]!.dist, 9);
+  });
 });
 
 describe('etichette ×1 / ×4 / ×16 (cap. 03)', () => {
@@ -192,35 +193,15 @@ describe('etichette ×1 / ×4 / ×16 (cap. 03)', () => {
     expect(formatMultiple(16)).toBe('×16');
     expect(formatMultiple(2.37)).toBe('×2,4');
   });
-  it('con la scala lineare lo spazio libero si restringe di LABEL_PAD per lato', () => {
-    const f = fitFrame(frame, pairState({ arrowLinear: 1 }));
-    expect(f.left).toBe(frame.left + LABEL_PAD);
-    expect(f.right).toBe(frame.right - LABEL_PAD);
-    expect(fitFrame(frame, pairState())).toEqual(frame);
-  });
 });
 
-describe('raggio visivo delle cariche (sempre < r/2)', () => {
-  const cases: [number, number, number][] = [
-    [2, 2, 0.3], [2, 2, 0.2], [2, 2, 0.075], [2, -2, 0.075], [5, 5, 0.04], [5, -1, 0.04], [0.5, 4, 0.06],
-  ];
-  for (const [q1, q2, r] of cases) {
-    it(`${q1}/${q2} µC a ${r * 100} cm: entrambi i raggi < r/2, gusci separati`, () => {
-      const s = pairState({ q1, q2, x1: -r / 2, x2: r / 2 });
-      const [r1, r2] = chargeRadii(s);
-      const half = (r * WORLD) / 2;
-      expect(r1).toBeLessThan(half);
-      expect(r2).toBeLessThan(half);
-      expect(r * WORLD - r1 - r2).toBeGreaterThanOrEqual(0.2 * r * WORLD - 1e-9);
-      // lontano dal limite il raggio è quello solito (∝ ∛|q|)
-      if (shellRadius(q1) < 0.8 * half) expect(r1).toBe(shellRadius(q1));
-    });
-  }
-  it('con una carica sola il limite non vale; entra con continuità con la seconda', () => {
-    const base = { ...INITIAL_STATE, q1: 4, q2: 4, x1: -0.02, x2: 0.02 };
-    expect(chargeRadii({ ...base, q2Visible: 0 })[0]).toBe(shellRadius(4));
-    const steps = [0, 0.25, 0.5, 0.75, 1].map((v) => chargeRadii({ ...base, q2Visible: v })[0]);
-    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeLessThanOrEqual(steps[i - 1]!);
-    expect(steps[4]).toBeCloseTo(0.8 * 0.2, 12);
+describe('raggio delle sferette', () => {
+  it('fisso e uguale per tutte le cariche, qualunque sia q', () => {
+    for (const [q1, q2] of [[0.1, 5], [2, -2], [5, 5]] as const) {
+      expect(chargeRadii(pairState({ q1, q2 }))).toEqual([CHARGE_RADIUS, CHARGE_RADIUS]);
+    }
+  });
+  it('sempre < r_min/2 (r_min = 4 cm): due sferette non si toccano mai', () => {
+    expect(CHARGE_RADIUS).toBeLessThan((0.04 * WORLD) / 2);
   });
 });
