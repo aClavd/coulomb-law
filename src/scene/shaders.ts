@@ -41,6 +41,7 @@ const textDimUniforms = /* glsl */ `
   uniform vec2 uViewport;
   uniform vec4 uTextRect;
   uniform float uTextFade;
+  uniform float uShiftY;   // parallax della polvere (px del buffer, positivo = in basso); 0 per gli altri
 `;
 const textDimChunk = /* glsl */ `
   vec2 sp = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
@@ -62,6 +63,7 @@ export const pointVertex = /* glsl */ `
     if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
+    gl_Position.y -= uShiftY / uViewport.y * 2.0 * gl_Position.w;
     ${textDimChunk}
     vAlpha = aAlpha * textDim;
     ${sizeChunk}

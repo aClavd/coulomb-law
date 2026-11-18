@@ -1,4 +1,4 @@
-import { chapterLabel, giantWord } from './common';
+import { chapterLabel } from './common';
 
 /**
  * Capitolo 02 · Due segni. Entra la seconda carica a 20 cm (x = ±10 cm):
@@ -10,7 +10,6 @@ const pair = { x1: -0.1, x2: 0.1 };
 
 export const chapter02Markup = `
   <section class="chapter" id="cap-02" data-chapter="02" data-chapter-name="Due segni" aria-labelledby="c02-title">
-    ${giantWord('± ∓', true)}
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, q2Visible: 1, ...pair, forces: 1, reach: 1, camYaw: 6, camPitch: 14, frameRef: 0.2, pairMax: 0.45 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('02', 'Due segni')}

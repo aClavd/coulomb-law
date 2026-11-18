@@ -1,5 +1,5 @@
 import { pairMaxForSingle } from '../scene/framing';
-import { chapterLabel, giantWord } from './common';
+import { chapterLabel } from './common';
 
 /**
  * Inquadratura della carica sola: frameRef 0 e la sferetta al 24% della
@@ -17,7 +17,6 @@ const scene = (q1: number, patch: Record<string, number> = {}) =>
  */
 export const chapter01Markup = `
   <section class="chapter" id="cap-01" data-chapter="01" data-chapter-name="La carica" aria-labelledby="c01-title">
-    ${giantWord('Coulomb')}
     <div class="chapter-col">
       <div class="block" data-block ${scene(1, { reach: 1, camYaw: 0, camPitch: 12 })}>
         ${chapterLabel('01', 'La carica')}

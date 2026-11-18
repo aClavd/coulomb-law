@@ -1,15 +1,12 @@
-import { gsap, mm, MEDIA, PARALLAX_MAX, ScrollTrigger, STAGGER } from '../motion/motion';
+import { gsap, mm, MEDIA, ScrollTrigger, STAGGER } from '../motion/motion';
 
 /** Etichetta di capitolo: "01 ──── LA CARICA". */
 export const chapterLabel = (n: string, name: string) => `
   <p class="chapter-label" data-label><span class="cl-num">${n}</span><span class="rule" data-rule></span><span class="cl-name">${name}</span></p>`;
 
-/** Parola gigante solo contornata, dietro la scena (decorativa). */
-export const giantWord = (text: string, math = false, parallax = true) =>
-  `<div class="giant" aria-hidden="true"><p class="giant-word${math ? ' is-math' : ''}"${parallax ? ' data-giant' : ''} style="--chars: ${[...text.replace(/\s/g, '')].length}">${text}</p></div>`;
-
 /**
- * Reveal dei capitoli (A9, A10) e parallax delle parole giganti (A11).
+ * Reveal dei capitoli (A9, A10). Il parallax ora è della polvere di fondo
+ * (scene.ts, dustOffset in state.ts).
  * Solo nel ramo `motion`: con movimento ridotto il contenuto è già visibile e fermo.
  */
 export function initChapterMotion(root: HTMLElement): void {
@@ -41,18 +38,5 @@ export function initChapterMotion(root: HTMLElement): void {
       });
     });
 
-    // Parole giganti: scorrono con la pagina ma sfasate da +60 a −60 px,
-    // quindi sembrano più lente del testo; la scena dietro resta ferma.
-    root.querySelectorAll<HTMLElement>('[data-giant]').forEach((word) => {
-      gsap.fromTo(
-        word,
-        { y: PARALLAX_MAX },
-        {
-          y: -PARALLAX_MAX,
-          ease: 'none',
-          scrollTrigger: { trigger: word, start: 'top bottom', end: 'bottom top', scrub: true },
-        },
-      );
-    });
   });
 }

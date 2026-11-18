@@ -22,7 +22,6 @@ export const mm = gsap.matchMedia();
 
 /** Parametri condivisi delle parti narrative (vedi CLAUDE.md). */
 export const STAGGER = 0.08; // s tra un elemento e il successivo (60–100 ms)
-export const PARALLAX_MAX = 60; // px di spostamento massimo (parole giganti)
 
 /** Smooth scroll con Lenis, sincronizzato con ScrollTrigger. Solo se il movimento è consentito. */
 let lenis: Lenis | null = null;

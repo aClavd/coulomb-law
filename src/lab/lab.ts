@@ -1,6 +1,6 @@
 import { formatFixed, toCm } from '../physics';
 import { ScrollTrigger } from '../motion/motion';
-import { chapterLabel, giantWord } from '../chapters/common';
+import { chapterLabel } from '../chapters/common';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
@@ -48,9 +48,8 @@ const button = (key: string, text: string, pressed?: boolean) =>
   `<button type="button" class="btn-bracket lab-btn" data-lab="${key}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}><span class="br"></span>${text}</button>`;
 
 export const labMarkup = `
-  <section class="chapter lab" id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
+  <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
     <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS.space))}'></div>
-    <div class="lab-giant">${giantWord('k q₁q₂', true, false)}</div>
     <div class="lab-sticky">
       <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
       <div class="lab-panel">

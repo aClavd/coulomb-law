@@ -63,6 +63,8 @@ export interface SceneHandle {
   setFrame(frame: Rect): void;
   /** Zona del testo (px CSS): dietro di essa le particelle si attenuano. */
   setTextArea(area: Rect): void;
+  /** Parallax della polvere di fondo: spostamento verticale in px CSS (0 con movimento ridotto). */
+  setDustOffset(px: number): void;
 }
 
 const MOBILE = 760;
@@ -137,6 +139,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   /** Zona del testo in pixel del buffer (sinistra, destra, basso, alto) e larghezza del bordo sfumato. */
   const uTextRect = { value: new THREE.Vector4(-1e6, -1e6, -1e6, -1e6) };
   const uTextFade = { value: 30 };
+  /** Spostamento verticale della polvere (px del buffer). Frecce e centri non si spostano. */
+  const uDustShift = { value: 0 };
+  const uNoShift = { value: 0 };
+  let dustOffsetCss = 0;
   let textAreaCss: Rect | null = null;
   const updateTextRect = () => {
     if (!textAreaCss) return;
@@ -263,7 +269,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     geo.setAttribute('aAlpha', aAttr);
     geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
-    const uniforms = { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
+    const uniforms = { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uNoShift, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
     rig.add(
       new THREE.Points(
         geo,
@@ -350,7 +356,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         new THREE.ShaderMaterial({
           vertexShader: pointVertex,
           fragmentShader: pointFragment,
-          uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
+          uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uDustShift, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
           transparent: true,
           depthWrite: false,
           depthTest: false,
@@ -388,6 +394,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uShellProbeRadius.value = PROBE_RADIUS * SHELL_PROBE * dpr;
     bufferDpr = dpr;
     updateTextRect();
+    uDustShift.value = reduced ? 0 : dustOffsetCss * dpr;
     bufferDpr = dpr;
     dirty = true;
   };
@@ -626,6 +633,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     };
     Object.assign(window, {
       /** Stato mostrato e inquadratura attuale (cursore compreso). */
+      /** Parallax della polvere: spostamento richiesto (px CSS) e applicato (px del buffer). */
+      __sceneDust: () => ({ css: dustOffsetCss, applied: uDustShift.value }),
       __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
       __sceneGeometryFor: (s: SceneState) => {
@@ -657,6 +666,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     setInteractive(on) {
       interactive = on;
+    },
+    setDustOffset(px) {
+      dustOffsetCss = px;
+      const v = reduced ? 0 : px * bufferDpr;
+      if (v !== uDustShift.value) {
+        uDustShift.value = v;
+        dirty = true;
+      }
     },
     setTextArea(r) {
       textAreaCss = { ...r };
@@ -702,6 +719,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     setReduced(r) {
       reduced = r;
+      uDustShift.value = r ? 0 : dustOffsetCss * bufferDpr;
       dirty = true;
     },
     onFrame(cb) {

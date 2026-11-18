@@ -1,6 +1,6 @@
 import { coulombScalar, formatSci, fromMicroCoulomb, K } from '../physics';
 import { gsap, mm, MEDIA } from '../motion/motion';
-import { chapterLabel, giantWord } from './common';
+import { chapterLabel } from './common';
 import { lawGraphMarkup } from './lawGraph';
 
 /**
@@ -27,7 +27,6 @@ const kSci = formatSci(K, '', 3).trim();
 
 export const chapter03Markup = `
   <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
-    ${giantWord('1/r²', true)}
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}

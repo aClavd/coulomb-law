@@ -10,15 +10,6 @@
 /* Marcatore dello stato del laboratorio: all'altezza a cui inizia il suo testo. */
 .lab-enter { position: absolute; top: 16svh; left: 0; width: 1px; height: 1px; }
 
-/* Parola gigante ferma (niente parallax nel laboratorio), sotto la scena. */
-.lab-giant {
-  position: sticky;
-  top: 0;
-  z-index: 0;
-  height: 100svh;
-  margin-bottom: -100svh;
-}
-
 .lab-sticky {
   position: sticky;
   top: 0;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { INITIAL_STATE, PLATEAU, plateauKeyframes, plateauSpaces, stateAt, dampState, stateDelta, type BlockSpan, type Keyframe } from './state';
+import { DUST_AMPLITUDE, DUST_MAX_SPEED, INITIAL_STATE, collapseScroll, PLATEAU, dustOffset, plateauKeyframes, plateauSpaces, stateAt, dampState, stateDelta, type BlockSpan, type Keyframe } from './state';
 
 const keys: Keyframe[] = [
   { start: 100, end: 200, patch: { q1: 4 } },
@@ -150,5 +150,70 @@ describe('plateauSpaces', () => {
     const [k0, k1] = plateauKeyframes(blocks, vh);
     expect(k0).toBeDefined();
     expect(k1!.end - k1!.start).toBeCloseTo(plateauSpaces(blocks, vh)[0]!.space, 9);
+  });
+});
+
+describe('dustOffset (parallax della polvere)', () => {
+  const centers = [1000, 2400, 3800, 5400];
+  it('non supera mai ±A (clamp 40–60 px)', () => {
+    expect(DUST_AMPLITUDE).toBeGreaterThanOrEqual(40);
+    expect(DUST_AMPLITUDE).toBeLessThanOrEqual(60);
+    for (let y = 0; y < 7000; y += 7) expect(Math.abs(dustOffset(y, centers))).toBeLessThanOrEqual(DUST_AMPLITUDE + 1e-9);
+  });
+  it('continuo: nessun salto, anche ai centri dei blocchi', () => {
+    for (let y = 0; y < 7000; y += 1) expect(Math.abs(dustOffset(y + 1, centers) - dustOffset(y, centers))).toBeLessThan(0.2);
+  });
+  it('si muove a una frazione dello scroll: velocità ≤ A·π/Δ', () => {
+    const minGap = 1400;
+    let maxSlope = 0;
+    for (let y = 0; y < 7000; y += 1) maxSlope = Math.max(maxSlope, Math.abs(dustOffset(y + 1, centers) - dustOffset(y, centers)));
+    expect(maxSlope).toBeLessThanOrEqual((DUST_AMPLITUDE * Math.PI) / minGap + 1e-6);
+    expect(maxSlope).toBeGreaterThan(0.05); // si vede: almeno il 5% dello scroll
+  });
+  it('±A ai centri, alternando; ferma prima del primo e dopo l\'ultimo', () => {
+    expect(dustOffset(1000, centers)).toBeCloseTo(DUST_AMPLITUDE, 9);
+    expect(dustOffset(2400, centers)).toBeCloseTo(-DUST_AMPLITUDE, 9);
+    expect(dustOffset(3800, centers)).toBeCloseTo(DUST_AMPLITUDE, 9);
+    expect(dustOffset(0, centers)).toBe(DUST_AMPLITUDE);
+    expect(dustOffset(9000, centers)).toBeCloseTo(dustOffset(5400, centers), 9);
+    expect(dustOffset(100, [])).toBe(0);
+  });
+});
+
+describe('dustOffset: velocità limitata anche con blocchi vicini', () => {
+  it('con centri messi a caso (anche a 100 px l\'uno dall\'altro) la velocità resta ≤ 12% dello scroll', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let t = 0; t < 20; t++) {
+      const centers: number[] = [];
+      let c = 300;
+      for (let i = 0; i < 14; i++) centers.push((c += 100 + rnd() * 1500));
+      let prev = dustOffset(0, centers);
+      for (let y = 1; y < c + 500; y += 1) {
+        const v = dustOffset(y, centers);
+        expect(Math.abs(v - prev)).toBeLessThanOrEqual(DUST_MAX_SPEED + 1e-6);
+        expect(Math.abs(v)).toBeLessThanOrEqual(DUST_AMPLITUDE + 1e-9);
+        prev = v;
+      }
+    }
+  });
+});
+
+describe('collapseScroll (polvere ferma nel laboratorio)', () => {
+  const holds = [[3000, 4000]] as const;
+  it('prima del tratto invariata, dentro ferma al suo inizio, dopo ne sottrae la lunghezza', () => {
+    expect(collapseScroll(2500, holds)).toBe(2500);
+    expect(collapseScroll(3000, holds)).toBe(3000);
+    expect(collapseScroll(3600, holds)).toBe(3000);
+    expect(collapseScroll(4000, holds)).toBe(3000);
+    expect(collapseScroll(4500, holds)).toBe(3500);
+  });
+  it('continua: la polvere non salta né entrando né uscendo', () => {
+    const centers = [1000, 2600, 4800, 6400];
+    for (let y = 0; y < 8000; y += 1) {
+      const d = Math.abs(dustOffset(collapseScroll(y + 1, holds), centers) - dustOffset(collapseScroll(y, holds), centers));
+      expect(d).toBeLessThanOrEqual(DUST_MAX_SPEED + 1e-6);
+    }
+    expect(dustOffset(collapseScroll(3100, holds), centers)).toBe(dustOffset(collapseScroll(3900, holds), centers));
   });
 });

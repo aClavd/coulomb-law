@@ -14,7 +14,8 @@ import { INITIAL_STATE } from './scene/state';
 import { readingsMarkup, initReadings } from './ui/readings';
 import { arrowLabelsMarkup, initArrowLabels } from './ui/arrowLabels';
 import { chapterIndicatorMarkup, initChapterIndicator } from './ui/chapterIndicator';
-import { titleMarkup, revealTitle } from './chapters/title';
+import { titleGiantMarkup, titleMarkup, revealTitle } from './chapters/title';
+import { CHARGE_RADIUS, WORLD, composition, fitCamera, screenBox, type Rect } from './scene/framing';
 import { chapter01Markup } from './chapters/chapter01';
 import { chapter02Markup } from './chapters/chapter02';
 import { chapter03Markup, initChapter03 } from './chapters/chapter03';
@@ -31,7 +32,7 @@ document.body.insertAdjacentHTML(
   'afterbegin',
   `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${readingsMarkup}`,
 );
-app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${upcomingMarkup}`;
+app.innerHTML = `${titleGiantMarkup}${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${upcomingMarkup}`;
 
 const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
 mm.add(MEDIA.motion, () => {
@@ -51,12 +52,42 @@ initChapter03(app);
 const director = initDirector(scene, INITIAL_STATE);
 // La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
 // a ogni refresh (resize, font caricati).
+/**
+ * "COULOMB" sul titolo: tra il bordo alto dello spazio libero e la sferetta,
+ * calcolata con la stessa inquadratura della scena (stato del titolo,
+ * INITIAL_STATE). Se non c'è spazio (< 48 px) la parola non compare: non deve
+ * mai passare sopra la sferetta. La camera che segue il cursore cambia la
+ * prospettiva ma non sposta la carica dal centro dell'inquadratura; 24 px di
+ * margine coprono la differenza.
+ */
+const TITLE_WORD_GAP = 24;
+const placeTitleWord = (free: Rect) => {
+  const root = document.documentElement.style;
+  const s = INITIAL_STATE;
+  const view = { yaw: s.camYaw, pitch: s.camPitch, fov: 35, width: window.innerWidth, height: window.innerHeight };
+  const fit = fitCamera(composition(s), view, free, s.pairMax);
+  const r = CHARGE_RADIUS;
+  const x = s.x1 * WORLD;
+  const sphere = screenBox([[x - r, 0, 0], [x + r, 0, 0], [x, r, 0], [x, -r, 0], [x, 0, r], [x, 0, -r]], fit, view);
+  const top = free.top;
+  const height = (sphere?.top ?? top) - TITLE_WORD_GAP - top;
+  const width = free.right - free.left;
+  // ~0,78 em per lettera maiuscola (7 lettere), altezza della riga 1 em.
+  const font = Math.min(width / (7 * 0.78), height);
+  const show = window.innerWidth >= 900 && height >= 48 && font >= 40;
+  root.setProperty('--tg-display', show ? 'flex' : 'none');
+  root.setProperty('--tg-top', `${top}px`);
+  root.setProperty('--tg-height', `${Math.max(0, height)}px`);
+  root.setProperty('--tg-font', `${Math.max(0, font)}px`);
+};
+
 const updateFreeArea = () => {
   const free = measureFreeArea();
   scene.setFrame(free);
   // Le parole giganti stanno nello stesso spazio libero (chapters.css).
   document.documentElement.style.setProperty('--free-left', `${free.left}px`);
   document.documentElement.style.setProperty('--free-width', `${Math.max(0, free.right - free.left)}px`);
+  placeTitleWord(free);
   scene.setTextArea(measureTextArea());
 };
 updateFreeArea();

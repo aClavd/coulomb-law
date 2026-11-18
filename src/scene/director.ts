@@ -1,6 +1,9 @@
 import { ScrollTrigger } from '../motion/motion';
 import {
+  PLATEAU,
   PLATEAU_MIN_SPACE,
+  collapseScroll,
+  dustOffset,
   plateauKeyframes,
   plateauSpaces,
   stateAt,
@@ -83,8 +86,15 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
     }
   };
 
+  /** Centri delle bande di lettura: il parallax della polvere è legato al ritmo dei blocchi. */
+  let centers: number[] = [];
+  /** Tratti di scroll in cui la polvere sta ferma ([data-scene-hold]: il laboratorio mentre è fermo). */
+  let holds: [number, number][] = [];
   const update = () => {
-    if (!paused) scene.setTarget(stateAt(base, keys, window.scrollY));
+    // Polvere: ferma nei tratti `holds` (niente parallax nelle simulazioni), senza salti all'uscita.
+    scene.setDustOffset(dustOffset(collapseScroll(window.scrollY, holds), centers));
+    if (paused) return; // laboratorio: guidano i controlli
+    scene.setTarget(stateAt(base, keys, window.scrollY));
   };
 
   const measure = () => {
@@ -118,6 +128,13 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
       return { top: docTop(first), bottom, patch };
     });
     keys = plateauKeyframes(blocks, vh);
+    holds = [...document.querySelectorAll<HTMLElement>('[data-scene-hold]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top + window.scrollY, r.bottom + window.scrollY - vh] as [number, number];
+    });
+    centers = blocks
+      .map((b) => collapseScroll((b.top - PLATEAU.enter * vh + b.bottom - PLATEAU.leave * vh) / 2, holds))
+      .sort((a, b) => a - b);
     if (import.meta.env.DEV) warnTightSpaces(blocks, vh);
     update();
   };

@@ -94,7 +94,7 @@
   font-size: clamp(19px, 1.6vw, 22px);
   line-height: 1.45;
 }
-.chapter p:not(.lead):not(.chapter-label):not(.giant-word) {
+.chapter p:not(.lead):not(.chapter-label) {
   color: var(--muted);
 }
 .chapter p + p { margin-top: 14px; }
@@ -112,38 +112,33 @@
   text-transform: uppercase;
 }
 
-/* Parola gigante solo contornata (Pantheon): sotto la scena, nello SPAZIO
-   LIBERO tra testo e pannello (--free-left / --free-width le misura main.ts
-   con measureFreeArea): così non passa mai dietro il pannello letture né
-   dietro il testo, a qualunque punto dello scroll. */
-.giant {
+/* "COULOMB" sulla schermata del titolo (unica parola gigante rimasta).
+   Solo contornata, dietro la scena, nello spazio libero e SOPRA la sferetta:
+   posizione e dimensione le calcola main.ts dall'inquadratura (--tg-*), così
+   non le passa mai sopra; scorrendo sale e se ne va. Niente parallax. */
+.title-giant {
   position: absolute;
   z-index: 0;
-  top: 34%;
-  left: var(--free-left, 24%);
-  width: var(--free-width, 52%);
-  display: flex;
+  top: var(--tg-top, 0);
+  left: var(--free-left, 50%);
+  width: var(--free-width, 40%);
+  height: var(--tg-height, 0);
+  display: var(--tg-display, none);
+  align-items: center;
   justify-content: center;
   pointer-events: none;
 }
-.giant-word {
+.title-giant-word {
   flex: none;
   margin: 0;
-  /* La parola deve stare intera nello spazio libero: la dimensione scende
-     con il numero di lettere (~0,78 em per lettera maiuscola). */
-  --room: var(--free-width, 52vw);
-  font: 300 min(22vw, calc(var(--room) / (var(--chars, 4) * 0.78)))/1 var(--serif);
+  font: 300 var(--tg-font, 80px)/1 var(--serif);
   text-transform: uppercase;
   letter-spacing: -0.01em;
   white-space: nowrap;
   color: transparent;
   -webkit-text-stroke: 1px var(--outline-word);
-  pointer-events: none;
   user-select: none;
 }
-
-/* Simboli matematici: niente maiuscolo (r² non è R²). */
-.giant-word.is-math { text-transform: none; font-style: italic; }
 
 /* ── Capitolo 03: formula, termini, grafico ───────────────────────────── */
 .formula {
@@ -207,10 +202,9 @@
 .lg-readout b { font-weight: 500; color: var(--text); }
 .lg-readout i { font-family: var(--serif); font-size: 15px; }
 
-/* Sotto i 900 px il pannello letture è in basso (tablet) o è una barra a tutta
-   larghezza (mobile): la parola, scorrendo, ci passerebbe dietro. Si nasconde. */
+/* Sotto i 900 px lo spazio libero non è a destra del testo: niente parola del titolo. */
 @media (max-width: 899px) {
-  .giant { display: none; }
+  .title-giant { display: none; }
 }
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }

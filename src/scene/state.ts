@@ -169,6 +169,56 @@ export function plateauSpaces(blocks: readonly BlockSpan[], vh: number): { prev:
   return out;
 }
 
+// ── Parallax della polvere di fondo ──────────────────────────────────────
+/** Spostamento massimo della polvere (px): dentro il clamp 40–60 px di CLAUDE.md. */
+export const DUST_AMPLITUDE = 50;
+
+/**
+ * Posizione di scroll "senza" i tratti `holds` ([da, a] in px): dentro un
+ * tratto resta ferma al suo inizio, dopo ne sottrae la lunghezza. Serve al
+ * parallax della polvere, che nel laboratorio (simulazione) deve stare ferma
+ * e ripartire senza salti all'uscita.
+ */
+export function collapseScroll(y: number, holds: readonly (readonly [number, number])[]): number {
+  let out = y;
+  for (const [a, b] of holds) {
+    if (b <= a) continue;
+    if (y > b) out -= b - a;
+    else if (y > a) out -= y - a;
+  }
+  return out;
+}
+
+/** Velocità massima della polvere rispetto allo scroll (frazione). */
+export const DUST_MAX_SPEED = 0.12;
+
+/**
+ * Spostamento verticale (px, positivo = in basso) della polvere di fondo per
+ * la posizione di scroll `y`. `centers` sono i centri delle bande di lettura
+ * dei blocchi (px di scroll). Tra due centri consecutivi la polvere va da +A
+ * a −A (o viceversa, alternando) con un coseno: il movimento è continuo,
+ * legato al ritmo dei blocchi, e non supera mai ±A.
+ * La velocità tra due centri a distanza Δ è al massimo A·π/Δ: per restare
+ * sotto `maxSpeed` dello scroll si usano solo centri distanti almeno
+ * A·π/maxSpeed (≈ 1.310 px con A = 50 e 12%). Prima del primo centro e dopo
+ * l'ultimo resta ferma.
+ */
+export function dustOffset(y: number, centers: readonly number[], amplitude = DUST_AMPLITUDE, maxSpeed = DUST_MAX_SPEED): number {
+  const minGap = (amplitude * Math.PI) / maxSpeed;
+  const kept: number[] = [];
+  for (const c of [...centers].sort((a, b) => a - b)) {
+    if (!kept.length || c - kept.at(-1)! >= minGap) kept.push(c);
+  }
+  if (!kept.length) return 0;
+  if (y <= kept[0]!) return amplitude;
+  for (let i = 0; i < kept.length - 1; i++) {
+    const a = kept[i]!;
+    const b = kept[i + 1]!;
+    if (y < b) return amplitude * (i % 2 === 0 ? 1 : -1) * Math.cos((Math.PI * (y - a)) / (b - a));
+  }
+  return amplitude * ((kept.length - 1) % 2 === 0 ? 1 : -1);
+}
+
 /**
  * Insegue il bersaglio in modo indipendente dal frame rate:
  * frazione = 1 − e^(−rate·dt). Con rate = 6/s la costante di tempo è ~170 ms.
