@@ -94,8 +94,14 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
     const docTop = (e: Element) => e.getBoundingClientRect().top + window.scrollY - shiftY(e);
     const docBottom = (e: Element) => e.getBoundingClientRect().bottom + window.scrollY - shiftY(e);
     blocks = els.map((el) => {
-      const first = el.firstElementChild ?? el;
-      const last = el.lastElementChild ?? el;
+      // Primo e ultimo elemento VISIBILE: un figlio nascosto (display: none,
+      // per esempio l'etichetta di capitolo su mobile) ha un riquadro vuoto in 0.
+      const shown = [...el.children].filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.width > 0 || r.height > 0;
+      });
+      const first = shown[0] ?? el;
+      const last = shown.at(-1) ?? el;
       const patch = { ...parse(el.dataset.scene), ...(mobile ? parse(el.dataset.sceneMobile) : {}) };
       let bottom = docBottom(last);
       const span = el.dataset.sceneSpan ? el.closest<HTMLElement>(el.dataset.sceneSpan) : null;

@@ -13,7 +13,7 @@
 .title-copy { max-width: var(--col); }
 .title-kicker,
 .scroll-cue {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -65,7 +65,7 @@
   align-items: center;
   gap: 12px;
   margin-bottom: 26px;
-  font: 500 11px/1 var(--mono);
+  font: 500 12px/1 var(--mono);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--muted);
@@ -107,7 +107,7 @@
   letter-spacing: 0.04em;
 }
 .upcoming-note {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
@@ -192,7 +192,8 @@
 .lg-guide { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 2 3; }
 .lg-curve { fill: none; stroke: var(--text); stroke-width: 1.25; opacity: 0.85; }
 .lg-dot circle { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; }
-.lg-tick, .lg-label { font: 400 10px var(--mono); fill: var(--muted); letter-spacing: 0.04em; }
+/* In unità del viewBox: --lg-font la calcola lawGraph.ts perché sullo schermo siano sempre 12 px. */
+.lg-tick, .lg-label { font: 400 var(--lg-font, 12px) var(--mono); fill: var(--muted); letter-spacing: 0.04em; }
 .lg-readout {
   display: flex;
   flex-wrap: wrap;
@@ -214,6 +215,9 @@
   .block { padding: 50svh 0 22svh; justify-content: flex-start; }
   .giant { top: 12%; }
   .giant-word { font-size: min(30vw, calc(var(--room) / (var(--chars, 4) * 0.78))); }
+  /* L'etichetta di capitolo nel testo ripete la fascia fissa in alto e, scorrendo,
+     passerebbe sopra le cariche: su mobile resta solo la fascia. */
+  .block .chapter-label { display: none; }
   .law-sticky { padding-top: 44svh; }
   .law-sticky-inner p { display: none; }
   .law-graph { margin-top: 10px; }

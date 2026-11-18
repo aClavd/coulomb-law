@@ -38,7 +38,23 @@ export const lawGraphMarkup = `
   </figure>
 `;
 
+/** Dimensione minima del testo del grafico sullo schermo (px). */
+const MIN_TEXT_PX = 12;
+
 export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
+  // L'SVG scala con la colonna (e su mobile con l'altezza massima): le scritte,
+  // in unità del viewBox, vanno ingrandite in proporzione perché sullo schermo
+  // non scendano mai sotto i 12 px.
+  const svg = root.querySelector<SVGSVGElement>('svg');
+  if (svg) {
+    const fitText = () => {
+      const r = svg.getBoundingClientRect();
+      const scale = Math.min(r.width / G.w, r.height / G.h);
+      if (scale > 0) svg.style.setProperty('--lg-font', `${(MIN_TEXT_PX / scale).toFixed(2)}px`);
+    };
+    new ResizeObserver(fitText).observe(svg);
+    fitText();
+  }
   const q = <T extends Element>(k: string) => root.querySelector<T>(`[data-lg="${k}"]`)!;
   const curve = q<SVGPathElement>('curve');
   const grid = q<SVGGElement>('grid');

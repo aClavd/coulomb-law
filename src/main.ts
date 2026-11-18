@@ -9,7 +9,7 @@ import './intro/intro.css';
 import { initSmoothScroll, MEDIA, mm, ScrollTrigger } from './motion/motion';
 import { mountScene } from './scene/scene';
 import { initDirector } from './scene/director';
-import { measureFreeArea } from './scene/freeArea';
+import { measureFreeArea, measureTextArea } from './scene/freeArea';
 import { INITIAL_STATE } from './scene/state';
 import { readingsMarkup, initReadings } from './ui/readings';
 import { arrowLabelsMarkup, initArrowLabels } from './ui/arrowLabels';
@@ -51,7 +51,10 @@ initChapter03(app);
 const director = initDirector(scene, INITIAL_STATE);
 // La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
 // a ogni refresh (resize, font caricati).
-const updateFreeArea = () => scene.setFrame(measureFreeArea());
+const updateFreeArea = () => {
+  scene.setFrame(measureFreeArea());
+  scene.setTextArea(measureTextArea());
+};
 updateFreeArea();
 ScrollTrigger.addEventListener('refresh', updateFreeArea);
 // La larghezza utile cambia anche senza resize della finestra: per esempio

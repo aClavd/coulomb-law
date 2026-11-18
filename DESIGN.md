@@ -42,6 +42,8 @@ Regole:
 
 ## 2. Tipografia (due livelli)
 
+**Leggibilità: nessun testo sotto i 12 px sullo schermo**, ovunque (intro, titolo, capitoli, pannello, laboratorio, etichette delle frecce). Le scritte del grafico F(r) sono in unità dell'SVG, quindi la loro dimensione la calcola `lawGraph.ts` dalla scala reale del grafico (`--lg-font`): restano 12 px anche su mobile, dove il grafico è rimpicciolito. Verificato misurando ogni testo visibile a 1440×900, 1280×720, 375×812 e 360×740. Nel laboratorio il minimo è 13 px.
+
 | Livello | Font | Uso |
 |---|---|---|
 | Editoriale | **Newsreader** (variabile, asse `opsz` 6–72, con corsivo) | titoli, lead, paragrafi, formule |
@@ -64,7 +66,7 @@ Scala:
 | Lead | Newsreader 400, opsz 24, `clamp(19px, 1.6vw, 22px)`, lh 1.45 |
 | Paragrafo | Newsreader 400, opsz 16, 17px, lh 1.6, colore `--muted` |
 | Parola gigante | Newsreader 300, opsz 72, `28vw`, maiuscolo, `color: transparent`, `-webkit-text-stroke: 1px var(--outline-word)` |
-| Etichetta | Plex Mono 500, 11px, maiuscolo, ls 0.18em, `--muted` |
+| Etichetta | Plex Mono 500, 12px, maiuscolo, ls 0.18em, `--muted` |
 | Valore letture | Plex Mono 400, 20px (mobile 14px), `font-variant-numeric: tabular-nums`, `--text` |
 | Pulsante | Plex Mono 500, 12px, maiuscolo, ls 0.2em |
 
@@ -90,7 +92,7 @@ Scala:
   - **Verifica:** nessuna carica e nessuna freccia tocca testo, pannello o indicatore a 1440×900, 1280×720 e 375×812, controllando tutta la pagina a passi di 1/8 di schermo e il cursore ai quattro angoli.
   - Il cambio di spazio libero (ingresso nel laboratorio, resize) è smorzato come lo stato.
 - **Pannello letture:** fisso, `right: 40px; bottom: 40px`, larghezza 248 px (224 px sotto i 1440 px), bordo 1 px `--line`, angoli vivi, fondo `--bg-raised`. Righe etichetta/valore separate da filetti (alla Perlis/Space Trash).
-- **Indicatore capitolo:** fisso in alto a destra (a sinistra il testo che scorre ci passerebbe sotto), `01 / 05 — LA CARICA`, Plex Mono 11px. Sotto i 760 px diventa una fascia piena in alto.
+- **Indicatore capitolo:** fisso in alto a destra (a sinistra il testo che scorre ci passerebbe sotto), `01 / 05 — LA CARICA`, Plex Mono 12px. Sotto i 760 px diventa una fascia piena in alto, e l'etichetta di capitolo dentro il testo si nasconde (ripeterebbe la fascia e, scorrendo, passerebbe sopra le cariche).
 - **≤ 760 px:**
   - la scena porta le cariche nella metà alta (offset camera verticale);
   - il testo occupa tutta la larghezza;
@@ -104,7 +106,7 @@ Etichetta di capitolo (in testa a ogni capitolo):
 01 ──── LA CARICA
 ```
 
-`01` in `--text`, filetto da 32 px in `--line-strong`, nome in `--muted`; tutto Plex Mono 11px.
+`01` in `--text`, filetto da 32 px in `--line-strong`, nome in `--muted`; tutto Plex Mono 12px. Su mobile è nascosta (resta la fascia fissa in alto).
 
 ## 4. La scena fissa
 
@@ -120,7 +122,7 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), q2Visible (0..1), camYaw, 
 
 - Ogni blocco di testo (`data-scene`) dichiara lo stato della scena che descrive.
 - **Regola dei plateau (sincronia testo/scena):** finché il testo di un blocco è nella banda di lettura, tra il 30% e il 70% dell'altezza della finestra, lo stato resta fermo sul suo valore. La transizione verso il blocco successivo avviene solo nello spazio tra i due testi, quando nessuno dei due è nella banda. La scena non anticipa mai il testo che si sta leggendo.
-  - Si misura il contenuto del blocco (primo e ultimo figlio), non il riquadro con i margini vuoti.
+  - Si misura il contenuto del blocco (primo e ultimo figlio **visibile**: un elemento nascosto, come l'etichetta di capitolo su mobile, ha un riquadro vuoto in 0), non il riquadro con i margini vuoti.
   - Se due testi sono troppo vicini perché quello spazio esista, la transizione dura il minimo (10% dell'altezza) ed è centrata a metà strada: per avere plateau puliti tra due testi servono almeno 0,5 altezze di finestra di vuoto.
   - **Spazio minimo per la transizione: 200 px.** In sviluppo (`npm run dev`) il director stampa un warning in console, con i nomi dei due blocchi, per ogni passaggio sotto questa soglia (`plateauSpaces` + `PLATEAU_MIN_SPACE` in `state.ts`). Le posizioni si misurano senza lo spostamento delle animazioni di comparsa.
   - Verso il primo blocco la transizione dura 0,4 altezze e finisce quando il testo entra nella banda.
@@ -145,6 +147,8 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), q2Visible (0..1), camYaw, 
 Dettagli tecnici:
 - `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
 - Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5. Oggi: desktop 2 × 3.000 (sferette) + ~13.000 (linee) + 320 (polvere) ≈ 19.400; mobile 2 × 1.100 + ~5.400 + 160 ≈ 7.700.
+- **Dietro il testo** (desktop: la colonna a sinistra; mobile: la metà bassa) le particelle del campo e la polvere scendono al 30% di luminosità e all'80% di dimensione, con 30 px di bordo sfumato (`measureTextArea` → `uTextRect` negli shader). Cariche e frecce non ci passano mai (stanno nello spazio libero).
+- **Barra letture su mobile:** colonne su misura dei valori (q 0,9 · q 0,9 · r 0,8 · F 1,4): `8,99 × 10⁻¹ N` sta intero anche a 360 px.
 - **Il flusso è una visualizzazione:** le particelle che scorrono lungo le linee mostrano verso e intensità del campo; nel campo non si muove niente, e il testo del capitolo 01 lo dice.
 - Le linee si ricalcolano solo quando cambia la *forma* del campo (rapporto q₂/q₁, posizioni): ~2,3 ms con due cariche. Con una carica sola non si ricalcolano mai.
 - **Fluidità**: 32 semi fissi per carica, ognuno con un posto fisso (slot) per le sue particelle. La densità ∝ |q| accende/spegne un sottoinsieme ben distribuito dei semi con dissolvenza (~200 ms); il segno inverte solo il verso di scorrimento. Le particelle non saltano mai da una linea all'altra.

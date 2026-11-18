@@ -32,19 +32,40 @@ const probeChunk = /* glsl */ `
   gl_Position.xy += toProbe * (uPull * probe) / uViewport * 2.0 * gl_Position.w;
 `;
 
+/**
+ * Dietro il testo le particelle si attenuano (30% di luce, 80% di dimensione),
+ * con un bordo sfumato: il testo resta leggibile. uTextRect = (sinistra,
+ * destra, basso, alto) in pixel del buffer, con l'origine in basso a sinistra.
+ */
+const textDimUniforms = /* glsl */ `
+  uniform vec2 uViewport;
+  uniform vec4 uTextRect;
+  uniform float uTextFade;
+`;
+const textDimChunk = /* glsl */ `
+  vec2 sp = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * uViewport;
+  float inText =
+    (smoothstep(uTextRect.x - uTextFade, uTextRect.x + uTextFade, sp.x) - smoothstep(uTextRect.y - uTextFade, uTextRect.y + uTextFade, sp.x)) *
+    (smoothstep(uTextRect.z - uTextFade, uTextRect.z + uTextFade, sp.y) - smoothstep(uTextRect.w - uTextFade, uTextRect.w + uTextFade, sp.y));
+  float textDim = 1.0 - 0.7 * clamp(inText, 0.0, 1.0);
+`;
+
 export const pointVertex = /* glsl */ `
   attribute float aSize;
   attribute float aAlpha;
   uniform float uScale;
   uniform float uMinSize;
+  ${textDimUniforms}
   varying float vAlpha;
   void main() {
     // Particelle spente: fuori dallo schermo, nessun pixel da disegnare.
     if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    vAlpha = aAlpha;
+    ${textDimChunk}
+    vAlpha = aAlpha * textDim;
     ${sizeChunk}
+    gl_PointSize *= mix(0.8, 1.0, textDim);
   }
 `;
 
@@ -59,20 +80,23 @@ export const flowVertex = /* glsl */ `
   uniform float uScale;
   uniform float uMinSize;
   ${probeUniforms}
+  uniform vec4 uTextRect;
+  uniform float uTextFade;
   varying float vAlpha;
   void main() {
     if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
+    ${textDimChunk}
     ${probeChunk}
-    vAlpha = aAlpha * (1.0 + 3.0 * probe);
+    vAlpha = aAlpha * (1.0 + 3.0 * probe) * textDim;
     // Con la camera vicina (carica sola grande) le particelle che passano
     // accanto all'obiettivo diventerebbero macchie: sfumano quando sono molto
     // più vicine della carica inquadrata (uNear = distanza della camera dalla
     // mira) e la loro dimensione sullo schermo ha un tetto.
     vAlpha *= smoothstep(0.3 * uNear, 0.75 * uNear, -mv.z);
     float px = aSize * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
-    gl_PointSize = clamp(px, uMinSize, uMaxSize);
+    gl_PointSize = clamp(px, uMinSize, uMaxSize) * mix(0.8, 1.0, textDim);
     vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
   }
 `;

@@ -18,7 +18,7 @@
   border: 0;
   background: none;
   color: var(--muted);
-  font: 500 11px/1 var(--mono);
+  font: 500 12px/1 var(--mono);
   letter-spacing: 0.18em;
   text-transform: uppercase;
   cursor: pointer;

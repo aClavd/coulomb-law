@@ -61,6 +61,8 @@ export interface SceneHandle {
   screenOf(which: 1 | 2): { x: number; y: number; radius: number };
   /** Spazio libero (px CSS) in cui inquadrare cariche e frecce: tra testo e pannello letture. */
   setFrame(frame: Rect): void;
+  /** Zona del testo (px CSS): dietro di essa le particelle si attenuano. */
+  setTextArea(area: Rect): void;
 }
 
 const MOBILE = 760;
@@ -129,6 +131,16 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   /** Dimensione massima delle particelle del campo sullo schermo (px del buffer). */
   const uMaxSize = { value: 7 };
   const uShellProbeRadius = { value: PROBE_RADIUS * SHELL_PROBE };
+  /** Zona del testo in pixel del buffer (sinistra, destra, basso, alto) e larghezza del bordo sfumato. */
+  const uTextRect = { value: new THREE.Vector4(-1e6, -1e6, -1e6, -1e6) };
+  const uTextFade = { value: 30 };
+  let textAreaCss: Rect | null = null;
+  const updateTextRect = () => {
+    if (!textAreaCss) return;
+    const d = bufferDpr;
+    uTextRect.value.set(textAreaCss.left * d, textAreaCss.right * d, (height - textAreaCss.bottom) * d, (height - textAreaCss.top) * d);
+    uTextFade.value = 30 * d;
+  };
 
   // ── Sferette conduttrici delle due cariche ──────────────────────────────
   // Punti solo sulla superficie (spirale di Fibonacci). Il valore di |q| si
@@ -207,6 +219,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const flowUniforms = {
     uScale, uMinSize, uDim, uProbe, uViewport, uProbeOn, uProbeRadius, uMaxSize,
     uNear: { value: 10 },
+    uTextRect,
+    uTextFade,
     uPull: { value: 0.12 },
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
@@ -244,7 +258,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     geo.setAttribute('aAlpha', aAttr);
     geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
-    const uniforms = { uScale, uMinSize, uDim, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
+    const uniforms = { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
     rig.add(
       new THREE.Points(
         geo,
@@ -331,7 +345,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         new THREE.ShaderMaterial({
           vertexShader: pointVertex,
           fragmentShader: pointFragment,
-          uniforms: { uScale, uMinSize, uDim, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
+          uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
           transparent: true,
           depthWrite: false,
           depthTest: false,
@@ -366,6 +380,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uViewport.value.set(w * dpr, h * dpr);
     uProbeRadius.value = PROBE_RADIUS * dpr;
     uShellProbeRadius.value = PROBE_RADIUS * SHELL_PROBE * dpr;
+    bufferDpr = dpr;
+    updateTextRect();
     bufferDpr = dpr;
     dirty = true;
   };
@@ -634,6 +650,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     setInteractive(on) {
       interactive = on;
+    },
+    setTextArea(r) {
+      textAreaCss = { ...r };
+      updateTextRect();
+      dirty = true;
     },
     setFrame(r) {
       freeAreaTarget = { ...r };

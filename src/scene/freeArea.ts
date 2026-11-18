@@ -14,6 +14,28 @@ const MOBILE_TEXT_TOP = 0.44;
  * - tablet stretto (se tra testo e pannello resta meno del 30%): a destra del
  *   testo, sopra il pannello.
  */
+/** Bordo destro del testo (px): titolo e colonne dei capitoli, o il pannello del laboratorio attivo. */
+function textRightEdge(vw: number): number {
+  let textRight = 0;
+  for (const el of document.querySelectorAll('.title-copy, .chapter-col')) {
+    textRight = Math.max(textRight, el.getBoundingClientRect().right);
+  }
+  const lab = document.querySelector('.lab.is-active .lab-panel')?.getBoundingClientRect();
+  if (lab && lab.right < vw * 0.5) textRight = lab.right;
+  return textRight;
+}
+
+/**
+ * Zona del testo (px CSS): dietro di essa le particelle si attenuano.
+ * Desktop: la colonna a sinistra, per tutta l'altezza. Mobile: la metà bassa,
+ * dove il testo sta quando si legge.
+ */
+export function measureTextArea(): Rect {
+  const far = 1e5;
+  if (window.innerWidth < MOBILE) return { left: -far, right: far, top: window.innerHeight * MOBILE_TEXT_TOP, bottom: far };
+  return { left: -far, right: textRightEdge(document.documentElement.clientWidth), top: -far, bottom: far };
+}
+
 export function measureFreeArea(): Rect {
   const m = FREE_MARGIN;
   const vw = document.documentElement.clientWidth;
@@ -22,16 +44,8 @@ export function measureFreeArea(): Rect {
   const top = (indicator?.bottom ?? 0) + m;
   if (window.innerWidth < MOBILE) return { left: m, right: vw - m, top, bottom: vh * MOBILE_TEXT_TOP - m };
 
-  // Bordo destro del testo: titolo e colonne dei capitoli (il laboratorio ha
-  // una colonna più stretta, ma l'area resta la stessa per tutta la pagina:
-  // un frame che cambia tra le sezioni farebbe saltare la camera).
-  let textRight = 0;
-  for (const el of document.querySelectorAll('.title-copy, .chapter-col')) {
-    textRight = Math.max(textRight, el.getBoundingClientRect().right);
-  }
-  // Nel laboratorio (colonna più stretta) lo spazio libero è più largo.
-  const lab = document.querySelector('.lab.is-active .lab-panel')?.getBoundingClientRect();
-  if (lab && lab.right < vw * 0.5) textRight = lab.right;
+  // Bordo destro del testo (nel laboratorio, con la colonna più stretta, lo spazio libero è più largo).
+  const textRight = textRightEdge(vw);
   const panel = document.querySelector('.readings')?.getBoundingClientRect();
   const left = textRight + m;
   let right = (panel?.left ?? vw) - m;
