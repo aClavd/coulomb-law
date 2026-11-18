@@ -112,14 +112,16 @@
   text-transform: uppercase;
 }
 
-/* Parola gigante solo contornata (Pantheon): sotto la scena, centrata sulle cariche. */
+/* Parola gigante solo contornata (Pantheon): sotto la scena, nello SPAZIO
+   LIBERO tra testo e pannello (--free-left / --free-width le misura main.ts
+   con measureFreeArea): così non passa mai dietro il pannello letture né
+   dietro il testo, a qualunque punto dello scroll. */
 .giant {
   position: absolute;
   z-index: 0;
   top: 34%;
-  /* Centro del contenitore = centro della scena (62% su desktop). */
-  left: 24%;
-  right: 0;
+  left: var(--free-left, 24%);
+  width: var(--free-width, 52%);
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -127,9 +129,9 @@
 .giant-word {
   flex: none;
   margin: 0;
-  /* La parola deve stare intera nel contenitore (76% della pagina su desktop):
-     la dimensione scende con il numero di lettere (~0,78 em per lettera maiuscola). */
-  --room: 72vw;
+  /* La parola deve stare intera nello spazio libero: la dimensione scende
+     con il numero di lettere (~0,78 em per lettera maiuscola). */
+  --room: var(--free-width, 52vw);
   font: 300 min(22vw, calc(var(--room) / (var(--chars, 4) * 0.78)))/1 var(--serif);
   text-transform: uppercase;
   letter-spacing: -0.01em;
@@ -205,16 +207,15 @@
 .lg-readout b { font-weight: 500; color: var(--text); }
 .lg-readout i { font-family: var(--serif); font-size: 15px; }
 
+/* Sotto i 900 px il pannello letture è in basso (tablet) o è una barra a tutta
+   larghezza (mobile): la parola, scorrendo, ci passerebbe dietro. Si nasconde. */
 @media (max-width: 899px) {
-  .giant { left: 0; }
-  .giant-word { --room: 92vw; }
+  .giant { display: none; }
 }
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }
   /* Mobile: la scena sta in alto, il testo nella metà bassa (sopra la barra letture). */
   .block { padding: 50svh 0 22svh; justify-content: flex-start; }
-  .giant { top: 12%; }
-  .giant-word { font-size: min(30vw, calc(var(--room) / (var(--chars, 4) * 0.78))); }
   /* L'etichetta di capitolo nel testo ripete la fascia fissa in alto e, scorrendo,
      passerebbe sopra le cariche: su mobile resta solo la fascia. */
   .block .chapter-label { display: none; }

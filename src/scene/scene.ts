@@ -130,7 +130,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const uProbeRadius = { value: PROBE_RADIUS };
   /** Dimensione massima delle particelle del campo sullo schermo (px del buffer). */
   const uMaxSize = { value: 7 };
+  const uShellMaxSize = { value: 14 };
   const uShellProbeRadius = { value: PROBE_RADIUS * SHELL_PROBE };
+  /** Scala della nuvola dell'intro: distanza della camera / 9 (la nuvola è pensata per 9 unità). */
+  const uScatterScale = { value: 1 };
   /** Zona del testo in pixel del buffer (sinistra, destra, basso, alto) e larghezza del bordo sfumato. */
   const uTextRect = { value: new THREE.Vector4(-1e6, -1e6, -1e6, -1e6) };
   const uTextFade = { value: 30 };
@@ -178,7 +181,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       uniforms: {
         uScale, uMinSize, uTime, uGather, uDim, uProbe, uViewport, uProbeOn,
         uProbeRadius: uShellProbeRadius,
-        uMaxSize: { value: 1e4 },
+        // Dimensione massima dei punti (px CSS × densità): la nuvola dell'intro può passare vicino all'obiettivo.
+        uMaxSize: uShellMaxSize,
         uPull: { value: 0 },
         uNear: { value: 1 },
         uCenter: { value: new THREE.Vector3() },
@@ -186,6 +190,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uCharge: { value: 0 },
         uInduction: { value: 0 },
         uOtherDir: { value: 0 },
+        uScatterScale,
         uDensity: { value: SURFACE_DENSITY },
         uMetalFrac: { value: METAL_FRACTION },
         uColorPos: { value: warm.clone() },
@@ -377,6 +382,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     uMinSize.value = 1.2 * dpr;
     uMaxSize.value = 7 * dpr;
+    uShellMaxSize.value = 14 * dpr;
     uViewport.value.set(w * dpr, h * dpr);
     uProbeRadius.value = PROBE_RADIUS * dpr;
     uShellProbeRadius.value = PROBE_RADIUS * SHELL_PROBE * dpr;
@@ -528,6 +534,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     camera.lookAt(fit.cx, 0, 0);
     camera.setViewOffset(width, height, fit.offX, fit.offY, width, height);
     flowUniforms.uNear.value = fit.dist;
+    uScatterScale.value = fit.dist / 9;
     camera.updateProjectionMatrix();
   };
 

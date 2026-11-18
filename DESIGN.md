@@ -31,7 +31,7 @@ Solo due colori "veri": caldo = carica positiva, freddo = carica negativa. Tutto
 | `--positive` | `#ff6b4a` | carica +, i suoi valori, le sue particelle |
 | `--negative` | `#4a9eff` | carica −, i suoi valori, le sue particelle |
 | `--particle` | `#c8d0e0` | particelle delle linee di campo (neutre) |
-| `--outline-word` | `rgba(233,237,245,0.10)` | contorno delle parole giganti |
+| `--outline-word` | `rgba(233,237,245,0.17)` | contorno delle parole giganti |
 
 `--positive` e `--negative` restano quelli di `src/theme.ts`: non cambiano rispetto alle fasi precedenti, così 2D/3D/hand restano coerenti.
 
@@ -65,7 +65,7 @@ Scala:
 | Titolo capitolo | Newsreader 300, opsz 72, `clamp(36px, 5vw, 64px)`, lh 1.02, ls −0.015em |
 | Lead | Newsreader 400, opsz 24, `clamp(19px, 1.6vw, 22px)`, lh 1.45 |
 | Paragrafo | Newsreader 400, opsz 16, 17px, lh 1.6, colore `--muted` |
-| Parola gigante | Newsreader 300, opsz 72, `28vw`, maiuscolo, `color: transparent`, `-webkit-text-stroke: 1px var(--outline-word)` |
+| Parola gigante | Newsreader 300, opsz 72, dimensione calcolata perché stia intera nello spazio libero tra testo e pannello (`--free-left`/`--free-width`, misurati da `measureFreeArea`): non passa mai dietro il pannello letture né dietro il testo. Nascosta sotto i 900 px (lì il pannello è in basso e scorrendo ci passerebbe dietro). Maiuscolo, `color: transparent`, `-webkit-text-stroke: 1px var(--outline-word)` |
 | Etichetta | Plex Mono 500, 12px, maiuscolo, ls 0.18em, `--muted` |
 | Valore letture | Plex Mono 400, 20px (mobile 14px), `font-variant-numeric: tabular-nums`, `--text` |
 | Pulsante | Plex Mono 500, 12px, maiuscolo, ls 0.2em |
@@ -163,7 +163,7 @@ Dettagli tecnici:
 | **Intro** | Nuvola di particelle sparsa che deriva lenta, scena a `dim 0.6`. Al click su "Entra" le particelle convergono nel guscio di q₁ (1,6 s). | nascosto | — |
 | **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Tre blocchi: il campo si propaga fino a riempire la scena; q₁ sale a +4 µC (le linee si accendono fino a ~4 volte tante, n ∝ \|q\|); q₁ passa a −2 µC (attraversa 0, il flusso si inverte) e il testo chiude annunciando la seconda carica. Camera: yaw 0° → 30°. | q₁ live; q₂, r, F = `—` | `COULOMB` |
 | **02 · Due segni** | Due blocchi. Entra q₂ = +2 µC (`q2Visible` 0 → 1), q₁ torna a +2 µC, r = 20 cm: coppia + +, linee che si evitano, punto neutro al centro, compaiono le due forze (`forces` 0 → 1), uguali e opposte. Poi q₂ passa a −2 µC: le linee collegano le cariche, le forze si invertono, il modulo resta uguale. | tutti e 4 i valori | `± ∓` (corsivo, niente maiuscolo) |
-| **03 · La legge** | Coppia **+2 / +2 µC** a 30 cm (stesso segno: le frecce in scala lineare puntano verso l'esterno e hanno spazio per crescere ×16; F e il grafico non cambiano, dipendono da \|q₁q₂\|). Riferimento d'inquadratura 0,355 m: contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | `1/r²` (corsivo) |
+| **03 · La legge** | Coppia **+2 / +2 µC** a 30 cm (stesso segno: le frecce in scala lineare puntano verso l'esterno e hanno spazio per crescere ×16; F e il grafico non cambiano, dipendono da \|q₁q₂\|). Riferimento d'inquadratura 0,355 m: contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita. **Il grafico segue la scena solo nel suo stato** (`arrowLinear = 1`): quando la scena va verso il laboratorio ma il grafico è ancora visibile, mostra 7,5 cm (o 30 cm se il grafico deve ancora arrivare), anche scorrendo veloce e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | `1/r²` (corsivo) |
 | **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **Spazio** (trascinando il vuoto si gira attorno) o **Piano** (dall'alto), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Colonna ritirata a 340 px su desktop, quindi spazio libero più largo: coppia di riferimento 16 cm, tetto 60%. L'inquadratura si riadatta anche durante il trascinamento: la carica non esce mai dallo spazio libero; se il cursore va oltre il bordo la carica si allontana e la camera si allarga. Slider con area utile di 36 px e cursore di 18 px; nessun testo sotto i 13 px. Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | `k q₁q₂` (ferma) |
 | **05 · Le tue mani** | Finale HUD. Quando la webcam è accesa: distanza pollice–indice → r, altezza della mano → q₁. La scena reagisce in diretta. Video piccolo in un angolo con landmark, mirino sulla mano. Con la webcam spenta: stessi slider del 04. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | `MANI` |
 | **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |
@@ -179,13 +179,13 @@ Sono 3 livelli a velocità diverse. La parola è centrata dietro le cariche: l'o
 
 ## 5. Intro
 
-Schermo pieno `--bg-raised`, la scena si vede appena sotto (overlay opaco al 92%, non sfocato).
+Schermo pieno `--bg-raised` al 55%: la nuvola di particelle della scena si vede dietro le frasi (velo, non sfocatura).
 
-1. Frasi brevi, centrate, Newsreader 300 corsivo `clamp(22px, 3vw, 34px)`, una alla volta:
+1. Frasi brevi (al massimo 3), centrate, Newsreader 300 corsivo `clamp(22px, 3vw, 34px)`, una alla volta:
    1. *Due cariche. Nessun contatto.*
    2. *Eppure si spingono, o si attirano.*
-   3. *Con una forza che si può misurare.*
-   4. *Questo è un osservatorio.*
+   3. *Questo è un osservatorio: qui quella forza si misura.*
+   Dietro, attraverso un velo al 55% (`rgba(10,15,28,0.55)`, niente sfocatura), si vede la **nuvola di particelle** che poi si raccoglie nella sferetta: piena luminosità e punti ×2 prima della raccolta, e nuvola scalata sulla distanza della camera, così resta attorno alla carica e dentro lo schermo anche su mobile.
 2. Sotto le frasi c'è una barra di avanzamento: 1 px, larga 240 px, traccia `--line-strong`, riempimento `--text`.
 3. Alla fine compare il pulsante **`[ ENTRA ]`**: Plex Mono, angoli a parentesi disegnati con 4 filetti, niente riempimento.
 4. Si entra anche con Invio. In alto a destra c'è sempre `SALTA INTRO`.
@@ -207,7 +207,7 @@ Si animano solo `transform` e `opacity` nel DOM; la scena usa uniform dello shad
 | A1 | Frase intro entra (opacity 0→1, y 8→0) | 700 ms | `power2.out` (`cubic-bezier(.22,.61,.36,1)`) | |
 | A2 | Frase intro resta | 2.000 ms | — | |
 | A3 | Frase intro esce (opacity 1→0, y 0→−8) | 500 ms | `power2.in` | |
-| A4 | Barra intro (scaleX 0→1) | totale frasi ≈ 12,8 s | `none` | lineare, onesta |
+| A4 | Barra intro (scaleX 0→1) | totale frasi ≈ 9,6 s (3 frasi) | `none` | lineare, onesta |
 | A5 | Pulsante Entra appare (opacity, angoli che si allargano di 6 px) | 600 ms | `power3.out` | 200 ms dopo l'ultima frase |
 | A6 | Uscita intro (overlay opacity 1→0) | 900 ms | `power2.inOut` | |
 | A7 | Particelle convergono nella carica (uniform `uGather` 0→1) | 1.600 ms | `expo.out` | parte insieme ad A6 |
@@ -227,7 +227,7 @@ Niente parallax o stagger dentro il laboratorio (04) e il pannello: lì solo sta
 
 ### `prefers-reduced-motion: reduce`
 
-- **Intro:** tutte e 4 le frasi visibili insieme, barra piena, pulsante Entra subito (nessuna temporizzazione).
+- **Intro:** tutte e 3 le frasi visibili insieme, barra piena, pulsante Entra subito (nessuna temporizzazione).
 - **Scroll e testi:** niente Lenis, niente parallax delle parole giganti (ferme), reveal istantanei (A8–A10 a 0 ms).
 - **Scena:** salta direttamente allo stato del capitolo visibile, senza scrub né smorzamento; particelle ferme lungo le linee (A13 spento).
 - **Laboratorio e mani:** restano interattivi.

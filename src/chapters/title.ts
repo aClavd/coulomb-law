@@ -6,7 +6,7 @@ export const titleMarkup = `
     <div class="title-copy">
       <p class="title-kicker mono" data-title-line>Un osservatorio per la legge di Coulomb</p>
       <h1 id="site-title" tabindex="-1" data-title-line>Coulomb <em>LAW</em></h1>
-      <p class="title-sub" data-title-line>La forza tra due cariche elettriche, osservata e misurata. Le letture in basso a destra sono sempre quelle vere.</p>
+      <p class="title-sub" data-title-line>La forza tra due cariche elettriche, osservata e misurata. Le letture del pannello sono sempre quelle vere.</p>
       <p class="scroll-cue mono" data-title-line>Scorri</p>
     </div>
   </section>

@@ -128,6 +128,7 @@ export const shellVertex = /* glsl */ `
   uniform float uCharge;
   uniform float uInduction;
   uniform float uOtherDir;
+  uniform float uScatterScale;
   uniform float uDensity;
   uniform float uMetalFrac;
   uniform vec3 uColorPos;
@@ -142,7 +143,9 @@ export const shellVertex = /* glsl */ `
     vec3 drift = 0.35 * vec3(sin(uTime * 0.21 + aRand * 6.28), cos(uTime * 0.17 + aRand * 9.1), sin(uTime * 0.13 + aRand * 3.7));
     float delay = aRand * 0.45;
     float g = smoothstep(delay, delay + 0.55, uGather);
-    vec3 p = mix(aScatter + drift, shell, g);
+    // La nuvola dell'intro è disegnata per una camera a 9 unità: si scala con la
+    // distanza vera, così resta attorno alla carica e dentro lo schermo.
+    vec3 p = mix(uCenter + (aScatter + drift) * uScatterScale, shell, g);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     // La carica reagisce al cursore: i punti si accendono, con un tremolio proprio.
@@ -158,8 +161,11 @@ export const shellVertex = /* glsl */ `
     float shellAlpha = metal ? 0.18 : lit;
     vec3 shellColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
     vColor = mix(uColorMetal, shellColor, g);
-    vAlpha = aAlpha * mix(0.55, shellAlpha, g) * (1.0 + 1.6 * probe * g);
+    // Prima della raccolta (intro) la nuvola è a piena luminosità: si vede dietro le frasi.
+    vAlpha = aAlpha * mix(1.0, shellAlpha, g) * (1.0 + 1.6 * probe * g);
     ${sizeChunk}
+    // Nell'intro i punti sparsi sono più grandi (×2): la nuvola si vede anche con la camera lontana (mobile).
+    gl_PointSize = min(gl_PointSize * mix(2.0, 1.0, g), uMaxSize);
   }
 `;
 

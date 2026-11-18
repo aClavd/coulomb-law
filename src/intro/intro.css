@@ -5,8 +5,8 @@
   display: grid;
   place-items: center;
   padding: 24px var(--margin);
-  /* Opaco al 92%: la scena si intravede sotto, senza sfocatura. */
-  background: rgba(10, 15, 28, 0.92);
+  /* Velo al 55%: la nuvola di particelle si vede dietro le frasi, senza sfocatura. */
+  background: rgba(10, 15, 28, 0.55);
 }
 .intro:focus { outline: none; }
 

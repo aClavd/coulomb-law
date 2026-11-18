@@ -10,7 +10,7 @@
   --faint: #4a5266;
   --positive: #ff6b4a;
   --negative: #4a9eff;
-  --outline-word: rgba(233, 237, 245, 0.1);
+  --outline-word: rgba(233, 237, 245, 0.17);
 
   --serif: 'Newsreader Variable', Georgia, 'Times New Roman', serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;

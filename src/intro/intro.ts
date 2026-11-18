@@ -3,8 +3,7 @@ import { gsap, lockScroll, MEDIA, mm } from '../motion/motion';
 const PHRASES = [
   'Due cariche. Nessun contatto.',
   'Eppure si spingono, o si attirano.',
-  'Con una forza che si può misurare.',
-  'Questo è un osservatorio.',
+  'Questo è un osservatorio: qui quella forza si misura.',
 ];
 
 const SEEN_KEY = 'coulomb-intro-seen';

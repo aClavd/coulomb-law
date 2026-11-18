@@ -52,7 +52,11 @@ const director = initDirector(scene, INITIAL_STATE);
 // La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
 // a ogni refresh (resize, font caricati).
 const updateFreeArea = () => {
-  scene.setFrame(measureFreeArea());
+  const free = measureFreeArea();
+  scene.setFrame(free);
+  // Le parole giganti stanno nello stesso spazio libero (chapters.css).
+  document.documentElement.style.setProperty('--free-left', `${free.left}px`);
+  document.documentElement.style.setProperty('--free-width', `${Math.max(0, free.right - free.left)}px`);
   scene.setTextArea(measureTextArea());
 };
 updateFreeArea();
