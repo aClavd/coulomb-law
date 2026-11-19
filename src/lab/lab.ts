@@ -64,7 +64,7 @@ export const labMarkup = `
       <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
       <div class="lab-panel">
         ${chapterLabel('04', 'Il laboratorio').replace(' data-label', '')}
-        <h2 id="c04-title">Ora prova tu</h2>
+        <h2 id="c04-title" data-title-words>Ora prova tu</h2>
         <p class="lab-hint mono">Trascina le cariche lungo l'asse. Il campo è simmetrico attorno all'asse: in 3D trascina il vuoto per girarci attorno, la sezione ne mostra una fetta. Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}

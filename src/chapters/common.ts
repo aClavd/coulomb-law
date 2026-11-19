@@ -4,13 +4,60 @@ import { gsap, mm, MEDIA, ScrollTrigger, STAGGER } from '../motion/motion';
 export const chapterLabel = (n: string, name: string) => `
   <p class="chapter-label" data-label><span class="cl-num">${n}</span><span class="rule" data-rule></span><span class="cl-name">${name}</span></p>`;
 
+/** Titoli dei capitoli: comparsa parola per parola (DESIGN.md §6, regola 2; A20). */
+const TITLE_WORD = { y: 10, blur: 6, duration: 0.7, stagger: 0.075 } as const;
+
 /**
- * Reveal dei capitoli (A9, A10). Il parallax ora è della polvere di fondo
+ * Divide il titolo in parole (<span class="title-word">), lasciando gli spazi
+ * come testo: il titolo resta una frase sola per i lettori di schermo.
+ * Si fa una volta, fuori da matchMedia, così il DOM è lo stesso con o senza
+ * riduci movimento.
+ */
+function splitTitleWords(h: HTMLElement): HTMLElement[] {
+  if (h.dataset.titleSplit) return [...h.querySelectorAll<HTMLElement>('.title-word')];
+  const words = (h.textContent ?? '').trim().split(/\s+/);
+  h.textContent = '';
+  words.forEach((w, i) => {
+    if (i) h.append(' ');
+    const span = document.createElement('span');
+    span.className = 'title-word';
+    span.textContent = w;
+    h.append(span);
+  });
+  h.dataset.titleSplit = '1';
+  return [...h.querySelectorAll<HTMLElement>('.title-word')];
+}
+
+/**
+ * Reveal dei capitoli (A9, A10, A20). Il parallax ora è della polvere di fondo
  * (scene.ts, dustOffset in state.ts).
  * Solo nel ramo `motion`: con movimento ridotto il contenuto è già visibile e fermo.
  */
 export function initChapterMotion(root: HTMLElement): void {
+  const titles = [...root.querySelectorAll<HTMLElement>('[data-title-words]')].map((h) => ({ h, words: splitTitleWords(h) }));
   mm.add(MEDIA.motion, () => {
+    // A20: ogni parola da sfocata a nitida con una piccola salita, una dopo
+    // l'altra; ease-out (veloce all'inizio, poi lento), niente rimbalzi né
+    // ingrandimenti. Con riduci movimento questo ramo non gira: titoli subito visibili.
+    for (const { h, words } of titles) {
+      gsap.set(words, { opacity: 0, y: TITLE_WORD.y, filter: `blur(${TITLE_WORD.blur}px)` });
+      ScrollTrigger.create({
+        trigger: h,
+        start: 'top 85%',
+        once: true,
+        onEnter: () =>
+          gsap.to(words, {
+            opacity: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: TITLE_WORD.duration,
+            ease: 'power3.out',
+            stagger: TITLE_WORD.stagger,
+            clearProps: 'filter',
+          }),
+      });
+    }
+
     root.querySelectorAll<HTMLElement>('[data-label]').forEach((label) => {
       const rule = label.querySelector('[data-rule]');
       const texts = label.querySelectorAll('span:not([data-rule])');
@@ -28,7 +75,8 @@ export function initChapterMotion(root: HTMLElement): void {
     });
 
     root.querySelectorAll<HTMLElement>('[data-block]').forEach((block) => {
-      const items = [...block.children].filter((c) => !c.hasAttribute('data-label'));
+      // Il titolo ha la sua comparsa parola per parola (A20).
+      const items = [...block.children].filter((c) => !c.hasAttribute('data-label') && !c.hasAttribute('data-title-words'));
       gsap.set(items, { opacity: 0, y: 20 });
       ScrollTrigger.create({
         trigger: block,

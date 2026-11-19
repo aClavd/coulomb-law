@@ -34,7 +34,10 @@ export function initSmoothScroll(): void {
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (time: number) => lenis?.raf(time * 1000);
     gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+    // Dopo un frame più lungo di 100 ms GSAP conta solo 33 ms: le sequenze
+    // (per esempio i titoli parola per parola) non si comprimono dopo un blocco
+    // del thread; con frame normali nulla cambia per Lenis.
+    gsap.ticker.lagSmoothing(100, 33);
     return () => {
       gsap.ticker.remove(tick);
       lenis?.destroy();

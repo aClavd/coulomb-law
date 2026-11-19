@@ -49,7 +49,8 @@ src/
 - Lo stato della scena segue lo scroll con smorzamento esponenziale nel render loop (niente GSAP nella scena).
 - I valori del pannello letture non si animano: mostrano subito il valore vero.
 - Stagger: 60–100 ms tra elementi.
-- Animare solo `transform` e `opacity`.
+- Animare solo `transform` e `opacity` (unica eccezione: `filter: blur` della comparsa parola per parola dei titoli, meno di un secondo, poi tolto).
+- Regole del movimento (DESIGN.md §6): un movimento non inverte mai direzione; titoli dei capitoli parola per parola (da sfocata a nitida, salita 8–12 px, 60–90 ms tra le parole); nei passaggi ease-out e mai un momento del tutto fermo tra due movimenti grandi.
 - `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei, intro statica, scena senza flusso/respiro che salta allo stato del capitolo.
 - 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k particelle desktop, ≤ 8k mobile, DPR ≤ 1,5.
 - L'hand tracking gira SOLO quando la sua sezione è visibile; la webcam si attiva SOLO con un pulsante esplicito, mai in automatico, e si spegne (track.stop()) quando si esce dalla sezione.

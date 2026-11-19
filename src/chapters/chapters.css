@@ -77,6 +77,7 @@
   background: var(--line-strong);
 }
 
+.title-word { display: inline-block; } /* per il transform della comparsa (A20) */
 .chapter h2 {
   margin-bottom: 22px;
   font-size: clamp(36px, 5vw, 64px);

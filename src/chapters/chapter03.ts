@@ -30,7 +30,7 @@ export const chapter03Markup = `
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}
-        <h2 id="c03-title">Una riga per la forza</h2>
+        <h2 id="c03-title" data-title-words>Una riga per la forza</h2>
         <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
           <span data-term>F</span><span class="f-op">=</span><span class="f-frac"><span class="f-num"><span data-term>k</span><span class="f-dot">·</span><span data-term>|q<sub>1</sub> q<sub>2</sub>|</span></span><span class="f-den" data-term>r²</span></span>
         </div>

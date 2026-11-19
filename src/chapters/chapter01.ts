@@ -20,7 +20,7 @@ export const chapter01Markup = `
     <div class="chapter-col">
       <div class="block" data-block ${scene(1, { reach: 1, camYaw: 0, camPitch: 12 })}>
         ${chapterLabel('01', 'La carica')}
-        <h2 id="c01-title">Una carica riempie lo spazio</h2>
+        <h2 id="c01-title" data-title-words>Una carica riempie lo spazio</h2>
         <p class="lead">Quella che vedi è una sferetta di metallo carica, sospesa nel vuoto: +1 µC, cioè circa 6,24 × 10¹² cariche elementari. Con piccole sfere cariche appese a una bilancia di torsione, nel 1785, Charles-Augustin de Coulomb pubblicò la prima misura precisa di questa forza.</p>
         <p>La sferetta è un conduttore: la carica sta tutta sulla superficie, e ogni punto acceso ne mostra un po'. Attorno, in ogni punto dello spazio, c'è un campo elettrico <i>E</i>. Le particelle che scorrono lungo le linee sono una visualizzazione del campo: nel campo, in realtà, non si muove niente.</p>
       </div>

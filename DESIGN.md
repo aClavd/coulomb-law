@@ -223,12 +223,20 @@ Si animano solo `transform` e `opacity` nel DOM; la scena usa uniform dello shad
 | A13 | Flusso particelle lungo le linee | continuo | lineare | velocità ∝ log\|E\| |
 | A14 | ~~Respiro dei gusci~~ tolto: una sferetta conduttrice non pulsa | — | — | — |
 | A15 | Indicatore capitolo cambia (opacity crossfade) | 300 ms | `power1.out` | |
+| A20 | Titoli dei capitoli 01–04: parola per parola, ogni parola da sfocata (6 px) a nitida con una salita di 10 px, opacity 0 → 1 | 700 ms per parola, 75 ms tra una parola e l'altra | `power3.out` | solo narrativa (il titolo del laboratorio compare prima dell'interazione); niente rimbalzi né ingrandimenti; subito visibili con riduci movimento |
 | A19 | Laboratorio, 3D → Sezione: le copie del campo ruotate attorno all'asse si richiudono sul piano z = 0 e si dissolvono (`section` 0 → 1) | ~400 ms (95%) | smorzamento esponenziale 7,5/s | istantaneo con riduci movimento; la camera si sposta morbida |
 | A16 | HUD: angoli a parentesi del video si disegnano | 400 ms | `power2.out` | all'accensione webcam |
 | A17 | HUD: mirino segue la mano | per frame | lerp 0,35 | niente tween |
 | A18 | Valori del pannello | istantanei | — | uno strumento non anima i numeri: mostra il valore vero subito |
 
 Niente parallax o stagger dentro il laboratorio (04) e il pannello: lì solo stati istantanei.
+
+**Regole del movimento** (valgono da ora in poi per ogni animazione nuova; quelle esistenti restano come sono):
+1. **La direzione di un movimento non si inverte mai.** Niente zoom avanti e poi indietro sullo stesso soggetto, niente rotazioni che si fermano e tornano indietro: ogni movimento è guidato da una sola curva continua.
+2. **Titoli dei capitoli: parola per parola.** Ogni parola passa da sfocata a nitida con una piccola salita (8–12 px), 60–90 ms tra una parola e l'altra, senza rimbalzi né ingrandimenti. Solo nelle parti narrative; con riduci movimento i titoli compaiono subito (A20).
+3. **Nei passaggi: veloce all'inizio, poi lento più a lungo** (ease-out), e mai un momento del tutto fermo tra due movimenti grandi.
+
+La sfocatura dei titoli è l'unica animazione su una proprietà diversa da `transform` e `opacity` (`filter: blur`, meno di un secondo, poi tolta).
 
 ### `prefers-reduced-motion: reduce`
 
