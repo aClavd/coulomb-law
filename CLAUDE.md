@@ -45,7 +45,7 @@ src/
 
 ## Regole di animazione
 - Parallax e stagger SOLO nelle parti narrative, MAI dentro le simulazioni (capitoli 04–05 interattivi, pannello letture).
-- Parallax controllato: solo sulla **polvere di fondo**, spostamento verticale a una frazione dello scroll con clamp 40–60 px (oggi ±50 px, legato al ritmo dei blocchi: `dustOffset` in `scene/state.ts`). 3 livelli: scena ferma (cariche, campo e frecce non si muovono con lo scroll), polvere sfasata, testo. Niente parallax nel laboratorio e con riduci movimento. Niente parole giganti nei capitoli (solo "COULOMB" sul titolo, mai sopra la sferetta).
+- Parallax controllato: solo sulla **polvere di fondo**, spostamento verticale a una frazione dello scroll con clamp 40–60 px (oggi ±50 px, legato al ritmo dei blocchi: `dustOffset` in `scene/state.ts`). 3 livelli: scena ferma (cariche, campo e frecce non si muovono con lo scroll), polvere sfasata, testo. Niente parallax nel laboratorio e con riduci movimento. Niente parole giganti.
 - Lo stato della scena segue lo scroll con smorzamento esponenziale nel render loop (niente GSAP nella scena).
 - I valori del pannello letture non si animano: mostrano subito il valore vero.
 - Stagger: 60–100 ms tra elementi.

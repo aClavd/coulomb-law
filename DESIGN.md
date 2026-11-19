@@ -31,7 +31,6 @@ Solo due colori "veri": caldo = carica positiva, freddo = carica negativa. Tutto
 | `--positive` | `#ff6b4a` | carica +, i suoi valori, le sue particelle |
 | `--negative` | `#4a9eff` | carica −, i suoi valori, le sue particelle |
 | `--particle` | `#c8d0e0` | particelle delle linee di campo (neutre) |
-| `--outline-word` | `rgba(233,237,245,0.17)` | contorno di "COULOMB" sul titolo |
 
 `--positive` e `--negative` restano quelli di `src/theme.ts`: non cambiano rispetto alle fasi precedenti, così 2D/3D/hand restano coerenti.
 
@@ -65,7 +64,6 @@ Scala:
 | Titolo capitolo | Newsreader 300, opsz 72, `clamp(36px, 5vw, 64px)`, lh 1.02, ls −0.015em |
 | Lead | Newsreader 400, opsz 24, `clamp(19px, 1.6vw, 22px)`, lh 1.45 |
 | Paragrafo | Newsreader 400, opsz 16, 17px, lh 1.6, colore `--muted` |
-| Parola gigante (solo "COULOMB" sul titolo) | Newsreader 300, opsz 72, maiuscolo, solo contorno (`color: transparent`, `-webkit-text-stroke: 1px var(--outline-word)`). Nello spazio libero, tra il suo bordo alto e la sferetta (24 px di margine); dimensione = la più grande che ci sta. Se lo spazio è meno di 48 px, o sotto i 900 px, non compare |
 | Etichetta | Plex Mono 500, 12px, maiuscolo, ls 0.18em, `--muted` |
 | Valore letture | Plex Mono 400, 20px (mobile 14px), `font-variant-numeric: tabular-nums`, `--text` |
 | Pulsante | Plex Mono 500, 12px, maiuscolo, ls 0.2em |
@@ -75,9 +73,8 @@ Scala:
 - 12 colonne, larghezza max 1440 px, margini 40 px (desktop) / 24 px (tablet) / 16 px (≤ 760 px), gutter 24 px.
 - **Livelli, dal fondo:**
   1. `canvas` WebGL `position: fixed; inset: 0`, z 0 — la scena.
-  2. Solo sulla schermata del titolo: "COULOMB" contornata, z 0, sopra la sferetta (mai sopra di essa: posizione calcolata dall'inquadratura). Nei capitoli non ci sono parole giganti: distraevano dalla scena.
-  3. Colonna di testo, z 2: colonne 1–5 (max 460 px, ~60 caratteri per riga; **400 px sotto i 1440 px** di larghezza, per lasciare spazio alla scena). Il blocco del titolo è largo quanto la colonna.
-  4. Interfaccia fissa, z 3: indicatore capitolo in alto a destra, pannello letture in basso a destra.
+  2. Colonna di testo, z 2: colonne 1–5 (max 460 px, ~60 caratteri per riga; **400 px sotto i 1440 px** di larghezza, per lasciare spazio alla scena). Il blocco del titolo è largo quanto la colonna.
+  3. Interfaccia fissa, z 3: indicatore capitolo in alto a destra, pannello letture in basso a destra.
 - **Scena: inquadratura nello spazio libero** (`src/scene/framing.ts`, puro e testato; `src/scene/freeArea.ts` misura la pagina).
   - **Spazio libero:** su desktop va dal bordo destro della colonna di testo al bordo sinistro del pannello letture, sotto l'indicatore di capitolo, con 12 px di margine. Su mobile è tutta la larghezza, tra la fascia dell'indicatore e il 44% dell'altezza (dove inizia il testo). Su tablet stretto, se tra testo e pannello resta meno del 30%, è lo spazio a destra del testo e sopra il pannello. Si rimisura a ogni `ScrollTrigger.refresh` e con un `ResizeObserver` (la barra di scorrimento che compare dopo l'intro sposta il pannello).
   - **Inquadratura:** a ogni frame si cercano la distanza della camera e lo spostamento dell'immagine (`setViewOffset`) per cui cariche **e** frecce delle forze stanno nello spazio libero, il più grandi possibile. La camera che segue il cursore cambia la prospettiva, e l'inquadratura si riadatta di conseguenza.
@@ -160,7 +157,7 @@ Dettagli tecnici:
 
 | Capitolo | Cosa succede nella scena (scroll = scrub) | Pannello | Parola gigante |
 |---|---|---|---|
-| **Titolo** | La sferetta da sola, al 24% della larghezza. | q₁ | `COULOMB`, sopra la sferetta (solo da 900 px in su) |
+| **Titolo** | La sferetta da sola, al 24% della larghezza. | q₁ | — |
 | **Intro** | Nuvola di particelle sparsa che deriva lenta, scena a `dim 0.6`. Al click su "Entra" le particelle convergono nel guscio di q₁ (1,6 s). | nascosto | — |
 | **01 · La carica** | Solo q₁ al centro, +1 µC. Le linee radiali escono dritte. Tre blocchi: il campo si propaga fino a riempire la scena; q₁ sale a +4 µC (le linee si accendono fino a ~4 volte tante, n ∝ \|q\|); q₁ passa a −2 µC (attraversa 0, il flusso si inverte) e il testo chiude annunciando la seconda carica. Camera: yaw 0° → 30°. | q₁ live; q₂, r, F = `—` | — |
 | **02 · Due segni** | Due blocchi. Entra q₂ = +2 µC (`q2Visible` 0 → 1), q₁ torna a +2 µC, r = 20 cm: coppia + +, linee che si evitano, punto neutro al centro, compaiono le due forze (`forces` 0 → 1), uguali e opposte. Poi q₂ passa a −2 µC: le linee collegano le cariche, le forze si invertono, il modulo resta uguale. | tutti e 4 i valori | — |
@@ -171,7 +168,7 @@ Dettagli tecnici:
 
 ### Parallax: la polvere di fondo
 
-Le parole giganti nei capitoli sono state tolte (finivano sopra le cariche e si mescolavano a punti e linee di campo; "± ∓" si leggeva come etichetta del segno). Il parallax controllato resta, sulla **polvere di fondo**. Rispetta la regola di CLAUDE.md (clamp 40–60 px):
+Le parole giganti sono state tolte, anche "COULOMB" sul titolo (nei capitoli finivano sopra le cariche e si mescolavano a punti e linee di campo; "± ∓" si leggeva come etichetta del segno). Il parallax controllato resta, sulla **polvere di fondo**. Rispetta la regola di CLAUDE.md (clamp 40–60 px):
 - la scena è fissa: cariche, campo e frecce non si spostano con lo scroll;
 - la polvere di fondo (~320 punti lontani) scorre in verticale a una frazione dello scroll;
 - il testo scorre normale.
@@ -249,6 +246,59 @@ Niente parallax o stagger dentro il laboratorio (04) e il pannello: lì solo sta
   - griglia di tacche ai bordi.
   - È tutto in `--text`/`--muted`: il colore resta solo alle cariche.
 - **Tratteggi:** riquadri tratteggiati da carta stellare (Space Trash) solo nel capitolo 04, per indicare l'area di trascinamento.
+
+### Cursore "carica di prova" — PROPOSTA, da approvare
+
+Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova positiva che misura il campo **E** dove la punti. Unifica la "sonda luminosa" attuale (le particelle che si accendono attorno al cursore): stesso strumento, stesso punto.
+
+**Quando c'è.** Solo con `@media (hover: hover) and (pointer: fine)`. Su touch nulla cambia (niente cursore, niente sonda, come oggi). Con riduci movimento lo strumento c'è, ma senza alcun ritardo.
+
+**Stati** (uno solo alla volta, in quest'ordine di priorità):
+
+| Stato | Dove | Cosa si vede | Cursore di sistema |
+|---|---|---|---|
+| (c) controllo | pulsanti a parentesi, slider, "Salta intro", "Entra" | le stesse parentesi a squadra dei pulsanti (4 angoli da 8 px, 1 px `--text`) attorno al controllo, a 4 px dal bordo; il punto centrale resta sul mouse | nascosto |
+| (d) testo e interfaccia | colonna di testo, pannello letture, indicatore di capitolo, fascia/overlay dell'intro fuori dai controlli | niente: lo strumento sparisce (e la sonda si spegne) | normale (freccia, o I sul testo) |
+| (b) carica trascinabile | nel laboratorio, sopra una sferetta (stesso hit test del trascinamento) e durante il trascinamento | parentesi a squadra attorno alla sferetta, nel colore della carica; nessuna misura | nascosto |
+| (a) misura | nello spazio della scena (lo spazio libero, `measureFreeArea`) | anello sottile ~11 px di raggio con 4 tacche (in alto/basso/sinistra/destra, 4 px verso l'esterno) + punto centrale 2 px + **freccia nel verso di E** che parte dal punto + accanto il valore `E 2,31 × 10⁵ N/C` (Plex Mono 12 px, `formatSci`, formato italiano). Tutto in `--particle` (neutro: non è una carica della scena) | nascosto |
+
+**La misura (a).** Il punto del cursore viene proiettato sul **piano delle cariche**: il piano che contiene l'asse delle cariche ed è rivolto alla camera (per la simmetria assiale E sta in quel piano, quindi la freccia disegnata è fedele anche con la camera che gira). Lì si calcola E con `fieldAt` di `src/physics/field.ts`, in SI, con le cariche dello stato **mostrato** (gli stessi numeri del pannello).
+- **Freccia:** direzione = E proiettato sullo schermo; lunghezza in scala logaritmica con clamp (`logScale`: 10³–10⁸ N/C → 12–40 px). Solo scala visiva: il numero accanto è quello vero.
+- **Valore:** a destra dell'anello, centrato in verticale; se uscirebbe dallo spazio libero si sposta a sinistra (o sopra/sotto), così non tocca mai testo o pannello.
+- **E ≈ 0:** sotto 10³ N/C la freccia sparisce e si legge `E ≈ 0` (per esempio nel punto neutro tra due cariche uguali, dove E si annulla davvero).
+- **Vicino alla sferetta** (entro 1,15 R dal centro): nel laboratorio si passa allo stato (b); nei capitoli la misura si ferma sul bordo (punto della superficie sulla stessa direzione) e il valore diventa `E 1,4 × 10⁸ N/C · superficie`. *Nota di onestà fisica:* dentro un conduttore in equilibrio E = 0, quindi non mostriamo mai un valore "dentro"; propongo il valore alla superficie come chiedevi. In alternativa, dentro la sferetta: `E = 0 · dentro il conduttore`. Da scegliere.
+- Una sola carica in scena (capitolo 01): stessa misura, con la sola q₁.
+
+**Movimento.** Il punto centrale, la freccia e il valore stanno esattamente sul mouse, senza ritardo. Solo l'anello insegue con smorzamento esponenziale (τ ≈ 50 ms); con riduci movimento nessun inseguimento. Le parentesi (b) e (c) si posizionano subito (niente tween: sono uno strumento, non un'animazione).
+
+**La sonda luminosa.** Resta l'effetto sulle particelle del campo (si accendono attorno al cursore), ma diventa parte dello strumento: stesso punto (il centro del mirino), accesa solo nello stato (a), spenta in (b), (c), (d) e su touch. La rotazione della camera col mouse resta com'è (capitoli sì, laboratorio no).
+
+**Disegno e prestazioni.**
+- Un unico SVG `position: fixed; inset: 0; pointer-events: none; aria-hidden="true"`, z-index 1: sopra la scena, **sotto** testo (z 2) e pannello (z 3). Anche se un calcolo sbagliasse, lo strumento non potrebbe mai coprire testo o pannello.
+- In più, nello stato (d) è nascosto.
+- Pochi elementi (cerchio, 4 tacche, punto, freccia, testo, 4 parentesi), aggiornati con attributi/transform in **un solo** `requestAnimationFrame`, e solo quando il mouse si è mosso o la scena è cambiata (`scene.onFrame`).
+- La zona sotto il mouse si decide con rettangoli misurati a ogni refresh (spazio libero, colonna, pannello), non con `elementFromPoint` a ogni movimento. I controlli (c) si riconoscono con `pointerenter`/`pointerleave`.
+- Nessun lavoro durante lo scroll oltre all'aggiornamento nel rAF (la misura cambia anche scorrendo, perché cambia la scena).
+- `cursor: none` solo sulle zone (a), (b) e (c) e solo con puntatore fine.
+
+**Codice.**
+- `src/scene/probe.ts` (puro, testato):
+  - proiezione del punto schermo sul piano delle cariche;
+  - E nel punto (`fieldAt`), con soglia, bordo della sferetta e lunghezza della freccia.
+- `src/ui/cursor.ts`: SVG, macchina a stati, rAF.
+- La scena espone il proprio raggio di vista per la proiezione e accetta la posizione della sonda da fuori (oggi la legge da sé).
+
+**Verifica.**
+- **Test:**
+  - E uguale a `fieldAt` nel punto proiettato;
+  - verso uscente da una carica positiva ed entrante in una negativa;
+  - `E ≈ 0` nel punto neutro di +2/+2;
+  - comportamento al bordo della sferetta;
+  - proiezione corretta con la camera ruotata.
+- **Browser a 1440×900, 1280×720 e 1920×1080:**
+  - mouse su una griglia di punti: lo stato giusto per zona e nessun elemento dello strumento sopra testo o pannello;
+  - valore mostrato uguale al calcolo di fisica;
+  - (b) sulle cariche del laboratorio e (c) su pulsanti e slider.
 
 ## 8. Cosa cambia nel codice esistente
 

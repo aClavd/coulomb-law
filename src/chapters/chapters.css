@@ -112,34 +112,6 @@
   text-transform: uppercase;
 }
 
-/* "COULOMB" sulla schermata del titolo (unica parola gigante rimasta).
-   Solo contornata, dietro la scena, nello spazio libero e SOPRA la sferetta:
-   posizione e dimensione le calcola main.ts dall'inquadratura (--tg-*), così
-   non le passa mai sopra; scorrendo sale e se ne va. Niente parallax. */
-.title-giant {
-  position: absolute;
-  z-index: 0;
-  top: var(--tg-top, 0);
-  left: var(--free-left, 50%);
-  width: var(--free-width, 40%);
-  height: var(--tg-height, 0);
-  display: var(--tg-display, none);
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-.title-giant-word {
-  flex: none;
-  margin: 0;
-  font: 300 var(--tg-font, 80px)/1 var(--serif);
-  text-transform: uppercase;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  color: transparent;
-  -webkit-text-stroke: 1px var(--outline-word);
-  user-select: none;
-}
-
 /* ── Capitolo 03: formula, termini, grafico ───────────────────────────── */
 .formula {
   display: flex;
@@ -202,10 +174,6 @@
 .lg-readout b { font-weight: 500; color: var(--text); }
 .lg-readout i { font-family: var(--serif); font-size: 15px; }
 
-/* Sotto i 900 px lo spazio libero non è a destra del testo: niente parola del titolo. */
-@media (max-width: 899px) {
-  .title-giant { display: none; }
-}
 @media (max-width: 759px) {
   .title-screen { padding-bottom: calc(12svh + 52px); }
   /* Mobile: la scena sta in alto, il testo nella metà bassa (sopra la barra letture). */

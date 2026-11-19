@@ -1,11 +1,5 @@
 import { gsap, mm, MEDIA, STAGGER } from '../motion/motion';
 
-/**
- * "COULOMB" contornata dietro la scena, sopra la sferetta (posizionata da main.ts).
- * Fuori dalla sezione del titolo perché quella crea un livello sopra il canvas.
- */
-export const titleGiantMarkup = `<div class="title-giant" aria-hidden="true"><p class="title-giant-word">Coulomb</p></div>`;
-
 /** Prima schermata dopo l'intro: titolo in basso a sinistra, scena a destra. */
 export const titleMarkup = `
   <section class="title-screen" data-chapter="00" data-chapter-name="Osservatorio" aria-labelledby="site-title">
