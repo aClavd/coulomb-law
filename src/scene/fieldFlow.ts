@@ -3,12 +3,25 @@ import { fieldAt, length, traceFieldLines, vec, type Charge, type FieldLine, typ
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
 
-/** Semi (linee nel piano) per carica. SEEDS/2 deve essere una potenza di 2. */
-const SEEDS = 32;
+/**
+ * Semi (linee nel piano) per carica. SEEDS/2 deve essere una potenza di 2.
+ * In 3D si usano solo i primi SEEDS_3D per rango (con le loro copie attorno
+ * all'asse); gli altri hanno solo la copia nel piano e servono alla vista
+ * sezione, dove la densità è ×SECTION_DENSITY: così il numero di linee resta
+ * proporzionale a |q| fino a 5 µC (5 · 3,5 · 2,5 ≈ 44 ≤ 64).
+ */
+const SEEDS = 64;
+const SEEDS_3D = 32;
 const RANK_BITS = Math.log2(SEEDS / 2);
-/** Densità visibile: linee nel piano per µC, con un minimo che sfuma vicino a q = 0. */
-const PER_MICRO_C = 3.5;
-const MIN_LINES = 8;
+/** Densità delle linee in vista sezione, uguale per tutte le cariche. */
+export const SECTION_DENSITY = 2.5;
+/**
+ * Densità visibile: linee nel piano per µC, esattamente proporzionali a |q|
+ * (niente minimo: da +1 a +4 µC le linee diventano proprio 4 volte tante).
+ * 5 µC → 25 linee in 3D (≤ SEEDS_3D) e 62,5 in sezione (≤ SEEDS).
+ */
+const PER_MICRO_C = 5;
+const MIN_LINES = 1;
 
 const TRACE: FieldLineOptions = {
   bounds: { minX: -0.65, maxX: 0.65, minY: -0.65, maxY: 0.65 },
@@ -77,6 +90,10 @@ export class FieldFlow {
   private readonly rank = new Float32Array(SEEDS);
   /** Seme (0…SEEDS−1) di ogni slot. */
   private readonly slotSeed: Uint8Array;
+  /** 1 = slot di un seme usato solo in vista sezione (nessuna copia attorno all'asse). */
+  private readonly sectionOnly: Uint8Array;
+  /** Visibilità di ogni slot nell'ultimo advance() (per i test). */
+  private lastVis = new Float32Array(0);
 
   /** Punti delle linee NEL PIANO (x, y); la rotazione attorno all'asse si applica in advance(). */
   private readonly pts: Float32Array;
@@ -98,25 +115,32 @@ export class FieldFlow {
   private readonly lineTarget = [0, 0];
 
   constructor(private readonly cfg: FlowConfig) {
-    let s = 0;
-    const seedOf: number[] = [];
-    for (let c = 0; c < 2; c++) {
-      for (let k = 0; k < SEEDS; k++) {
-        const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
-        const n = Math.max(1, Math.round(cfg.copies * Math.abs(Math.sin(a))));
-        this.slotStart[c * SEEDS + k] = s;
-        this.slotCopies[c * SEEDS + k] = n;
-        for (let j = 0; j < n; j++) seedOf.push(k);
-        s += n;
-      }
-    }
-    this.slotSeed = Uint8Array.from(seedOf);
     for (let k = 0; k < SEEDS; k++) {
       // Le linee simmetriche (k e SEEDS−1−k) si accendono insieme; l'ordine
       // a bit invertiti fa sì che ogni sottoinsieme sia distribuito con regolarità.
       const p = k < SEEDS / 2 ? k : SEEDS - 1 - k;
       this.rank[k] = bitReverse(p, RANK_BITS);
     }
+    let s = 0;
+    const seedOf: number[] = [];
+    const planar: number[] = [];
+    for (let c = 0; c < 2; c++) {
+      for (let k = 0; k < SEEDS; k++) {
+        const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
+        // Semi del 3D: copie attorno all'asse; gli altri solo la linea nel piano.
+        const in3d = this.rank[k]! < SEEDS_3D / 2;
+        const n = in3d ? Math.max(1, Math.round(cfg.copies * Math.abs(Math.sin(a)))) : 1;
+        this.slotStart[c * SEEDS + k] = s;
+        this.slotCopies[c * SEEDS + k] = n;
+        for (let j = 0; j < n; j++) {
+          seedOf.push(k);
+          planar.push(in3d ? 0 : 1);
+        }
+        s += n;
+      }
+    }
+    this.slotSeed = Uint8Array.from(seedOf);
+    this.sectionOnly = Uint8Array.from(planar);
     this.slots = s;
     const n = s * cfg.perLine;
     this.count = n;
@@ -143,7 +167,7 @@ export class FieldFlow {
     const scale = Math.max(Math.abs(q1), Math.abs(q2));
     for (const [c, q] of [q1, q2].entries()) {
       const a = Math.abs(q);
-      this.lineTarget[c] = a > 1e-6 ? Math.min(SEEDS, Math.max(a * PER_MICRO_C, MIN_LINES * smooth(a / 0.5))) : 0;
+      this.lineTarget[c] = a > 1e-6 ? Math.min(SEEDS_3D, a * PER_MICRO_C) : 0;
     }
     if (scale < 1e-6) return;
     const ref = Math.sign(q1 !== 0 ? q1 : q2);
@@ -215,10 +239,13 @@ export class FieldFlow {
     const pingR = pingPhase * PING_PERIOD * PING_SPEED - 0.4;
     const pingGain = f.ping ? 1.5 * (1 - pingPhase) : 0;
     const sec = Math.min(1, Math.max(0, f.section));
+    // In sezione più linee nel piano, con lo stesso fattore per tutte le cariche.
+    const density = 1 + (SECTION_DENSITY - 1) * sec;
+    if (this.lastVis.length !== this.slots) this.lastVis = new Float32Array(this.slots);
 
     for (let s = 0; s < this.slots; s++) {
       const target = this.exists[s]
-        ? clamp(this.lineTarget[this.owner[s]!]! / 2 - this.rank[this.slotSeed[s]!]!, 0, 1)
+        ? clamp((this.lineTarget[this.owner[s]!]! * density) / 2 - this.rank[this.slotSeed[s]!]!, 0, 1)
         : 0;
       const pres = (this.presence[s]! += (target - this.presence[s]!) * fade);
       const p0 = s * perLine;
@@ -230,7 +257,8 @@ export class FieldFlow {
       const th = th0 <= Math.PI / 2 ? th0 * keep : Math.PI - (Math.PI - th0) * keep;
       const cs = Math.cos(th);
       const sn = Math.sin(th);
-      const vis = th0 === 0 ? pres : pres * keep;
+      const vis = this.sectionOnly[s] ? pres * sec : th0 === 0 ? pres : pres * keep;
+      this.lastVis[s] = vis;
       if (vis < 0.003) {
         if (this.alphas[p0] !== 0) this.alphas.fill(0, p0, p0 + perLine);
         continue;
@@ -274,11 +302,17 @@ export class FieldFlow {
       }
     }
   }
+
+  /** Linee accese per carica nell'ultimo advance() (somma delle visibilità: le linee a metà contano ½). Per i test. */
+  litLines(): [number, number] {
+    const out: [number, number] = [0, 0];
+    for (let s = 0; s < this.slots; s++) out[this.owner[s]!]! += this.lastVis[s]!;
+    return out;
+  }
 }
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const ramp = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const smooth = (t: number): number => ramp(t);
 
 function bitReverse(v: number, bits: number): number {
   let r = 0;

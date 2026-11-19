@@ -73,15 +73,18 @@ export interface SceneHandle {
 }
 
 const MOBILE = 760;
-/** Punti per sferetta. Budget (CLAUDE.md): desktop 2×3000 + ~13k sulle linee + 320 ≈ 19,4k; mobile 2×1100 + ~5,4k + 160 ≈ 7,7k. */
+/**
+ * Punti per sferetta. Budget (CLAUDE.md): desktop 2×3000 + ~13,3k sulle linee (392 linee × 34) + 320 ≈ 19,6k;
+ * mobile 2×1100 + ~5,5k (308 × 18) + 160 ≈ 7,9k. Le linee includono i semi della sola vista sezione.
+ */
 const SHELL_POINTS = { desktop: 3000, mobile: 1100 };
 /** Frazione dei punti accesa per µC (densità media): a 5 µC il 60% dei punti di carica. */
 const SURFACE_DENSITY = 0.12;
 /** Punti che disegnano sempre la sferetta di metallo (grigi, tenui), anche scarica. */
 const METAL_FRACTION = 0.1;
 const FLOW = {
-  desktop: { perLine: 40, copies: 8 },
-  mobile: { perLine: 22, copies: 6 },
+  desktop: { perLine: 34, copies: 8 },
+  mobile: { perLine: 18, copies: 6 },
 };
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;

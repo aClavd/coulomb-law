@@ -143,13 +143,14 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), q2Visible (0..1), camYaw, 
 
 Dettagli tecnici:
 - `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
-- Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5. Oggi: desktop 2 × 3.000 (sferette) + ~13.000 (linee) + 320 (polvere) ≈ 19.400; mobile 2 × 1.100 + ~5.400 + 160 ≈ 7.700.
+- Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5. Oggi: desktop 2 × 3.000 (sferette) + 392 linee × 34 ≈ 13.300 + 320 (polvere) ≈ 19.600; mobile 2 × 1.100 + 308 × 18 ≈ 5.500 + 160 ≈ 7.900 (verificato in un test).
 - **Dietro il testo** (desktop: la colonna a sinistra; mobile: la metà bassa) le particelle del campo e la polvere scendono al 30% di luminosità e all'80% di dimensione, con 30 px di bordo sfumato (`measureTextArea` → `uTextRect` negli shader). Cariche e frecce non ci passano mai (stanno nello spazio libero).
 - **Barra letture su mobile:** colonne su misura dei valori (q 0,9 · q 0,9 · r 0,8 · F 1,4): `8,99 × 10⁻¹ N` sta intero anche a 360 px.
 - **Il flusso è una visualizzazione:** le particelle che scorrono lungo le linee mostrano verso e intensità del campo; nel campo non si muove niente, e il testo del capitolo 01 lo dice.
-- Le linee si ricalcolano solo quando cambia la *forma* del campo (rapporto q₂/q₁, posizioni): ~2,3 ms con due cariche. Con una carica sola non si ricalcolano mai.
+- Le linee si ricalcolano solo quando cambia la *forma* del campo (rapporto q₂/q₁, posizioni): ~4,6 ms con due cariche (misurato nel browser automatico, con 64 semi). Con una carica sola non si ricalcolano mai.
+- **Densità delle linee:** esattamente proporzionale a |q|, 5 linee nel piano per µC, senza minimo (da +1 a +4 µC proprio ×4). In vista sezione ×2,5 per tutte le cariche: 64 semi per carica; i 32 del 3D hanno le copie attorno all'asse, gli altri solo la linea nel piano e si accendono solo in sezione. Così a 5 µC: 25 linee in 3D, 62,5 in sezione, senza saturare.
 - **Sezione:** `FieldFlow` conserva ogni linea nel piano (x, y) con l'angolo della sua copia attorno all'asse e applica la rotazione a ogni frame: così le copie possono richiudersi sul piano (verso 0 o verso π, la linea speculare) quando `section` va a 1.
-- **Fluidità**: 32 semi fissi per carica, ognuno con un posto fisso (slot) per le sue particelle. La densità ∝ |q| accende/spegne un sottoinsieme ben distribuito dei semi con dissolvenza (~200 ms); il segno inverte solo il verso di scorrimento. Le particelle non saltano mai da una linea all'altra.
+- **Fluidità**: semi fissi per carica (64, vedi sopra), ognuno con un posto fisso (slot) per le sue particelle. La densità ∝ |q| accende/spegne un sottoinsieme ben distribuito dei semi con dissolvenza (~200 ms); il segno inverte solo il verso di scorrimento. Le particelle non saltano mai da una linea all'altra.
 - **Propagazione del campo** (`reach` nello stato): sul titolo il campo è solo un alone attorno alla carica; al primo blocco del capitolo 01 il fronte si allarga fino a riempire la scena (smorzamento lento, 1,6/s). **Impulso** ("ping" dello strumento): ogni 6 s una banda più luminosa corre lungo le linee dalla carica verso l'esterno. Entrambi assenti con riduci movimento (campo pieno, fermo).
 - Il render si mette in pausa con la scheda nascosta.
 - **Senza WebGL:** fallback Canvas 2D statico con le linee di campo. Il testo e il pannello funzionano uguale.
