@@ -71,6 +71,10 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
     setGather() {},
     setInteractive() {},
     setTextArea() {},
+    setProbe() {},
+    probeAt() {
+      return null;
+    },
     setDustOffset() {},
     onFrame() {},
     setFrame() {},

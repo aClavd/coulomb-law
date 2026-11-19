@@ -75,8 +75,16 @@ export const labMarkup = `
   </section>
 `;
 
+/** Quello che il cursore "carica di prova" deve sapere del laboratorio. */
+export interface LabCursorApi {
+  /** Carica sotto il punto (px CSS), con lo stesso criterio del trascinamento; null fuori dal laboratorio. */
+  chargeAt(x: number, y: number): 1 | 2 | null;
+  /** Carica che si sta trascinando, o null. */
+  dragging(): 1 | 2 | null;
+}
+
 /** `onToggle`: chiamata quando il laboratorio si attiva o si disattiva (lo spazio libero cambia). */
-export function initLab(root: HTMLElement, scene: SceneHandle, director: Director, onToggle?: () => void): void {
+export function initLab(root: HTMLElement, scene: SceneHandle, director: Director, onToggle?: () => void): LabCursorApi {
   const section = root.querySelector<HTMLElement>('#cap-04')!;
   const $ = <T extends HTMLElement>(k: string) => section.querySelector<T>(`[data-lab="${k}"]`)!;
   const stage = $('stage');
@@ -193,7 +201,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   };
 
   // ── Trascinamento e orbita sulla scena ──────────────────────────────────
-  const hit = (e: PointerEvent): 1 | 2 | null => {
+  const hit = (e: { clientX: number; clientY: number }): 1 | 2 | null => {
     let best: 1 | 2 | null = null;
     let bestD = Infinity;
     for (const which of [1, 2] as const) {
@@ -284,4 +292,9 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
       return { c1: [a.x, a.y], c2: [b.x, b.y], r: [a.radius, b.radius] };
     };
   }
+
+  return {
+    chargeAt: (x, y) => (active ? hit({ clientX: x, clientY: y }) : null),
+    dragging: () => (active && drag?.kind === 'charge' ? drag.which : null),
+  };
 }

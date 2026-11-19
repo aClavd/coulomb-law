@@ -247,7 +247,7 @@ Niente parallax o stagger dentro il laboratorio (04) e il pannello: lì solo sta
   - È tutto in `--text`/`--muted`: il colore resta solo alle cariche.
 - **Tratteggi:** riquadri tratteggiati da carta stellare (Space Trash) solo nel capitolo 04, per indicare l'area di trascinamento.
 
-### Cursore "carica di prova" — PROPOSTA, da approvare
+### Cursore "carica di prova"
 
 Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova positiva che misura il campo **E** dove la punti. Unifica la "sonda luminosa" attuale (le particelle che si accendono attorno al cursore): stesso strumento, stesso punto.
 
@@ -265,8 +265,8 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 **La misura (a).** Il punto del cursore viene proiettato sul **piano delle cariche**: il piano che contiene l'asse delle cariche ed è rivolto alla camera (per la simmetria assiale E sta in quel piano, quindi la freccia disegnata è fedele anche con la camera che gira). Lì si calcola E con `fieldAt` di `src/physics/field.ts`, in SI, con le cariche dello stato **mostrato** (gli stessi numeri del pannello).
 - **Freccia:** direzione = E proiettato sullo schermo; lunghezza in scala logaritmica con clamp (`logScale`: 10³–10⁸ N/C → 12–40 px). Solo scala visiva: il numero accanto è quello vero.
 - **Valore:** a destra dell'anello, centrato in verticale; se uscirebbe dallo spazio libero si sposta a sinistra (o sopra/sotto), così non tocca mai testo o pannello.
-- **E ≈ 0:** sotto 10³ N/C la freccia sparisce e si legge `E ≈ 0` (per esempio nel punto neutro tra due cariche uguali, dove E si annulla davvero).
-- **Vicino alla sferetta** (entro 1,15 R dal centro): nel laboratorio si passa allo stato (b); nei capitoli la misura si ferma sul bordo (punto della superficie sulla stessa direzione) e il valore diventa `E 1,4 × 10⁸ N/C · superficie`. *Nota di onestà fisica:* dentro un conduttore in equilibrio E = 0, quindi non mostriamo mai un valore "dentro"; propongo il valore alla superficie come chiedevi. In alternativa, dentro la sferetta: `E = 0 · dentro il conduttore`. Da scegliere.
+- **E ≈ 0:** si decide con il **rapporto di cancellazione** |E_tot| / Σ|E_i| < 0,03 (`CANCEL_RATIO` in `probe.ts`): la freccia sparisce e si legge `E ≈ 0`. Con una carica sola il rapporto vale 1 e non scatta mai (una soglia assoluta segnerebbe zone di meno di 1 px, una relativa al massimo segnerebbe gli angoli lontani). Tarato perché attorno al punto neutro del capitolo 02 (+2/+2 µC, 20 cm) a 1440×900 la zona sia un'ellisse di 6,5 × 13 px (con 0,08 sarebbe 17,5 × 35,5): il test lo verifica sull'inquadratura vera.
+- **Dentro la sferetta:** `E = 0 · dentro il conduttore` (conduttore in equilibrio), anche se la sferetta è scarica; appena fuori dal guscio, il valore vero. Nel laboratorio, sopra una sferetta trascinabile, vale lo stato (b).
 - Una sola carica in scena (capitolo 01): stessa misura, con la sola q₁.
 
 **Movimento.** Il punto centrale, la freccia e il valore stanno esattamente sul mouse, senza ritardo. Solo l'anello insegue con smorzamento esponenziale (τ ≈ 50 ms); con riduci movimento nessun inseguimento. Le parentesi (b) e (c) si posizionano subito (niente tween: sono uno strumento, non un'animazione).
@@ -274,19 +274,19 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 **La sonda luminosa.** Resta l'effetto sulle particelle del campo (si accendono attorno al cursore), ma diventa parte dello strumento: stesso punto (il centro del mirino), accesa solo nello stato (a), spenta in (b), (c), (d) e su touch. La rotazione della camera col mouse resta com'è (capitoli sì, laboratorio no).
 
 **Disegno e prestazioni.**
-- Un unico SVG `position: fixed; inset: 0; pointer-events: none; aria-hidden="true"`, z-index 1: sopra la scena, **sotto** testo (z 2) e pannello (z 3). Anche se un calcolo sbagliasse, lo strumento non potrebbe mai coprire testo o pannello.
-- In più, nello stato (d) è nascosto.
+- Un unico SVG `position: fixed; inset: 0; pointer-events: none; aria-hidden="true"`, z-index 12 (sopra anche il velo dell'intro, per le parentesi di "Entra" e "Salta intro"). Non copre mai testo o pannello per due ragioni: misura (a) e parentesi delle cariche (b) sono **ritagliate** sullo spazio libero (`clipPath`), e nello stato (d) lo strumento è nascosto. Le parentesi (c) stanno attorno al controllo, a 4 px.
 - Pochi elementi (cerchio, 4 tacche, punto, freccia, testo, 4 parentesi), aggiornati con attributi/transform in **un solo** `requestAnimationFrame`, e solo quando il mouse si è mosso o la scena è cambiata (`scene.onFrame`).
 - La zona sotto il mouse si decide con rettangoli misurati a ogni refresh (spazio libero, colonna, pannello), non con `elementFromPoint` a ogni movimento. I controlli (c) si riconoscono con `pointerenter`/`pointerleave`.
 - Nessun lavoro durante lo scroll oltre all'aggiornamento nel rAF (la misura cambia anche scorrendo, perché cambia la scena).
 - `cursor: none` solo sulle zone (a), (b) e (c) e solo con puntatore fine.
 
 **Codice.**
+- `src/scene/framing.ts`: `screenRay`, l'inverso esatto di `toScreen`.
 - `src/scene/probe.ts` (puro, testato):
   - proiezione del punto schermo sul piano delle cariche;
   - E nel punto (`fieldAt`), con soglia, bordo della sferetta e lunghezza della freccia.
 - `src/ui/cursor.ts`: SVG, macchina a stati, rAF.
-- La scena espone il proprio raggio di vista per la proiezione e accetta la posizione della sonda da fuori (oggi la legge da sé).
+- La scena espone `probeAt(x, y)` e accetta la sonda da fuori (`setProbe`); il laboratorio espone `chargeAt` e `dragging` (stesso hit test del trascinamento).
 
 **Verifica.**
 - **Test:**

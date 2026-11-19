@@ -57,7 +57,7 @@ export interface Fit {
   offY: number;
 }
 
-type P3 = readonly [number, number, number];
+export type P3 = readonly [number, number, number];
 
 // ── Frecce delle forze ─────────────────────────────────────────────────────
 // Ogni freccia parte dal centro della carica su cui agisce e punta nel verso
@@ -330,6 +330,32 @@ export function fitCamera(c: Composition, v: View, frame: Rect, pairMax: number)
     offX: v.width / 2 + bx - (frame.left + frame.right) / 2,
     offY: v.height / 2 - by - (frame.top + frame.bottom) / 2,
   };
+}
+
+/**
+ * Raggio che parte dalla camera e passa per il punto (px CSS, y verso il basso)
+ * dello schermo: l'inverso di toScreen. Origine e direzione (unitaria) in
+ * unità di scena.
+ */
+export function screenRay(sx: number, sy: number, fit: Fit, v: View): { origin: P3; dir: P3 } {
+  const b = basis(fit.cx, fit.dist, v);
+  // toScreen: sx = W/2 + u − offX, sy = H/2 − w − offY, con (u, w) = focal · (x_cam, y_cam) / profondità.
+  const u = sx - v.width / 2 + fit.offX;
+  const w = v.height / 2 - fit.offY - sy;
+  const d: P3 = [
+    b.x[0] * u + b.y[0] * w - b.z[0] * b.focal,
+    b.x[1] * u + b.y[1] * w - b.z[1] * b.focal,
+    b.x[2] * u + b.y[2] * w - b.z[2] * b.focal,
+  ];
+  const n = Math.hypot(d[0], d[1], d[2]);
+  return { origin: b.eye, dir: [d[0] / n, d[1] / n, d[2] / n] };
+}
+
+/** Versore della camera verso la mira (dalla mira all'occhio), per l'inquadratura `fit`. */
+export function viewNormal(v: View): P3 {
+  const yaw = (v.yaw * Math.PI) / 180;
+  const pitch = (v.pitch * Math.PI) / 180;
+  return [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
 }
 
 /** Posizione sullo schermo (px CSS, y verso il basso) di un punto, con l'inquadratura `fit`. */

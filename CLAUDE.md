@@ -54,6 +54,7 @@ src/
 - 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k particelle desktop, ≤ 8k mobile, DPR ≤ 1,5.
 - L'hand tracking gira SOLO quando la sua sezione è visibile; la webcam si attiva SOLO con un pulsante esplicito, mai in automatico, e si spegne (track.stop()) quando si esce dalla sezione.
 - Fallback mouse/slider se la webcam è negata o non disponibile; su mobile hand tracking disattivato con messaggio.
+- Cursore "carica di prova" (`src/ui/cursor.ts`, misura in `src/scene/probe.ts`): solo con `(hover: hover) and (pointer: fine)`, su touch niente. Misura E con `fieldAt` sul piano delle cariche; "E ≈ 0" con il rapporto di cancellazione |E_tot|/Σ|E_i| < 0,03; dentro una sferetta "E = 0 · dentro il conduttore". Il punto centrale segue il mouse senza ritardo (solo l'anello insegue, mai con riduci movimento). Mai sopra testo o pannello: lì cursore di sistema. È lo stesso strumento della sonda luminosa.
 
 ## Design (dettagli in DESIGN.md)
 - Fondo blu notte quasi nero; colori da `src/theme.ts`: SOLO caldo = positivo, freddo = negativo; tutto il resto in grigi-blu.

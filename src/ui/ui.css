@@ -155,3 +155,41 @@ html.is-entered .readings { opacity: 1; }
   opacity: 0;
   will-change: transform, opacity;
 }
+
+/* ── Cursore "carica di prova" (src/ui/cursor.ts) ─────────────────────── */
+/* Un solo SVG sopra la pagina, senza eventi: misura e parentesi delle cariche
+   sono ritagliate sullo spazio libero, e su testo e pannello è nascosto. */
+.probe-cursor {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  display: none;
+}
+.probe-cursor circle,
+.probe-cursor line,
+.probe-cursor polyline {
+  fill: none;
+  stroke: var(--particle);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.probe-cursor [data-p='dot'] { fill: var(--particle); stroke: none; }
+.probe-cursor [data-p='head'] { stroke-linejoin: miter; }
+.probe-value {
+  font: 400 12px var(--mono);
+  fill: var(--particle);
+  stroke: none;
+  letter-spacing: 0.02em;
+}
+.probe-brackets polyline { stroke: var(--text); }
+.probe-brackets.pos polyline { stroke: var(--positive); }
+.probe-brackets.neg polyline { stroke: var(--negative); }
+/* Il cursore di sistema sparisce solo dove c'è lo strumento (stati a, b, c). */
+@media (hover: hover) and (pointer: fine) {
+  html.cursor-probe,
+  html.cursor-probe * { cursor: none !important; }
+}

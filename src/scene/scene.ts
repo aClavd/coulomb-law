@@ -22,6 +22,7 @@ import {
   type View,
 } from './framing';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
+import { probeAt as probeMeasure, type ProbeResult } from './probe';
 import { flowVertex, pointFragment, pointVertex, shellFragment, shellVertex } from './shaders';
 import { mountFallback2D } from './fallback2d';
 
@@ -63,6 +64,10 @@ export interface SceneHandle {
   setFrame(frame: Rect): void;
   /** Zona del testo (px CSS): dietro di essa le particelle si attenuano. */
   setTextArea(area: Rect): void;
+  /** Sonda luminosa del cursore "carica di prova": punto (px CSS) e accesa/spenta. */
+  setProbe(clientX: number, clientY: number, on: boolean): void;
+  /** Campo E nel punto (px CSS) dello schermo, con lo stato e l'inquadratura mostrati. */
+  probeAt(clientX: number, clientY: number): ProbeResult | null;
   /** Parallax della polvere di fondo: spostamento verticale in px CSS (0 con movimento ridotto). */
   setDustOffset(px: number): void;
 }
@@ -445,8 +450,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
   const pointer = { x: 0, y: 0, on: 0 }; // bersaglio: x, y in [−1, 1]
   const look = { x: 0, y: 0, on: 0 }; // valori smorzati
+  // La sonda luminosa la comanda il cursore "carica di prova" (src/ui/cursor.ts):
+  // stesso strumento, stesso punto, accesa solo quando misura.
   let probeX = -1e4;
   let probeY = -1e4;
+  let probeTarget = 0;
   const pointerAllowed = () => !reduced && finePointer.matches && width >= MOBILE;
   window.addEventListener(
     'pointermove',
@@ -455,8 +463,6 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       pointer.x = (e.clientX / width) * 2 - 1;
       pointer.y = (e.clientY / height) * 2 - 1;
       pointer.on = 1;
-      probeX = e.clientX * bufferDpr;
-      probeY = (height - e.clientY) * bufferDpr;
     },
     { passive: true },
   );
@@ -578,7 +584,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const orbit = allowed && !interactive ? pointer.on : 0;
     look.x += (pointer.x * orbit - look.x) * k;
     look.y += (pointer.y * orbit - look.y) * k;
-    look.on += ((allowed ? pointer.on : 0) - look.on) * (1 - Math.exp(-6 * dt));
+    look.on += ((allowed ? pointer.on * probeTarget : 0) - look.on) * (1 - Math.exp(-6 * dt));
     if (!allowed) look.on = look.x = look.y = 0;
     uProbe.value.set(probeX, probeY);
     uProbeOn.value = look.on;
@@ -674,6 +680,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uDustShift.value = v;
         dirty = true;
       }
+    },
+    setProbe(x, y, on) {
+      probeX = x * bufferDpr;
+      probeY = (height - y) * bufferDpr;
+      probeTarget = on ? 1 : 0;
+    },
+    probeAt(x, y) {
+      return lastFit && lastView ? probeMeasure(shown, lastFit, lastView, x, y) : null;
     },
     setTextArea(r) {
       textAreaCss = { ...r };

@@ -21,6 +21,7 @@ import { chapter03Markup, initChapter03 } from './chapters/chapter03';
 import { initLawGraph } from './chapters/lawGraph';
 import { upcomingMarkup } from './chapters/upcoming';
 import { labMarkup, initLab } from './lab/lab';
+import { initCursor, type CursorHandle } from './ui/cursor';
 import { initChapterMotion } from './chapters/common';
 import { initIntro } from './intro/intro';
 
@@ -51,9 +52,12 @@ initChapter03(app);
 const director = initDirector(scene, INITIAL_STATE);
 // La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
 // a ogni refresh (resize, font caricati).
+/** Il cursore nasce dopo il laboratorio, ma lo spazio libero si misura già prima. */
+let cursor: CursorHandle | null = null;
 const updateFreeArea = () => {
   const free = measureFreeArea();
   scene.setFrame(free);
+  cursor?.setFreeArea(free);
   scene.setTextArea(measureTextArea());
 };
 updateFreeArea();
@@ -61,7 +65,9 @@ ScrollTrigger.addEventListener('refresh', updateFreeArea);
 // La larghezza utile cambia anche senza resize della finestra: per esempio
 // quando, finita l'intro, compare la barra di scorrimento e il pannello si sposta.
 new ResizeObserver(updateFreeArea).observe(document.documentElement);
-initLab(app, scene, director, updateFreeArea);
+const lab = initLab(app, scene, director, updateFreeArea);
+cursor = initCursor(scene, lab);
+updateFreeArea();
 
 
 initIntro({
