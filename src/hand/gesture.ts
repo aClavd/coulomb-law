@@ -51,33 +51,144 @@ export interface Calibration {
   max: number;
 }
 
-/** Calibrazione: "apri e chiudi le dita" per CALIBRATION.seconds. */
-export const CALIBRATION = { seconds: 4, minSamples: 30, minRange: 0.3, low: 0.05, high: 0.95 } as const;
+/**
+ * Dimensione della mano: |polso − base del medio|, con le x corrette per il
+ * rapporto d'aspetto (come in `openness`).
+ */
+export function handSize(lm: readonly Landmark[], aspect: number): number | null {
+  const w = lm[LM.wrist];
+  const m = lm[LM.middleBase];
+  if (!w || !m) return null;
+  return Math.hypot((w.x - m.x) * aspect, w.y - m.y);
+}
+
+/** Tutti i 21 landmark dentro l'immagine, con un margine `edge` (coordinate 0–1). */
+export function inFrame(lm: readonly Landmark[], edge: number): boolean {
+  if (lm.length < 21) return false;
+  return lm.every((p) => p.x >= edge && p.x <= 1 - edge && p.y >= edge && p.y <= 1 - edge);
+}
+
+/**
+ * Selezione dei campioni per la calibrazione (DESIGN.md §7, capitolo 05).
+ * - `minScore`: punteggio di MediaPipe per la mano (la confidenza della
+ *   classificazione destra/sinistra, l'unico punteggio per mano che il JS
+ *   espone); sotto la soglia il campione si scarta.
+ * - `edge`: la mano deve stare tutta nell'inquadratura, con questo margine.
+ * - `stableFor`: la raccolta parte solo dopo tanti secondi di mano buona di
+ *   fila (niente campioni mentre la mano entra).
+ * - `maxSizeJump`: un salto della dimensione della mano oltre questa
+ *   frazione, da un frame all'altro, scarta il campione (landmark sbagliati).
+ */
+export const SAMPLING = { minScore: 0.8, edge: 0.02, stableFor: 0.5, maxSizeJump: 0.2 } as const;
+
+export type SampleVerdict = 'nessuna mano' | 'punteggio basso' | 'fuori inquadratura' | 'salto' | 'in attesa' | 'ok';
+
+export interface GateResult {
+  verdict: SampleVerdict;
+  /** Apertura normalizzata, solo con verdetto 'ok'. */
+  value: number | null;
+  /** Avanzamento 0–1 della stabilità iniziale (1 = la raccolta è partita). */
+  stable: number;
+}
+
+/** Decide frame per frame quali campioni entrano nella calibrazione. */
+export class SampleGate {
+  private stableSince: number | null = null;
+  private lastSize: number | null = null;
+
+  check(lm: readonly Landmark[] | null, score: number, aspect: number, time: number): GateResult {
+    const size = lm ? handSize(lm, aspect) : null;
+    const a = lm ? openness(lm, aspect) : null;
+    if (!lm || size === null || a === null) {
+      this.stableSince = null;
+      this.lastSize = null;
+      return { verdict: 'nessuna mano', value: null, stable: 0 };
+    }
+    // Il salto si misura sempre rispetto al frame precedente, buono o no.
+    const prev = this.lastSize;
+    this.lastSize = size;
+    if (score < SAMPLING.minScore) return this.unstable('punteggio basso');
+    if (!inFrame(lm, SAMPLING.edge)) return this.unstable('fuori inquadratura');
+    this.stableSince ??= time;
+    const stable = Math.min(1, (time - this.stableSince) / SAMPLING.stableFor);
+    // Un salto scarta il campione ma non azzera la stabilità: è un frame isolato.
+    if (prev !== null && Math.abs(size / prev - 1) > SAMPLING.maxSizeJump) return { verdict: 'salto', value: null, stable };
+    if (stable < 1) return { verdict: 'in attesa', value: null, stable };
+    return { verdict: 'ok', value: a, stable };
+  }
+
+  private unstable(verdict: SampleVerdict): GateResult {
+    this.stableSince = null;
+    return { verdict, value: null, stable: 0 };
+  }
+
+  reset(): void {
+    this.stableSince = null;
+    this.lastSize = null;
+  }
+}
+
+/**
+ * Calibrazione: "apri e chiudi le dita" per `seconds` di campioni buoni (il
+ * tempo conta solo mentre arrivano campioni: buchi più lunghi di `maxGap`
+ * non valgono, quindi servono almeno seconds / maxGap = 40 campioni). Alla fine servono un'escursione ≥ `minRange` tra il 5° e il
+ * 95° percentile e almeno `minEach` campioni "chiusi" (≤ `closedMax`) e
+ * altrettanti "aperti" (≥ `openMin`), altrimenti non si salva.
+ */
+export const CALIBRATION = {
+  seconds: 4,
+  maxGap: 0.1,
+  minRange: 0.3,
+  low: 0.05,
+  high: 0.95,
+  closedMax: 0.35,
+  openMin: 0.7,
+  minEach: 5,
+} as const;
+
+export type CalibrationError = 'escursione piccola' | 'mancano le dita chiuse' | 'mancano le dita aperte';
 
 export class Calibrator {
   private samples: number[] = [];
-  private start: number | null = null;
+  private elapsed = 0;
+  private last: number | null = null;
 
+  /** Aggiunge un campione buono (già passato da SampleGate). */
   add(value: number, time: number): void {
-    if (this.start === null) this.start = time;
+    if (this.last !== null) this.elapsed += Math.min(CALIBRATION.maxGap, Math.max(0, time - this.last));
+    this.last = time;
     this.samples.push(value);
   }
-  /** Avanzamento 0–1 (tempo). */
-  progress(time: number): number {
-    return this.start === null ? 0 : Math.min(1, (time - this.start) / CALIBRATION.seconds);
+  /** Avanzamento 0–1 (tempo dei campioni buoni). */
+  progress(): number {
+    return Math.min(1, this.elapsed / CALIBRATION.seconds);
   }
-  /** Risultato quando il tempo è finito; `error` se il gesto era troppo piccolo o troppo corto. */
-  result(time: number): { ok: true; cal: Calibration } | { ok: false; error: 'pochi campioni' | 'intervallo stretto' } | null {
-    if (this.progress(time) < 1) return null;
-    if (this.samples.length < CALIBRATION.minSamples) return { ok: false, error: 'pochi campioni' };
+  /** Campioni "chiusi" e "aperti" raccolti finora (per l'HUD). */
+  counts(): { closed: number; open: number } {
+    let closed = 0;
+    let open = 0;
+    for (const v of this.samples) {
+      if (v <= CALIBRATION.closedMax) closed++;
+      if (v >= CALIBRATION.openMin) open++;
+    }
+    return { closed, open };
+  }
+  /** Risultato quando il tempo è finito, altrimenti null. */
+  result(): { ok: true; cal: Calibration } | { ok: false; error: CalibrationError; min: number; max: number } | null {
+    if (this.progress() < 1) return null;
     const min = percentile(this.samples, CALIBRATION.low);
     const max = percentile(this.samples, CALIBRATION.high);
-    if (max - min < CALIBRATION.minRange) return { ok: false, error: 'intervallo stretto' };
+    const fail = (error: CalibrationError) => ({ ok: false as const, error, min, max });
+    const { closed, open } = this.counts();
+    if (closed < CALIBRATION.minEach) return fail('mancano le dita chiuse');
+    if (open < CALIBRATION.minEach) return fail('mancano le dita aperte');
+    if (max - min < CALIBRATION.minRange) return fail('escursione piccola');
     return { ok: true, cal: { min, max } };
   }
   reset(): void {
     this.samples = [];
-    this.start = null;
+    this.elapsed = 0;
+    this.last = null;
   }
 }
 

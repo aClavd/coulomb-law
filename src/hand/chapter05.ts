@@ -5,12 +5,12 @@ import type { Rect } from '../scene/framing';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
-import { Calibrator, HandSignal, LM, R_RANGE, openness, opennessToR, type Calibration, type Landmark } from './gesture';
+import { CALIBRATION, Calibrator, HandSignal, LM, R_RANGE, SampleGate, openness, opennessToR, type Calibration, type GateResult, type Landmark } from './gesture';
 import { HandTracker, TrackerFailure } from './tracker';
 import './hand.css';
 
 /**
- * Capitolo 05 · Le tue mani (DESIGN.md, piano della Fase D).
+ * Capitolo 05 · Le tue mani (DESIGN.md §7).
  * Pollice e indice decidono r (4–50 cm), le cariche restano sugli slider.
  * Webcam solo con il pulsante, spenta (track.stop) quando si esce dalla
  * sezione; al rientro "Riaccendi la webcam". La calibrazione resta in memoria
@@ -19,7 +19,13 @@ import './hand.css';
 let sessionCalibration: Calibration | null = null;
 
 const Q_MAX = 5;
+/** Larghezza del video dell'HUD; l'altezza segue il rapporto d'aspetto della webcam. */
 const HUD = { w: 240, h: 180, gap: 12 } as const;
+/** Fondo scala della barra di calibrazione (apertura normalizzata). */
+const BAR_MAX = 1.4;
+/** Per quanti secondi l'HUD mostra "Riprova…" dopo una calibrazione non riuscita. */
+const RETRY_SHOW = 3;
+const RETRY_MSG = 'Riprova: apri e chiudi bene le dita';
 /** Ossa della mano (coppie di landmark) per il disegno dell'HUD. */
 const BONES: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -111,6 +117,11 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
   let lost = false;
   let lastOpen: number | null = null;
   const calibrator = new Calibrator();
+  const gate = new SampleGate();
+  let lastGate: GateResult | null = null;
+  let lastScore = 0;
+  let retryUntil = 0;
+  let hudH: number = HUD.h;
   let signal = new HandSignal();
 
   // ── HUD: video, canvas della mano, linee verso le cariche ───────────────
@@ -118,12 +129,21 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
   const hud = document.createElement('div');
   hud.className = 'hand-hud';
   hud.setAttribute('aria-hidden', 'true');
-  hud.innerHTML = `<span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span><canvas width="${HUD.w * 2}" height="${HUD.h * 2}"></canvas><p class="hud-line mono"></p>`;
+  hud.innerHTML = `<span class="hud-corner tl"></span><span class="hud-corner tr"></span><span class="hud-corner bl"></span><span class="hud-corner br"></span><canvas width="${HUD.w * 2}" height="${HUD.h * 2}"></canvas>` +
+    // Barra di calibrazione: si riempie con l'apertura delle dita; le tacche segnano "chiuse" e "aperte".
+    `<div class="hud-cal mono"><div class="hud-bar"><span class="hud-fill"></span>` +
+    `<span class="hud-tick" style="left:${((CALIBRATION.closedMax / BAR_MAX) * 100).toFixed(1)}%"></span>` +
+    `<span class="hud-tick" style="left:${((CALIBRATION.openMin / BAR_MAX) * 100).toFixed(1)}%"></span></div>` +
+    `<div class="hud-cal-labels"><span data-c="closed">CHIUSE</span><span data-c="open" style="left:${((CALIBRATION.openMin / BAR_MAX) * 100).toFixed(1)}%">APERTE</span></div></div>` +
+    `<p class="hud-line mono"></p>`;
   hud.prepend(tracker.video);
   document.body.appendChild(hud);
   const canvas = hud.querySelector('canvas')!;
   const ctx = canvas.getContext('2d')!;
   const hudLine = hud.querySelector<HTMLElement>('.hud-line')!;
+  const barFill = hud.querySelector<HTMLElement>('.hud-fill')!;
+  const labelClosed = hud.querySelector<HTMLElement>('[data-c="closed"]')!;
+  const labelOpen = hud.querySelector<HTMLElement>('[data-c="open"]')!;
   const SVG = 'http://www.w3.org/2000/svg';
   const links = document.createElementNS(SVG, 'svg');
   links.classList.add('hand-links');
@@ -179,6 +199,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     const wasOn = hud.classList.contains('is-on');
     hud.classList.toggle('is-on', hudOn());
     hud.classList.toggle('is-instant', reducedMq.matches);
+    hud.classList.toggle('is-calibrating', phase === 'calibrating');
     links.style.display = phase === 'tracking' ? 'block' : 'none';
     recalBtn.hidden = !(sessionCalibration && (phase === 'tracking' || phase === 'calibrating'));
     startBtn.hidden = phase !== 'off';
@@ -189,26 +210,48 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
 
   const startCalibration = () => {
     calibrator.reset();
+    gate.reset();
+    retryUntil = 0;
     setPhase('calibrating');
     say('Calibrazione: apri e chiudi le dita due volte.');
   };
 
-  const onFrame = (f: { landmarks: Landmark[] | null; time: number; aspect: number }) => {
+  const onFrame = (f: { landmarks: Landmark[] | null; time: number; aspect: number; score: number }) => {
+    fitHud(f.aspect);
     const a = f.landmarks ? openness(f.landmarks, f.aspect) : null;
     lastOpen = a;
+    lastScore = f.score;
     drawHand(f.landmarks);
     if (phase === 'calibrating') {
-      if (a !== null) calibrator.add(a, f.time);
-      const p = Math.round(calibrator.progress(f.time) * 100);
-      hudLine.textContent = a === null ? 'CALIBRAZIONE · mostra la mano' : `CALIBRAZIONE · apri e chiudi le dita · ${p}%`;
-      const res = calibrator.result(f.time);
+      // Solo i campioni buoni (mano stabile da 0,5 s, punteggio alto, tutta
+      // nell'inquadratura, senza salti di dimensione) entrano nella calibrazione.
+      const g = gate.check(f.landmarks, f.score, f.aspect, f.time);
+      lastGate = g;
+      if (g.value !== null) calibrator.add(g.value, f.time);
+      updateBar(g, a);
+      const p = Math.round(calibrator.progress() * 100);
+      hudLine.textContent =
+        f.time < retryUntil
+          ? RETRY_MSG
+          : g.verdict === 'nessuna mano'
+            ? 'MOSTRA LA MANO'
+            : g.verdict === 'punteggio basso' || g.verdict === 'fuori inquadratura'
+              ? 'TUTTA LA MANO NELL\'INQUADRATURA'
+              : g.verdict === 'in attesa'
+                ? 'MANO VISTA · UN ATTIMO…'
+                : `APRI E CHIUDI · ${p}%`;
+      const res = calibrator.result();
       if (res?.ok) {
         sessionCalibration = res.cal;
         signal = new HandSignal();
         setPhase('tracking');
         say('Pronto: r segue le tue dita.');
       } else if (res && !res.ok) {
-        say(res.error === 'intervallo stretto' ? 'Movimento troppo piccolo: apri e chiudi le dita di più.' : 'Mano non vista abbastanza: riprova.');
+        // Non si salva: si riparte subito a raccogliere, con il messaggio per qualche secondo.
+        if (import.meta.env.DEV) console.info(`[mano] calibrazione non salvata: ${res.error} · 5° perc. ${res.min.toFixed(2)}, 95° perc. ${res.max.toFixed(2)}`, calibrator.counts());
+        retryUntil = f.time + RETRY_SHOW;
+        hudLine.textContent = RETRY_MSG;
+        say(`${RETRY_MSG}.`);
         calibrator.reset();
       }
       return;
@@ -229,10 +272,34 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     updateLinks(f.landmarks);
   };
 
+  /** Barra di calibrazione: piena con l'apertura letta, attenuata quando il campione non conta. */
+  const updateBar = (g: GateResult, a: number | null) => {
+    const v = g.value ?? (g.verdict === 'salto' || g.verdict === 'in attesa' ? a : null);
+    barFill.style.transform = `scaleX(${v === null ? 0 : Math.min(1, v / BAR_MAX).toFixed(3)})`;
+    hud.classList.toggle('is-reading', g.verdict === 'ok');
+    const c = calibrator.counts();
+    const done = (n: number) => n >= CALIBRATION.minEach;
+    labelClosed.textContent = done(c.closed) ? 'CHIUSE · OK' : 'CHIUSE';
+    labelOpen.textContent = done(c.open) ? 'APERTE · OK' : 'APERTE';
+    labelClosed.classList.toggle('is-done', done(c.closed));
+    labelOpen.classList.toggle('is-done', done(c.open));
+  };
+
+  /** L'HUD prende il rapporto d'aspetto della webcam (niente ritaglio: i punti restano sulla mano). */
+  const fitHud = (aspect: number) => {
+    if (!(aspect > 0)) return;
+    const h = Math.round(HUD.w / aspect);
+    if (h === hudH) return;
+    hudH = h;
+    hud.style.height = `${h}px`;
+    canvas.height = h * 2;
+    onToggle?.(); // lo spazio libero della scena dipende dall'altezza del video
+  };
+
   /** Punto del landmark sullo schermo (video specchiato). */
   const toScreen = (p: Landmark) => {
     const r = hud.getBoundingClientRect();
-    return { x: r.left + (1 - p.x) * HUD.w, y: r.top + p.y * HUD.h };
+    return { x: r.left + (1 - p.x) * HUD.w, y: r.top + p.y * hudH };
   };
 
   const drawHand = (lm: Landmark[] | null) => {
@@ -310,6 +377,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
             setPhase('camera');
             say('Accendo la webcam…');
           } else if (stage === 'model') {
+            fitHud(tracker.video.videoWidth / tracker.video.videoHeight);
             setPhase('model');
             say('Carico il riconoscimento della mano (dal sito, non da internet)…');
           } else if (sessionCalibration) {
@@ -383,6 +451,8 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
+      // Solo per le verifiche automatiche: un frame finto come se arrivasse dalla webcam.
+      __handInject: (f: { landmarks: Landmark[] | null; time: number; aspect: number; score: number }) => onFrame(f),
       __handDebug: () => ({
         phase,
         active,
@@ -393,6 +463,11 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
         button: startBtn.hidden ? null : startBtn.textContent?.trim(),
         status: status.textContent,
         hud: hud.getBoundingClientRect().toJSON(),
+        video: { w: tracker.video.videoWidth, h: tracker.video.videoHeight },
+        score: lastScore,
+        gate: lastGate?.verdict ?? null,
+        calibration: { progress: calibrator.progress(), ...calibrator.counts() },
+        hudLine: hudLine.textContent,
       }),
     });
   }
@@ -405,9 +480,9 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
       clipRect.setAttribute('height', String(Math.max(0, base.bottom - base.top)));
       // Il video sta in basso a sinistra dello spazio libero.
       hud.style.left = `${base.left}px`;
-      hud.style.top = `${base.bottom - HUD.h}px`;
+      hud.style.top = `${base.bottom - hudH}px`;
       if (!active || !hudOn()) return base;
-      return { ...base, bottom: base.bottom - HUD.h - HUD.gap };
+      return { ...base, bottom: base.bottom - hudH - HUD.gap };
     },
   };
 }

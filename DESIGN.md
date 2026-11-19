@@ -322,7 +322,13 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 **Misura del gesto** (`src/hand/gesture.ts`, puro e testato):
 - Landmark di MediaPipe: 4 = punta del pollice, 8 = punta dell'indice, 0 = polso, 9 = base del dito medio.
 - **Apertura normalizzata** = |L4 − L8| / |L0 − L9|, sulle coordinate dell'immagine, con x moltiplicata per il rapporto d'aspetto del video (la profondità z non si usa, è rumorosa). Avvicinando la mano alla webcam il valore non cambia, perché numeratore e denominatore crescono insieme.
-- **Calibrazione** alla prima accensione: "Apri e chiudi le dita due volte", per 4 s. Servono almeno 30 campioni. Si prendono il 5° e il 95° percentile dell'apertura, più robusti di minimo e massimo contro i salti. Se l'intervallo è più stretto di 0,3 si chiede di ripetere.
+- **Calibrazione** alla prima accensione: "Apri e chiudi le dita due volte". Si prendono il 5° e il 95° percentile dell'apertura, più robusti di minimo e massimo contro i salti.
+- **Quali campioni contano** (`SampleGate`, `SAMPLING` in `gesture.ts`). Con la webcam integrata del Mac la calibrazione si rovinava nell'istante in cui la mano entrava (landmark deformati, mezza mano); con la camera dell'iPhone no. Quindi si filtra l'ingresso, non il gesto:
+  - la raccolta parte solo dopo **0,5 s di mano buona di fila**: punteggio di MediaPipe ≥ 0,8 (la confidenza destra/sinistra, l'unico punteggio per mano esposto dal JS) e tutti i 21 punti dentro l'immagine con un margine del 2%. Un frame senza mano, con punteggio basso o con la mano che esce fa ripartire l'attesa;
+  - si scartano i campioni con punteggio basso e quelli in cui la dimensione della mano (polso–base del medio) cambia di **oltre il 20% rispetto al frame prima**: è un frame con landmark sbagliati. Il salto scarta il solo campione, non azzera l'attesa;
+  - il tempo della calibrazione (4 s) conta solo mentre arrivano campioni buoni: un buco vale al più 0,1 s, quindi servono almeno 40 campioni.
+- **Controllo finale** (`CALIBRATION`): servono almeno 5 campioni "chiusi" (apertura ≤ 0,35) e 5 "aperti" (≥ 0,7), e un'escursione tra 5° e 95° percentile ≥ 0,3. Se manca qualcosa la calibrazione **non si salva**, l'HUD scrive *"Riprova: apri e chiudi bene le dita"* per 3 s e la raccolta riparte da zero. Le soglie 0,35 e 0,7 sono da verificare con mani vere: in sviluppo, a ogni calibrazione non salvata, la console scrive il motivo e i due percentili.
+- **Barra di calibrazione** in alto sul video: si riempie con l'apertura letta (fondo scala 1,4, solo `transform`, nessuna transizione: mostra il valore, come il pannello). Due tacche segnano le soglie "chiuse" e "aperte". Sotto, le etichette `CHIUSE` e `APERTE` diventano `CHIUSE · OK` e `APERTE · OK`, più chiare, quando ci sono abbastanza campioni. La barra è attenuata quando il frame non conta (mano che entra, attesa, salto). Righe dell'HUD in calibrazione: `MOSTRA LA MANO`, `TUTTA LA MANO NELL'INQUADRATURA`, `MANO VISTA · UN ATTIMO…`, `APRI E CHIUDI · 40%`.
 - La calibrazione **resta in memoria per la sessione**: una variabile del modulo, niente localStorage. Rientrando nella sezione non va rifatta. Il link "Ricalibra" la rifà.
 - **Mappatura:** r = 4 + (a − a₅)/(a₉₅ − a₅) · 46 cm, con clamp a 4–50 cm. Le dita chiuse danno 4 cm, quelle aperte 50.
 
@@ -333,10 +339,11 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 **Webcam, modello, privacy.**
 - La webcam si accende solo con il pulsante esplicito `[ ACCENDI LA WEBCAM ]`. Accanto, prima di premere, c'è la frase *"Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer."*
 - **Prima di premere non si carica niente:** né MediaPipe, né il modello, né la webcam. Alla pressione:
-  1. si chiede la webcam (`getUserMedia`, 640×480, `facingMode: 'user'`, niente audio);
+  1. si chiede la webcam (`getUserMedia`, `ideal` 1280×720 a 30 fps, non `exact`: se la webcam non li ha il browser sceglie i più vicini; `facingMode: 'user'`, niente audio);
   2. poi si caricano con `import()` dinamico il modulo (un pezzo separato della build, ~154 kB), i file wasm da `public/mediapipe/wasm/` e il modello `public/mediapipe/hand_landmarker.task`. Tutto è **servito in locale dal progetto, nessun CDN**.
-- Il video è **specchiato** (CSS `scaleX(-1)`, e i punti si disegnano specchiati allo stesso modo). Impostazioni: 1 mano, `runningMode: 'VIDEO'`, delegato GPU con ripiego CPU.
+- Il video è **specchiato** (CSS `scaleX(-1)`, e i punti si disegnano specchiati allo stesso modo). Impostazioni: 1 mano, `runningMode: 'VIDEO'`, `minHandDetectionConfidence` e `minTrackingConfidence` 0,6, delegato GPU con ripiego CPU.
 - Il ciclo di rilevamento gira **solo** mentre la sezione è ferma sullo schermo, al ritmo dei frame del video (`requestVideoFrameCallback`).
+- **Solo in sviluppo:** ogni 2 s si contano i frame in arrivo e quelli riconosciuti. Sotto i 20 fps di riconoscimento la console scrive un avviso (al più ogni 10 s) con fps del video, tempo per riconoscimento, delegato (GPU/CPU) e la sorgente: nome della webcam, risoluzione e fps dichiarati. Così si capisce se il limite è la webcam o il riconoscimento.
 - **All'uscita dalla sezione:** `track.stop()` su tutte le tracce, il video si stacca e il ciclo si ferma. Rientrando serve premere di nuovo il pulsante, che ora dice `[ RIACCENDI LA WEBCAM ]`.
 - Il modello resta in memoria finché la pagina è aperta, quindi la seconda accensione è immediata.
 - **File di MediaPipe:**
@@ -350,7 +357,7 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 - **Riduci movimento:** l'HUD c'è, ma senza animazioni. Gli angoli a parentesi compaiono subito (A16 a 0 ms) e il mirino non insegue (A17 senza lerp).
 
 **HUD.**
-- **Il video:** 240 × 180 px, in basso a sinistra dello spazio libero, con quattro angoli a parentesi che si disegnano all'accensione (A16, 400 ms, ease-out). Sopra il video, su un canvas:
+- **Il video:** largo 240 px, alto quanto chiede il rapporto d'aspetto della webcam (240 × 135 a 16:9, 240 × 180 a 4:3: niente ritaglio, così i punti restano sulla mano), in basso a sinistra dello spazio libero, con quattro angoli a parentesi che si disegnano all'accensione (A16, 400 ms, ease-out). Sopra il video, su un canvas:
   - i 21 punti della mano, piccoli;
   - le ossa, in linee da 1 px grigio-azzurre;
   - un **mirino** sul palmo (anello con quattro tacche, come il cursore "carica di prova"), che segue la mano con lerp 0,35 (A17);
@@ -360,7 +367,7 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 - **Spazio per il video:** con l'HUD acceso, lo spazio libero della scena perde in basso l'altezza del video più 12 px, così l'inquadratura non mette cariche e frecce sotto il video.
 
 **Codice.**
-- `src/hand/oneEuro.ts` e `src/hand/gesture.ts`: puri, con 12 test in `gesture.test.ts` (filtro, apertura normalizzata invariata scalando la mano e con il rapporto d'aspetto, percentili della calibrazione, mappatura con clamp, congelamento).
+- `src/hand/oneEuro.ts` e `src/hand/gesture.ts`: puri, con 21 test in `gesture.test.ts` (filtro, apertura normalizzata invariata scalando la mano e con il rapporto d'aspetto, selezione dei campioni: attesa di 0,5 s mentre la mano entra, punteggio basso, fuori inquadratura, salto di dimensione, mano che sparisce, sessione completa; calibrazione: percentili, tempo dei soli campioni buoni, dita chiuse o aperte mancanti, escursione piccola; mappatura con clamp, congelamento).
 - `src/hand/tracker.ts`: webcam, caricamento di MediaPipe e ciclo.
 - `src/hand/chapter05.ts`: markup, HUD (video, canvas, linee), collegamento con scena e director, riduzione dello spazio libero.
 - `src/hand/hand.css`.
