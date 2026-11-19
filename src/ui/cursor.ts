@@ -200,8 +200,12 @@ export function initCursor(scene: SceneHandle, lab: LabCursorApi): CursorHandle 
       lastText = text;
       textWidth = text ? value.getComputedTextLength() : 0;
     }
-    // Valore a destra del mirino; a sinistra se uscirebbe dallo spazio libero.
-    const right = x + LABEL_GAP + textWidth <= free.right - 2;
+    // Valore dalla parte opposta alla freccia (a destra se la freccia va a
+    // sinistra, e viceversa), e comunque dentro lo spazio libero.
+    const arrowRight = r && r.kind === 'field' ? r.dirX > 0.3 : false;
+    const fitsRight = x + LABEL_GAP + textWidth <= free.right - 2;
+    const fitsLeft = x - LABEL_GAP - textWidth >= free.left + 2;
+    const right = arrowRight ? !fitsLeft && fitsRight : fitsRight;
     const vx = right ? x + LABEL_GAP : x - LABEL_GAP;
     const vy = Math.min(free.bottom - 4, Math.max(free.top + 12, y + 4));
     value.setAttribute('text-anchor', right ? 'start' : 'end');

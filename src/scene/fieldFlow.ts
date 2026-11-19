@@ -41,6 +41,11 @@ export interface FlowFrame {
   ping: boolean;
   /** Salta subito allo stato finale (movimento ridotto). */
   snap: boolean;
+  /**
+   * Vista "sezione" (0–1): le copie ruotate attorno all'asse si richiudono
+   * sul piano z = 0 e si dissolvono, resta solo la sezione (laboratorio).
+   */
+  section: number;
 }
 
 /** Campioni per linea, a passo costante lungo l'arco. */
@@ -73,7 +78,10 @@ export class FieldFlow {
   /** Seme (0…SEEDS−1) di ogni slot. */
   private readonly slotSeed: Uint8Array;
 
+  /** Punti delle linee NEL PIANO (x, y); la rotazione attorno all'asse si applica in advance(). */
   private readonly pts: Float32Array;
+  /** Angolo (rad) di ogni copia attorno all'asse x: 0 = la linea nel piano z = 0. */
+  private readonly slotAngle: Float32Array;
   private readonly logE: Float32Array;
   private readonly len: Float32Array;
   private readonly openStart: Uint8Array;
@@ -115,6 +123,7 @@ export class FieldFlow {
     this.positions = new Float32Array(n * 3);
     this.alphas = new Float32Array(n);
     this.pts = new Float32Array(s * K * 3);
+    this.slotAngle = new Float32Array(s);
     this.logE = new Float32Array(s * K);
     this.len = new Float32Array(s);
     this.openStart = new Uint8Array(s);
@@ -178,15 +187,14 @@ export class FieldFlow {
       for (let j = 0; j < n; j++) {
         // Rotazione attorno all'asse x: per simmetria assiale resta una linea di campo.
         const th = (j / n) * Math.PI;
-        const cs = Math.cos(th);
-        const sn = Math.sin(th);
         const s = start + j;
         sampled.points.forEach((p, i) => {
           const o = (s * K + i) * 3;
           this.pts[o] = p.x * WORLD;
-          this.pts[o + 1] = p.y * cs * WORLD;
-          this.pts[o + 2] = p.y * sn * WORLD;
+          this.pts[o + 1] = p.y * WORLD;
+          this.pts[o + 2] = 0;
         });
+        this.slotAngle[s] = th;
         this.logE.set(logE, s * K);
         this.len[s] = sampled.length * WORLD;
         this.openStart[s] = line.from === null ? 1 : 0;
@@ -206,6 +214,7 @@ export class FieldFlow {
     const pingPhase = (f.time % PING_PERIOD) / PING_PERIOD;
     const pingR = pingPhase * PING_PERIOD * PING_SPEED - 0.4;
     const pingGain = f.ping ? 1.5 * (1 - pingPhase) : 0;
+    const sec = Math.min(1, Math.max(0, f.section));
 
     for (let s = 0; s < this.slots; s++) {
       const target = this.exists[s]
@@ -213,7 +222,16 @@ export class FieldFlow {
         : 0;
       const pres = (this.presence[s]! += (target - this.presence[s]!) * fade);
       const p0 = s * perLine;
-      if (pres < 0.003) {
+      // Rotazione della copia attorno all'asse x. In vista sezione le copie si
+      // richiudono sul piano (verso 0 o verso π, la linea speculare, anch'essa
+      // nel piano) e si dissolvono: resta la sola sezione z = 0.
+      const th0 = this.slotAngle[s]!;
+      const keep = 1 - sec;
+      const th = th0 <= Math.PI / 2 ? th0 * keep : Math.PI - (Math.PI - th0) * keep;
+      const cs = Math.cos(th);
+      const sn = Math.sin(th);
+      const vis = th0 === 0 ? pres : pres * keep;
+      if (vis < 0.003) {
         if (this.alphas[p0] !== 0) this.alphas.fill(0, p0, p0 + perLine);
         continue;
       }
@@ -236,8 +254,9 @@ export class FieldFlow {
         const b = a + 3;
         const o = p * 3;
         const x = this.pts[a]! + (this.pts[b]! - this.pts[a]!) * t;
-        const y = this.pts[a + 1]! + (this.pts[b + 1]! - this.pts[a + 1]!) * t;
-        const z = this.pts[a + 2]! + (this.pts[b + 2]! - this.pts[a + 2]!) * t;
+        const yp = this.pts[a + 1]! + (this.pts[b + 1]! - this.pts[a + 1]!) * t;
+        const y = yp * cs;
+        const z = yp * sn;
         this.positions[o] = x;
         this.positions[o + 1] = y;
         this.positions[o + 2] = z;
@@ -251,7 +270,7 @@ export class FieldFlow {
         const front = ramp((f.reach - d) / 1.2);
         const dp = (d - pingR) / 0.5;
         const ping = pingGain > 0 ? 1 + pingGain * Math.exp(-dp * dp) : 1;
-        this.alphas[p] = bright * fadeIn * fadeOut * pres * front * ping;
+        this.alphas[p] = bright * fadeIn * fadeOut * vis * front * ping;
       }
     }
   }

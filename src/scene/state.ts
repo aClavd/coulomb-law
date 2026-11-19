@@ -28,6 +28,8 @@ export interface SceneState {
   forces: number;
   /** Scala delle frecce: 0 = logaritmica, 1 = lineare con segno fantasma a 30 cm (capitolo 03). */
   arrowLinear: number;
+  /** Vista "sezione" del laboratorio: 1 = solo le linee nel piano z = 0, 0 = campo in 3D. */
+  section: number;
   /**
    * Larghezza (m, da centro a centro) della coppia di riferimento per
    * l'inquadratura: le cariche più vicine di così non fanno zoomare la camera.
@@ -51,13 +53,18 @@ export const INITIAL_STATE: SceneState = {
   reach: 0.02,
   forces: 0,
   arrowLinear: 0,
+  section: 0,
   // Titolo e capitolo 01: carica sola, inquadrata grande (24% della larghezza).
   frameRef: 0,
   pairMax: pairMaxForSingle(0.24),
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */
-export const DAMP_RATES: Partial<Record<keyof SceneState, number>> = { reach: 1.6 };
+export const DAMP_RATES: Partial<Record<keyof SceneState, number>> = {
+  reach: 1.6,
+  // Sezione: le copie si richiudono sul piano in ~400 ms (95% con 7,5/s).
+  section: 7.5,
+};
 
 const KEYS = Object.keys(INITIAL_STATE) as (keyof SceneState)[];
 

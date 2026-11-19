@@ -5,7 +5,7 @@
   height: 170svh;
   padding: 0;
   /* Spazio per la transizione verso il capitolo 05 (≥ 200 px anche a 720 px di altezza). */
-  margin-bottom: 32svh;
+  margin-bottom: 40svh;
 }
 /* Marcatore dello stato del laboratorio: all'altezza a cui inizia il suo testo. */
 .lab-enter { position: absolute; top: 16svh; left: 0; width: 1px; height: 1px; }

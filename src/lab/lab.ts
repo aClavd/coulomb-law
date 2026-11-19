@@ -13,13 +13,22 @@ import './lab.css';
  * sull'asse, slider q₁/q₂/r, vista spazio (orbita) o piano (dall'alto), moto
  * libero. Niente parallax né stagger qui dentro (regola di CLAUDE.md).
  */
-type View = 'space' | 'plane';
+/**
+ * Due viste davvero diverse. Il campo ha simmetria assiale attorno all'asse
+ * delle cariche: guardarlo perpendicolarmente all'asse da qualunque angolo dà
+ * la stessa immagine, quindi
+ * - "3D" parte di sbieco (la tridimensionalità si vede subito) e si gira
+ *   trascinando il vuoto;
+ * - "Sezione" guarda di fronte, senza orbita, e mostra solo le linee nel
+ *   piano z = 0 (`section` = 1), come una figura di un libro di testo.
+ */
+type View = '3d' | 'section';
 const VIEWS: Record<View, { yaw: number; pitch: number }> = {
-  space: { yaw: 0, pitch: 14 },
-  plane: { yaw: 0, pitch: 88 },
+  '3d': { yaw: 35, pitch: 25 },
+  section: { yaw: 0, pitch: 0 },
 };
 
-const toScene = (s: LabState, cam: { yaw: number; pitch: number }): SceneState => ({
+const toScene = (s: LabState, cam: { yaw: number; pitch: number }, view: View = '3d'): SceneState => ({
   ...INITIAL_STATE,
   q1: s.q1,
   q2: s.q2,
@@ -35,6 +44,7 @@ const toScene = (s: LabState, cam: { yaw: number; pitch: number }): SceneState =
   pairMax: 0.6,
   camYaw: cam.yaw,
   camPitch: cam.pitch,
+  section: view === 'section' ? 1 : 0,
 });
 
 const range = (key: string, label: string, min: number, max: number, step: number) => `
@@ -49,13 +59,13 @@ const button = (key: string, text: string, pressed?: boolean) =>
 
 export const labMarkup = `
   <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
-    <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS.space))}'></div>
+    <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS['3d']))}'></div>
     <div class="lab-sticky">
       <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
       <div class="lab-panel">
         ${chapterLabel('04', 'Il laboratorio').replace(' data-label', '')}
         <h2 id="c04-title">Ora prova tu</h2>
-        <p class="lab-hint mono">Trascina le cariche lungo l'asse. In vista spazio trascina il vuoto per girare attorno. Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
+        <p class="lab-hint mono">Trascina le cariche lungo l'asse. Il campo è simmetrico attorno all'asse: in 3D trascina il vuoto per girarci attorno, la sezione ne mostra una fetta. Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}
@@ -63,8 +73,8 @@ export const labMarkup = `
         </div>
         <div class="lab-buttons">
           <div class="lab-views" role="group" aria-label="Vista">
-            ${button('view-space', 'Spazio', true)}
-            ${button('view-plane', 'Piano', false)}
+            ${button('view-3d', '3D', true)}
+            ${button('view-section', 'Sezione', false)}
           </div>
           ${button('free', 'Lascia libere', false)}
           ${button('reset', 'Ripristina')}
@@ -90,14 +100,14 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   const stage = $('stage');
   const inputs = { q1: $<HTMLInputElement>('q1'), q2: $<HTMLInputElement>('q2'), r: $<HTMLInputElement>('r') };
   const outs = { q1: $('q1-out'), q2: $('q2-out'), r: $('r-out') };
-  const viewBtns = { space: $('view-space'), plane: $('view-plane') };
+  const viewBtns = { '3d': $('view-3d'), section: $('view-section') };
   const freeBtn = $('free');
   const status = $('status');
   const mode = document.querySelector<HTMLElement>('.readings [data-r="mode"]');
 
   let state: LabState = { ...LAB_DEFAULT };
-  let view: View = 'space';
-  const cam = { ...VIEWS.space };
+  let view: View = '3d';
+  const cam = { ...VIEWS['3d'] };
   let active = false;
   let free = false;
   let drag: { kind: 'charge'; which: 1 | 2 } | { kind: 'orbit'; x: number; y: number } | null = null;
@@ -105,7 +115,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   /** Aggiorna slider e scena. `snap`: cariche e posizioni subito (niente animazione nei valori). */
   const push = (snap = true) => {
     syncControls();
-    if (active) scene.setTarget(toScene(state, cam), snap);
+    if (active) scene.setTarget(toScene(state, cam, view), snap);
   };
 
   const syncControls = () => {
@@ -141,13 +151,13 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   const setView = (v: View) => {
     view = v;
     Object.assign(cam, VIEWS[v]);
-    viewBtns.space.setAttribute('aria-pressed', String(v === 'space'));
-    viewBtns.plane.setAttribute('aria-pressed', String(v === 'plane'));
+    viewBtns['3d'].setAttribute('aria-pressed', String(v === '3d'));
+    viewBtns.section.setAttribute('aria-pressed', String(v === 'section'));
     stage.dataset.view = v;
     push(false);
   };
-  viewBtns.space.addEventListener('click', () => setView('space'));
-  viewBtns.plane.addEventListener('click', () => setView('plane'));
+  viewBtns['3d'].addEventListener('click', () => setView('3d'));
+  viewBtns.section.addEventListener('click', () => setView('section'));
 
   // Inquadratura durante il trascinamento: la camera si riadatta a ogni
   // movimento, quindi la carica trascinata non esce mai dallo spazio libero.
@@ -173,7 +183,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   $('reset').addEventListener('click', () => {
     setFree(false);
     state = { ...LAB_DEFAULT };
-    setView('space');
+    setView('3d');
     say('');
   });
 
@@ -219,7 +229,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     if (!active || e.button !== 0) return;
     const which = hit(e);
     if (which) drag = { kind: 'charge', which };
-    else if (view === 'space') drag = { kind: 'orbit', x: e.clientX, y: e.clientY };
+    else if (view === '3d') drag = { kind: 'orbit', x: e.clientX, y: e.clientY };
     else return;
     stage.setPointerCapture(e.pointerId);
     stage.classList.add('is-dragging');
@@ -229,7 +239,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   stage.addEventListener('pointermove', (e) => {
     if (!active) return;
     if (!drag) {
-      stage.style.cursor = hit(e) ? 'grab' : view === 'space' ? 'move' : '';
+      stage.style.cursor = hit(e) ? 'grab' : view === '3d' ? 'move' : '';
       return;
     }
     if (drag.kind === 'charge') {

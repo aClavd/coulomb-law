@@ -597,6 +597,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         reach: REACH_MIN + REACH_SPAN * shown.reach,
         ping: !reduced,
         snap: reduced,
+        section: shown.section,
       });
       flowPos.needsUpdate = true;
       flowAlpha.needsUpdate = true;
@@ -640,6 +641,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     Object.assign(window, {
       /** Stato mostrato e inquadratura attuale (cursore compreso). */
       /** Parallax della polvere: spostamento richiesto (px CSS) e applicato (px del buffer). */
+      /** Stato mostrato in questo istante. */
+      __sceneShown: () => ({ ...shown }),
       __sceneDust: () => ({ css: dustOffsetCss, applied: uDustShift.value }),
       __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
