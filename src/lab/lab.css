@@ -5,9 +5,13 @@
   height: 170svh;
   padding: 0;
   /* Spazio per la transizione verso il capitolo 05 (≥ 200 px anche a 720 px di altezza). */
-  margin-bottom: 40svh;
+  margin-bottom: 46svh;
 }
 /* Marcatore dello stato del laboratorio: all'altezza a cui inizia il suo testo. */
+/* Tra il laboratorio e il capitolo 05 (anch'esso sticky) serve più vuoto:
+   il pannello del laboratorio è alto quasi quanto lo schermo a 720 px, e
+   la transizione della scena deve avere ≥ 200 px (DESIGN.md §4). */
+#cap-04 { margin-bottom: 70svh; }
 .lab-enter { position: absolute; top: 16svh; left: 0; width: 1px; height: 1px; }
 
 .lab-sticky {

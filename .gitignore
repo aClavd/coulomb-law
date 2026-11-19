@@ -7,3 +7,6 @@ coverage
 # Screenshot di siti terzi: solo per uso locale, non nel repository
 references/*.jpg
 references/*.png
+
+# wasm di MediaPipe: copiati da node_modules (npm run copy-mediapipe)
+public/mediapipe/wasm/

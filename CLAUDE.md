@@ -17,6 +17,7 @@ Sito educativo in italiano sulla forza di Coulomb tra due cariche puntiformi. Co
 - `npm test` — test unitari (Vitest)
 - `npm run typecheck` — controllo tipi
 - `npm run build` / `npm run preview` — build di produzione
+- `npm run copy-mediapipe` — copia i wasm di MediaPipe da node_modules in `public/mediapipe/wasm/` (parte da solo prima di `dev` e `build`; la cartella è in .gitignore). Il modello `hand_landmarker.task` è nel repository in `public/mediapipe/`, con LICENSE e README (URL, SHA-256)
 
 ## Struttura
 ```
@@ -29,7 +30,8 @@ src/
   ui/        pannello letture, indicatore di capitolo
   lab/       capitolo 04 laboratorio: model.ts (vincoli e moto libero, puro e testato), lab.ts (controlli, trascinamento)
   sim2d/     vecchia simulazione 2D (non montata; il laboratorio l'ha sostituita)
-  hand/      webcam + HandLandmarker + mappatura gesti (capitolo 05)
+  hand/      capitolo 05: gesture.ts + oneEuro.ts (apertura normalizzata, calibrazione, filtro; puri e testati),
+             tracker.ts (webcam + HandLandmarker, caricati solo al pulsante), chapter05.ts (markup, HUD, slider)
   motion/    setup Lenis/ScrollTrigger, lockScroll, gestione prefers-reduced-motion
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
 ```
@@ -65,5 +67,5 @@ src/
 
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
-Fasi nuove (A, B e C completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
+Fasi nuove (A, B, C e D completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.

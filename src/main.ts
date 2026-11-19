@@ -19,7 +19,7 @@ import { chapter01Markup } from './chapters/chapter01';
 import { chapter02Markup } from './chapters/chapter02';
 import { chapter03Markup, initChapter03 } from './chapters/chapter03';
 import { initLawGraph } from './chapters/lawGraph';
-import { upcomingMarkup } from './chapters/upcoming';
+import { chapter05Markup, initChapter05, type HandChapter } from './hand/chapter05';
 import { labMarkup, initLab } from './lab/lab';
 import { initCursor, type CursorHandle } from './ui/cursor';
 import { initChapterMotion } from './chapters/common';
@@ -32,7 +32,7 @@ document.body.insertAdjacentHTML(
   'afterbegin',
   `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${readingsMarkup}`,
 );
-app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${upcomingMarkup}`;
+app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${chapter05Markup}`;
 
 const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
 mm.add(MEDIA.motion, () => {
@@ -54,8 +54,11 @@ const director = initDirector(scene, INITIAL_STATE);
 // a ogni refresh (resize, font caricati).
 /** Il cursore nasce dopo il laboratorio, ma lo spazio libero si misura già prima. */
 let cursor: CursorHandle | null = null;
+let hand: HandChapter | null = null;
 const updateFreeArea = () => {
-  const free = measureFreeArea();
+  // Il capitolo 05 toglie in basso lo spazio del video dell'HUD, quando è acceso.
+  const base = measureFreeArea();
+  const free = hand ? hand.adjustFreeArea(base) : base;
   scene.setFrame(free);
   cursor?.setFreeArea(free);
   scene.setTextArea(measureTextArea());
@@ -66,6 +69,7 @@ ScrollTrigger.addEventListener('refresh', updateFreeArea);
 // quando, finita l'intro, compare la barra di scorrimento e il pannello si sposta.
 new ResizeObserver(updateFreeArea).observe(document.documentElement);
 const lab = initLab(app, scene, director, updateFreeArea);
+hand = initChapter05(app, scene, director, updateFreeArea);
 cursor = initCursor(scene, lab);
 updateFreeArea();
 

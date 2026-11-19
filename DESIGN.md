@@ -165,7 +165,7 @@ Dettagli tecnici:
 | **02 · Due segni** | Due blocchi. Entra q₂ = +2 µC (`q2Visible` 0 → 1), q₁ torna a +2 µC, r = 20 cm: coppia + +, linee che si evitano, punto neutro al centro, compaiono le due forze (`forces` 0 → 1), uguali e opposte. Poi q₂ passa a −2 µC: le linee collegano le cariche, le forze si invertono, il modulo resta uguale. | tutti e 4 i valori | — |
 | **03 · La legge** | Coppia **+2 / +2 µC** a 30 cm (stesso segno: le frecce in scala lineare puntano verso l'esterno e hanno spazio per crescere ×16; F e il grafico non cambiano, dipendono da \|q₁q₂\|). Riferimento d'inquadratura 0,355 m: contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita. **Il grafico segue la scena solo nel suo stato** (`arrowLinear = 1`): quando la scena va verso il laboratorio ma il grafico è ancora visibile, mostra 7,5 cm (o 30 cm se il grafico deve ancora arrivare), anche scorrendo veloce e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | — |
 | **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **3D** (parte di sbieco, yaw 35° e pitch 25°, così la tridimensionalità si vede subito; trascinando il vuoto si gira attorno) o **Sezione** (camera frontale, niente orbita, solo le linee nel piano z = 0, come una figura di un libro di testo: il campo è simmetrico attorno all'asse e la sezione ne mostra una fetta; passaggio con le copie ruotate che si richiudono sul piano e si dissolvono in ~400 ms, istantaneo con riduci movimento; il cursore "carica di prova" misura nel piano z = 0), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Colonna ritirata a 340 px su desktop, quindi spazio libero più largo: coppia di riferimento 16 cm, tetto 60%. L'inquadratura si riadatta anche durante il trascinamento: la carica non esce mai dallo spazio libero; se il cursore va oltre il bordo la carica si allontana e la camera si allarga. Slider con area utile di 36 px e cursore di 18 px; nessun testo sotto i 13 px. Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | — |
-| **05 · Le tue mani** | Finale HUD. Quando la webcam è accesa: distanza pollice–indice → r, altezza della mano → q₁. La scena reagisce in diretta. Video piccolo in un angolo con landmark, mirino sulla mano. Con la webcam spenta: stessi slider del 04. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | — |
+| **05 · Le tue mani** | Finale HUD (sezione sticky 170 svh, come il 04). Coppia +2/−2 µC a 16 cm, vista frontale. Con la webcam accesa la distanza pollice–indice → r (4–50 cm); q₁ e q₂ restano sugli slider. Video 240×180 in basso a sinistra dello spazio libero con punti della mano e mirino, linee tratteggiate dalle dita alle cariche. Con la webcam spenta, negata o su touch: gli slider q₁, q₂, r. Dettagli in §7. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | — |
 | **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |
 
 ### Parallax: la polvere di fondo
@@ -311,70 +311,67 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
   - valore mostrato uguale al calcolo di fisica;
   - (b) sulle cariche del laboratorio e (c) su pulsanti e slider.
 
-### Capitolo 05 · Le tue mani — PIANO (Fase D, da approvare)
+### Capitolo 05 · Le tue mani
 
 **Idea.** Le dita diventano lo strumento che allontana e avvicina le cariche: aprendo e chiudendo pollice e indice cambi r, e nel pannello vedi F cambiare come 1/r². Estetica HUD (riferimento `references/echo-*.png`: linee sottili, angoli a parentesi, monospace spaziato, monocromo grigio-azzurro), con i soli colori caldo e freddo per le cariche.
 
-**Struttura della sezione.** Come il laboratorio: alta ~170svh, contenuto sticky, `data-scene-hold`. Mentre è ferma lo scroll non guida la scena (`director.pause`): la guidano la mano o gli slider. Testo minimo: titolo parola per parola e due righe. Stato di partenza: +2/−2 µC a 16 cm, vista frontale (come la sezione, per leggere bene r), `pairMax` come nel laboratorio.
+**Struttura della sezione.** Come il laboratorio: alta 170 svh, contenuto sticky, `data-scene-hold`. Mentre è ferma (ScrollTrigger da `top top` a `bottom bottom`) lo scroll non guida la scena (`director.pause`): la guidano la mano o gli slider. Testo minimo: titolo parola per parola, due righe e la frase sulla privacy. Stato di partenza: +2/−2 µC a 16 cm, vista frontale (`camYaw` 0, `camPitch` 0, `section` 1, per leggere bene r), `frameRef` 0,16 m e `pairMax` 0,6 come nel laboratorio. Tra il laboratorio e il capitolo 05 c'è più vuoto (`#cap-04 { margin-bottom: 70svh }`, `.lab` 46 svh): il pannello del laboratorio è alto quasi quanto lo schermo a 720 px, e il passaggio della scena deve avere almeno 200 px (oggi 299 px a 1280×720, 533 a 1440×900, 815 a 375×812).
 
-**Che cosa controlla la mano.** Solo **r** (4–50 cm), con la distanza pollice–indice. Le cariche q₁ e q₂ restano sugli slider, sempre visibili. *Da decidere:* DESIGN.md prevedeva anche "altezza della mano → q₁"; propongo di toglierlo, perché due gesti insieme rendono il primo meno preciso e far passare q per lo zero con la mano è confuso. Se lo vuoi, lo aggiungo come seconda fase.
+**Che cosa controlla la mano.** Solo **r** (4–50 cm), con la distanza tra pollice e indice. Le cariche q₁ e q₂ restano sugli slider, sempre visibili. Mentre la mano guida r, lo slider di r la segue ma è disattivato. Nel pannello letture l'intestazione mostra `MANO`, oppure `MANUALE` con la webcam spenta o la mano persa.
 
 **Misura del gesto** (`src/hand/gesture.ts`, puro e testato):
 - Landmark di MediaPipe: 4 = punta del pollice, 8 = punta dell'indice, 0 = polso, 9 = base del dito medio.
-- **Apertura normalizzata** = |L4 − L8| / |L0 − L9|, sulle coordinate dell'immagine corrette per il rapporto d'aspetto del video (la profondità z non si usa, è rumorosa). Così il valore non cambia avvicinando la mano alla webcam: cambiano numeratore e denominatore insieme.
-- **Calibrazione** all'inizio (e con il pulsante "Ricalibra"): "Apri e chiudi le dita due volte", per circa 4 s. Si prendono il 5° e il 95° percentile dell'apertura, più robusti di minimo e massimo contro i salti. Se l'intervallo è troppo stretto (meno di 0,3) si chiede di ripetere.
-- **Mappatura:** r = 4 + (a − a_min)/(a_max − a_min) · 46 cm, con clamp a 4–50 cm. Le dita chiuse danno 4 cm, quelle aperte 50.
+- **Apertura normalizzata** = |L4 − L8| / |L0 − L9|, sulle coordinate dell'immagine, con x moltiplicata per il rapporto d'aspetto del video (la profondità z non si usa, è rumorosa). Avvicinando la mano alla webcam il valore non cambia, perché numeratore e denominatore crescono insieme.
+- **Calibrazione** alla prima accensione: "Apri e chiudi le dita due volte", per 4 s. Servono almeno 30 campioni. Si prendono il 5° e il 95° percentile dell'apertura, più robusti di minimo e massimo contro i salti. Se l'intervallo è più stretto di 0,3 si chiede di ripetere.
+- La calibrazione **resta in memoria per la sessione**: una variabile del modulo, niente localStorage. Rientrando nella sezione non va rifatta. Il link "Ricalibra" la rifà.
+- **Mappatura:** r = 4 + (a − a₅)/(a₉₅ − a₅) · 46 cm, con clamp a 4–50 cm. Le dita chiuse danno 4 cm, quelle aperte 50.
 
-**Anti-tremolio** (`src/hand/oneEuro.ts`, puro e testato). Filtro One Euro (Casiez et al., 2012) sull'apertura normalizzata, e sui punti disegnati nell'HUD. Fermo: taglio basso, niente tremolio. In movimento: taglio che sale con la velocità, poco ritardo. Parametri di partenza: `minCutoff` 1 Hz, `beta` 0,02, `dCutoff` 1 Hz, da tarare con una mano vera. Test: un gradino arriva entro un tempo dato, il rumore si riduce di almeno metà, e senza rumore l'uscita coincide con l'ingresso.
+**Anti-tremolio** (`src/hand/oneEuro.ts`, puro e testato). Filtro One Euro (Casiez et al., 2012) sull'apertura normalizzata. Da fermo il taglio è basso e non c'è tremolio; in movimento il taglio sale con la velocità e il ritardo è poco. Parametri: `minCutoff` 1,2 Hz, `beta` 0,3, `dCutoff` 1 Hz, tarati sul test del gradino (con i valori di partenza 1 / 0,02 la risposta impiegava 0,33 s). **Vanno ritoccati con una mano vera.** I punti disegnati nell'HUD sono quelli grezzi di MediaPipe; il mirino li ammorbidisce con il suo lerp. Test: il gradino arriva entro il tempo dato, il rumore si riduce di almeno metà, senza rumore l'uscita coincide con l'ingresso.
 
-**Mano persa.** Se la mano non c'è per più di 250 ms (o la confidenza è sotto 0,5), r si **congela** sull'ultimo valore e l'HUD scrive `MANO PERSA · r CONGELATO`. Quando la mano torna, il filtro riparte dal valore congelato, così r non salta.
+**Mano persa.** Se la mano manca per più di 250 ms, r si **congela** sull'ultimo valore e l'HUD scrive `MANO PERSA · r CONGELATO`; le linee verso le cariche si spengono. Quando la mano torna, il filtro riparte dal valore congelato, così r non salta.
 
 **Webcam, modello, privacy.**
-- Solo con il pulsante esplicito `[ ACCENDI LA WEBCAM ]`. Accanto, prima di premere: *"Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer."*
+- La webcam si accende solo con il pulsante esplicito `[ ACCENDI LA WEBCAM ]`. Accanto, prima di premere, c'è la frase *"Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer."*
 - **Prima di premere non si carica niente:** né MediaPipe, né il modello, né la webcam. Alla pressione:
-  1. si chiede la webcam (`getUserMedia`, 640×480, `facingMode: 'user'`);
-  2. nel frattempo si caricano con `import()` dinamico (un pezzo separato della build) il modulo e i file wasm, da `public/mediapipe/wasm/`, e il modello `public/mediapipe/hand_landmarker.task`, **serviti in locale dal progetto, nessun CDN**.
-- Video **specchiato** (CSS `scaleX(-1)`, e così anche i punti disegnati), 1 mano, `runningMode: 'VIDEO'`, delegato GPU con ripiego CPU.
-- Il ciclo di rilevamento gira **solo** mentre la sezione è ferma sullo schermo e la scheda è visibile, al ritmo dei frame del video (`requestVideoFrameCallback`, ~30 fps).
-- **All'uscita dalla sezione:** `track.stop()` su tutte le tracce, il video si stacca, il ciclo si ferma. Rientrando serve premere di nuovo il pulsante.
-- Il modello resta in memoria fino a quando si chiude la pagina, così la seconda accensione è immediata.
+  1. si chiede la webcam (`getUserMedia`, 640×480, `facingMode: 'user'`, niente audio);
+  2. poi si caricano con `import()` dinamico il modulo (un pezzo separato della build, ~154 kB), i file wasm da `public/mediapipe/wasm/` e il modello `public/mediapipe/hand_landmarker.task`. Tutto è **servito in locale dal progetto, nessun CDN**.
+- Il video è **specchiato** (CSS `scaleX(-1)`, e i punti si disegnano specchiati allo stesso modo). Impostazioni: 1 mano, `runningMode: 'VIDEO'`, delegato GPU con ripiego CPU.
+- Il ciclo di rilevamento gira **solo** mentre la sezione è ferma sullo schermo, al ritmo dei frame del video (`requestVideoFrameCallback`).
+- **All'uscita dalla sezione:** `track.stop()` su tutte le tracce, il video si stacca e il ciclo si ferma. Rientrando serve premere di nuovo il pulsante, che ora dice `[ RIACCENDI LA WEBCAM ]`.
+- Il modello resta in memoria finché la pagina è aperta, quindi la seconda accensione è immediata.
+- **File di MediaPipe:**
+  - il modello `hand_landmarker.task` (float16, versione 1, 7,8 MB) è nel repository, in `public/mediapipe/`, con `LICENSE` (Apache 2.0) e `README.md` (URL di provenienza, data, dimensione, SHA-256);
+  - i wasm non sono nel repository: li copia da `node_modules` lo script `npm run copy-mediapipe` (`scripts/copy-mediapipe.mjs`), lanciato da solo prima di `dev` e di `build`.
 
 **Ripieghi.**
-- **Webcam negata o assente** (`NotAllowedError`, `NotFoundError`, …): messaggio chiaro ("Webcam non disponibile: usa gli slider") e gli slider q₁, q₂ e r, gli stessi del laboratorio.
-- **Touch o sotto i 760 px:** il pulsante non c'è. Messaggio: *"Su questo dispositivo il riconoscimento della mano è disattivato: usa gli slider."*
-- **Modello che non si carica:** stesso messaggio della webcam assente, con il motivo.
+- **Webcam negata o assente** (`NotAllowedError`, `NotFoundError`, …): messaggio chiaro ("Webcam non autorizzata: usa gli slider…" / "Webcam non disponibile…"). Restano gli slider q₁, q₂ e r, come nel laboratorio, e il pulsante per riprovare.
+- **Touch o sotto i 760 px:** il pulsante non c'è. Il messaggio dice *"Su questo dispositivo il riconoscimento della mano è disattivato: usa gli slider."*
+- **Modello che non si carica:** messaggio *"Il riconoscimento della mano non si è caricato: usa gli slider."* Alla pressione successiva si riprova da capo.
 - **Riduci movimento:** l'HUD c'è, ma senza animazioni. Gli angoli a parentesi compaiono subito (A16 a 0 ms) e il mirino non insegue (A17 senza lerp).
 
 **HUD.**
-- **Il video:** piccolo (240 × 180 px su desktop) in basso a sinistra dello spazio libero, con quattro angoli a parentesi che si disegnano all'accensione (A16, 400 ms, ease-out). Sopra il video, su un canvas:
+- **Il video:** 240 × 180 px, in basso a sinistra dello spazio libero, con quattro angoli a parentesi che si disegnano all'accensione (A16, 400 ms, ease-out). Sopra il video, su un canvas:
   - i 21 punti della mano, piccoli;
-  - le ossa in linee da 1 px `--particle`;
-  - un **mirino** sulla mano (anello con tacche, come il cursore "carica di prova"), che segue la mano con lerp 0,35 (A17);
-  - etichette monospace 12 px `POLLICE` e `INDICE`.
-- **Collegamenti alla scena:** due linee sottili, tratteggiate 1 px, uniscono la punta del pollice alla carica 1 e la punta dell'indice alla carica 2. Partono dal punto del video e arrivano al centro della sferetta, nel colore della carica. Le linee sono ritagliate sullo spazio libero, quindi non passano mai sopra testo o pannello.
-- **Stato della mano:** una riga mono, per esempio `MANO · r 12,4 cm · apertura 0,62`, oppure `MANO PERSA · r CONGELATO`, oppure `CALIBRAZIONE · apri e chiudi le dita`.
-- **Fonte dei valori:** nel pannello letture l'intestazione mostra `MANO` o `MANUALE`.
-- **Spazio per il video:** quando l'HUD è acceso, lo spazio libero della scena si riduce in basso dell'altezza del video più un margine, così l'inquadratura non mette cariche e frecce sotto il video.
+  - le ossa, in linee da 1 px grigio-azzurre;
+  - un **mirino** sul palmo (anello con quattro tacche, come il cursore "carica di prova"), che segue la mano con lerp 0,35 (A17);
+  - le etichette monospace 12 px `POLLICE` e `INDICE`.
+- **Collegamenti alla scena:** due linee sottili tratteggiate da 1 px uniscono la punta del pollice alla carica 1 e la punta dell'indice alla carica 2. Partono dal punto sul video, arrivano al centro della sferetta e hanno il colore della carica. Sono ritagliate sullo spazio libero, quindi non passano mai sopra testo o pannello.
+- **Stato della mano:** una riga mono sotto il video, per esempio `MANO · r 12,4 cm · apertura 0,62`, `MANO PERSA · r CONGELATO` oppure `CALIBRAZIONE · apri e chiudi le dita · 40%`.
+- **Spazio per il video:** con l'HUD acceso, lo spazio libero della scena perde in basso l'altezza del video più 12 px, così l'inquadratura non mette cariche e frecce sotto il video.
 
 **Codice.**
-- `src/hand/oneEuro.ts`, `src/hand/gesture.ts` (puri, testati: filtro, apertura normalizzata, percentili della calibrazione, mappatura, congelamento).
-- `src/hand/tracker.ts` (webcam, MediaPipe, ciclo).
-- `src/hand/hud.ts` (video, canvas, linee).
-- `src/chapters/chapter05.ts` (markup e collegamento con scena e director).
-
-**Dipendenze da aggiungere (servono la rete e il tuo ok):**
-- `npm install @mediapipe/tasks-vision` (licenza Apache 2.0). I file wasm si copiano da `node_modules` in `public/mediapipe/wasm/` con uno script `npm run copy-mediapipe`, lanciato anche prima della build.
-- Il modello `hand_landmarker.task` (~7,5 MB, Apache 2.0) da scaricare una volta da Google (`storage.googleapis.com/mediapipe-models/…`) e mettere in `public/mediapipe/`. Si decide se tenerlo nel repository (7,5 MB) o scaricarlo con lo stesso script.
-- Una volta lì, il sito non chiede più niente a server esterni.
+- `src/hand/oneEuro.ts` e `src/hand/gesture.ts`: puri, con 12 test in `gesture.test.ts` (filtro, apertura normalizzata invariata scalando la mano e con il rapporto d'aspetto, percentili della calibrazione, mappatura con clamp, congelamento).
+- `src/hand/tracker.ts`: webcam, caricamento di MediaPipe e ciclo.
+- `src/hand/chapter05.ts`: markup, HUD (video, canvas, linee), collegamento con scena e director, riduzione dello spazio libero.
+- `src/hand/hand.css`.
 
 **Verifica.**
-- **Test unitari:** One Euro, apertura normalizzata (invariata scalando la mano), calibrazione, mappatura, congelamento.
 - **Chrome automatico con webcam finta** (`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`):
-  - prima del pulsante nessuna richiesta di rete per MediaPipe o il modello, e nessuna webcam aperta;
-  - dopo il pulsante le richieste vanno solo a `localhost`;
-  - uscendo dalla sezione tutte le tracce passano a `ended`;
-  - con il permesso negato compaiono gli slider;
-  - a 375 px compare il messaggio per touch e mobile.
+  - prima del pulsante: nessuna richiesta di rete per MediaPipe o per il modello, nessuna webcam aperta;
+  - dopo il pulsante: le richieste vanno solo a `localhost`;
+  - uscendo dalla sezione: tutte le tracce passano a `ended`;
+  - con il permesso negato: compaiono gli slider;
+  - a 375 px: compare il messaggio per touch e mobile.
 - **Con una mano vera:** solo tu. La webcam finta non mostra una mano, quindi riconoscimento, calibrazione e anti-tremolio si provano a mano.
 
 ## 8. Cosa cambia nel codice esistente
@@ -392,8 +389,8 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 
 | Fase | Contenuto |
 |---|---|
-| **A** | Intro + capitolo 01 + scena fissa (cariche e linee a particelle, pannello letture, parole giganti) ← *prossimo passo* |
-| **B** | Capitoli 02–03 |
-| **C** | Capitolo 04 laboratorio (assorbe la 2D e il 3D) |
-| **D** | Capitolo 05 hand tracking HUD |
-| **E** | Epilogo, accessibilità, prestazioni, deploy |
+| **A** | Intro + capitolo 01 + scena fissa (cariche e linee a particelle, pannello letture) ✓ |
+| **B** | Capitoli 02–03 ✓ |
+| **C** | Capitolo 04 laboratorio (assorbe la 2D e il 3D) ✓ |
+| **D** | Capitolo 05 hand tracking HUD ✓ |
+| **E** | Epilogo, accessibilità, prestazioni, deploy ← *prossimo passo* |

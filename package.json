@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "copy-mediapipe": "node scripts/copy-mediapipe.mjs",
+    "predev": "npm run copy-mediapipe",
+    "prebuild": "npm run copy-mediapipe"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
@@ -21,6 +24,7 @@
   "dependencies": {
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@mediapipe/tasks-vision": "^1.2.3",
     "gsap": "^3.15.1",
     "lenis": "^1.3.27",
     "three": "^0.187.0"
