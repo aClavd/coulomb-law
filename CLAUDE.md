@@ -25,7 +25,9 @@ Sito educativo in italiano sulla forza di Coulomb tra due cariche puntiformi. Co
 src/
   physics/   modulo puro: NESSUNA dipendenza da DOM, canvas, Three.js o GSAP
   scene/     scena fissa: state.ts (stato + keyframe, puro e testato), scene.ts (Three.js),
-             fieldFlow.ts (particelle lungo le linee), director.ts (scroll → stato), fallback2d.ts
+             fieldFlow.ts (particelle lungo le linee, log|E| e velocità per particella), director.ts (scroll → stato),
+             look.ts (valori della grafica scelti nel lookdev), post.ts (bloom, ACES, sRGB, fondo),
+             budget.ts (conteggio dei punti, testato), shaders.ts, fallback2d.ts
   chapters/  titolo, capitoli 01–03 ed epilogo (markup + reveal); data-scene='{…}' = keyframe della scena
   intro/     intro con frasi, barra e pulsante Entra
   ui/        pannello letture, indicatore di capitolo, cursore, slider accessibili (range.ts)
@@ -59,20 +61,21 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Stagger: 60–100 ms tra elementi.
 - Animare solo `transform` e `opacity` (unica eccezione: `filter: blur` della comparsa parola per parola dei titoli, meno di un secondo, poi tolto).
 - Regole del movimento (DESIGN.md §6): un movimento non inverte mai direzione; titoli dei capitoli parola per parola (da sfocata a nitida, salita 8–12 px, 60–90 ms tra le parole); nei passaggi ease-out e mai un momento del tutto fermo tra due movimenti grandi.
-- `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei, intro statica, scena senza flusso/respiro che salta allo stato del capitolo.
-- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k particelle desktop, ≤ 8k mobile, DPR ≤ 1,5.
+- `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei, intro statica, scena senza flusso/respiro/scie/impulso che salta allo stato del capitolo; niente onda e spostamenti immediati.
+- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k punti desktop, ≤ 8k mobile, frecce comprese (`budget.ts`), DPR ≤ 1,5.
 - L'hand tracking gira SOLO quando la sua sezione è visibile; la webcam si attiva SOLO con un pulsante esplicito, mai in automatico, e si spegne (track.stop()) quando si esce dalla sezione.
 - Fallback mouse/slider se la webcam è negata o non disponibile; su mobile hand tracking disattivato con messaggio.
 - Cursore "carica di prova" (`src/ui/cursor.ts`, misura in `src/scene/probe.ts`): solo con `(hover: hover) and (pointer: fine)`, su touch niente. Misura E con `fieldAt` sul piano delle cariche; "E ≈ 0" con il rapporto di cancellazione |E_tot|/Σ|E_i| < 0,03; dentro una sferetta "E = 0 · dentro il conduttore". Il punto centrale segue il mouse senza ritardo (solo l'anello insegue, mai con riduci movimento). Mai sopra testo o pannello: lì cursore di sistema. È lo stesso strumento della sonda luminosa.
 
 ## Design (dettagli in DESIGN.md)
 - Fondo blu notte quasi nero; colori da `src/theme.ts`: SOLO caldo = positivo, freddo = negativo; tutto il resto in grigi-blu.
+- Grafica della scena (DESIGN.md §4 "Luce e materia"): valori in `src/scene/look.ts`, scelti in `/lookdev.html`. La scena è in luce lineare con bloom selettivo, ACES e conversione sRGB (`post.ts`): i colori sullo schermo sono quelli di `theme.ts`. Per cambiare un valore si prova prima nel lookdev.
 - Due livelli tipografici: serif editoriale (titoli, testo, formule) e monospace (etichette, numeri, HUD).
 - VIETATO: gradienti decorativi, glassmorphism, card in griglia, icone decorative, emoji, ombre.
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (162 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (165 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
@@ -89,10 +92,11 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
      5. **Fronte d'onda:** quando una carica cambia, un guscio sottile e luminoso si allarga dalla carica (la modifica del campo si propaga a velocità finita). Velocità e luminosità regolabili.
      6. **Tone mapping ACES** e un pulsante "copia valori" che stampa la configurazione in JSON.
 
-     **Stato:** pagina fatta (`npm run dev` → `/lookdev.html`; verifica `scripts/verify/lookdev.mjs`). Il punto 5 è stato rifatto: onda fisica quando q₂ si sposta (pulsanti ±5 cm, spola ogni 4 s, c′ ≈ 35 cm/s, durata regolabile, luce sulla piega ∝ |E_rad|/|E|); ritraccia solo le linee visibili, ~1,3 ms. Si aspettano i valori dall'utente. Nel sito l'onda andrà solo dove le cariche si spostano davvero: i passaggi del cap. 03 (30 → 15 → 7,5 cm) e il trascinamento nel laboratorio. Per ora solo lookdev. Frecce e letture nella lookdev: forza su ogni carica dal campo di Liénard–Wiechert dell'altra nel punto in cui si trova (cambia quando arriva il fronte); se si sposta una sola carica F₁ ≠ −F₂ e il pannello lo dice ("in transito: la quantità di moto mancante è nel campo"); nel cap. 03 le cariche si muovono in modo speculare, quindi F₁ = −F₂ sempre, ma il valore è in ritardo su Coulomb con r attuale.
+     **Portato nel sito a fasi** (chieste dall'utente, un commit per fase, verifica alle tre dimensioni): **fase 1 luce e materia fatta**; fase 2 onda nel cap. 03; fase 3 onda nel laboratorio; fase 4 testi ("luce rallentata di circa …", riga nell'epilogo) e pulizia (via `src/lookdev/lookFlow.ts`, la pagina lookdev resta).
+     **Stato del lookdev:** pagina fatta (`npm run dev` → `/lookdev.html`; verifica `scripts/verify/lookdev.mjs`). Il punto 5 è stato rifatto: onda fisica quando q₂ si sposta (pulsanti ±5 cm, spola ogni 4 s, c′ ≈ 35 cm/s, durata regolabile, luce sulla piega ∝ |E_rad|/|E|); ritraccia solo le linee visibili, ~1,3 ms. Si aspettano i valori dall'utente. Nel sito l'onda andrà solo dove le cariche si spostano davvero: i passaggi del cap. 03 (30 → 15 → 7,5 cm) e il trascinamento nel laboratorio. Per ora solo lookdev. Frecce e letture nella lookdev: forza su ogni carica dal campo di Liénard–Wiechert dell'altra nel punto in cui si trova (cambia quando arriva il fronte); se si sposta una sola carica F₁ ≠ −F₂ e il pannello lo dice ("in transito: la quantità di moto mancante è nel campo"); nel cap. 03 le cariche si muovono in modo speculare, quindi F₁ = −F₂ sempre, ma il valore è in ritardo su Coulomb con r attuale.
      **Preferenze dell'utente per il sito (onda):**
-     - **Cap. 03:** lo spostamento parte nel vuoto tra i blocchi e dura un tempo fisso (1–1,5 s), invece di seguire lo scroll.
-     - **Laboratorio:** la carica segue il mouse con velocità massima 0,8·c′ (serve una storia campionata: oggi `Trajectory` ha solo spostamenti smoothstep).
+     - **Cap. 03:** lo spostamento parte nel vuoto tra i blocchi e dura un tempo fisso, 1,2 s, con c′ = 70 cm/s (picco della forza ~×1,08), invece di seguire lo scroll.
+     - **Laboratorio:** c′ = 35 cm/s, durata 1,05 s; la carica trascinata segue il mouse con velocità massima 0,8·c′ (serve una storia campionata: oggi `Trajectory` ha solo spostamenti smoothstep). Frecce e pannello da Liénard–Wiechert, riga "in transito"; moto libero: onda finché v < 0,8·c′, poi si spegne in dissolvenza e il pannello scrive "troppo veloce per la luce rallentata"; suggerimento "La forza non arriva subito: aspetta che la raggiunga il fronte".
      - **Moto libero:** da decidere quando ci arriviamo.
      - Da tenere presente: con la luce rallentata il campo davanti a una carica in moto è più intenso (fino a (1+β)/(1−β)), quindi durante il passaggio F supera il valore finale: nel cap. 03 con c′ = 35 cm/s il picco è ×1,4 con 1 s e ×1,2 con 1,5 s (×1,08 con c′ = 70 cm/s e 1,2 s). Le etichette ×4 / ×16 lo mostrerebbero.
      Vincoli: budget di particelle (≤ 20k desktop, ≤ 8k mobile, punti delle scie compresi) e DPR ≤ 1,5. Misurare i ms per frame con tutto acceso (GPU vera, come `perf.mjs`). Con riduci movimento niente scie e niente fronte d'onda. Colori sempre da `src/theme.ts`: caldo = positivo, freddo = negativo. **Non toccare il sito** (`src/scene/`, capitoli, DESIGN.md §4) finché l'utente non manda i valori scelti con "copia valori". Solo dopo si portano nella scena, si aggiornano DESIGN.md §4 e i test, e si rifà la regressione.

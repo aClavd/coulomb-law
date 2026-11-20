@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { fromMicroCoulomb, inductionCoefficient } from '../physics';
 import { COLORS } from '../theme';
-import { FieldFlow, WORLD } from './fieldFlow';
+import { FieldFlow, MAX_SPEED, WORLD } from './fieldFlow';
 import {
   GHOST_HALF,
   HEAD_ANGLE,
@@ -23,7 +23,10 @@ import {
 } from './framing';
 import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } from './state';
 import { probeAt as probeMeasure, type ProbeResult } from './probe';
-import { flowVertex, pointFragment, pointVertex, shellFragment, shellVertex } from './shaders';
+import { flowFragment, flowVertex, pointFragment, pointVertex, shellFragment, shellVertex } from './shaders';
+import { createPost } from './post';
+import { LOOK } from './look';
+import { ARROW, DUST_POINTS, FLOW, SHELL_POINTS } from './budget';
 import { mountFallback2D } from './fallback2d';
 
 /** Etichetta di una freccia sullo schermo (px CSS). */
@@ -73,19 +76,11 @@ export interface SceneHandle {
 }
 
 const MOBILE = 760;
-/**
- * Punti per sferetta. Budget (CLAUDE.md): desktop 2×3000 + ~13,3k sulle linee (392 linee × 34) + 320 ≈ 19,6k;
- * mobile 2×1100 + ~5,5k (308 × 18) + 160 ≈ 7,9k. Le linee includono i semi della sola vista sezione.
- */
-const SHELL_POINTS = { desktop: 3000, mobile: 1100 };
+// Punti: budget.ts (≤ 20k desktop, ≤ 8k mobile, frecce comprese; test in fieldFlow.test.ts).
 /** Frazione dei punti accesa per µC (densità media): a 5 µC il 60% dei punti di carica. */
 const SURFACE_DENSITY = 0.12;
 /** Punti che disegnano sempre la sferetta di metallo (grigi, tenui), anche scarica. */
 const METAL_FRACTION = 0.1;
-const FLOW = {
-  desktop: { perLine: 34, copies: 8 },
-  mobile: { perLine: 18, copies: 6 },
-};
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;
 const REACH_SPAN = 8;
@@ -131,7 +126,20 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const rig = new THREE.Group();
   scene.add(rig);
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+  // Bloom, tone mapping ACES, conversione sRGB e fondo (post.ts).
+  const post = createPost(renderer, scene, camera, mobile);
+  const gl = renderer.getContext();
+  const pointMax = (gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array)[1] ?? 64;
 
+  // Profondità e sfocatura (look.ts): fuoco sul piano delle cariche, aggiornato a ogni frame.
+  const depthU = {
+    uFocus: { value: 10 },
+    uDepthSize: { value: LOOK.depth.size },
+    uDepthBright: { value: LOOK.depth.light },
+    uDofRange: { value: LOOK.depth.range },
+    uDofPx: { value: LOOK.depth.blurPx },
+    uDofEnergy: { value: LOOK.depth.keepLight },
+  };
   const uScale = { value: 1 };
   const uMinSize = { value: 1 };
   const uTime = { value: 0 };
@@ -213,6 +221,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uScatterScale,
         uDensity: { value: SURFACE_DENSITY },
         uMetalFrac: { value: METAL_FRACTION },
+        uGain: { value: LOOK.scene.chargeLight },
+        ...depthU,
         uColorPos: { value: warm.clone() },
         uColorNeg: { value: cold.clone() },
         uColorMetal: { value: neutral.clone() },
@@ -238,7 +248,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const flowAlpha = new THREE.BufferAttribute(flow.alphas, 1).setUsage(THREE.DynamicDrawUsage);
   flowGeo.setAttribute('position', flowPos);
   flowGeo.setAttribute('aAlpha', flowAlpha);
-  flowGeo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(flow.alphas.length).fill(0.04), 1));
+  const flowLogE = new THREE.BufferAttribute(flow.logE, 1).setUsage(THREE.DynamicDrawUsage);
+  const flowVel = new THREE.BufferAttribute(flow.vel, 3).setUsage(THREE.DynamicDrawUsage);
+  flowGeo.setAttribute('aLogE', flowLogE);
+  flowGeo.setAttribute('aVel', flowVel);
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
   flowGeo.setDrawRange(0, flow.count);
   const flowUniforms = {
@@ -249,13 +262,32 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uPull: { value: 0.12 },
     uColor: { value: new THREE.Color(COLORS.particle) },
     uOpacity: { value: 0 },
+    // Luce e grandezza ∝ log|E| (look.ts).
+    uEMin: { value: LOOK.intensity.eMin },
+    uEMax: { value: LOOK.intensity.eMax },
+    uCurve: { value: LOOK.intensity.curve },
+    uBMin: { value: LOOK.intensity.lightMin },
+    uBMax: { value: LOOK.intensity.lightMax },
+    uSMin: { value: LOOK.intensity.sizeMin },
+    uSMax: { value: LOOK.intensity.sizeMax },
+    uGain: { value: LOOK.scene.fieldLight },
+    // Scie a cometa: durata aggiornata a ogni frame (0 con movimento ridotto).
+    uTrailT: { value: 0 },
+    uTrailMax: { value: LOOK.trails.maxPx },
+    uTrailExp: { value: LOOK.trails.speedExp },
+    uTrailVRef: { value: MAX_SPEED },
+    uPointMax: { value: pointMax },
+    uTrailGain: { value: LOOK.trails.tailLight },
+    uTrailFall: { value: LOOK.trails.falloff },
+    uTrailWidth: { value: LOOK.trails.width },
+    ...depthU,
   };
   rig.add(
     new THREE.Points(
       flowGeo,
       new THREE.ShaderMaterial({
         vertexShader: flowVertex,
-        fragmentShader: pointFragment,
+        fragmentShader: flowFragment,
         uniforms: flowUniforms,
         transparent: true,
         depthWrite: false,
@@ -269,10 +301,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // Fatte di punti come il resto della scena. Partono dal centro della carica
   // su cui agiscono e puntano nel verso della forza (geometria in framing.ts);
   // il tratto dentro il guscio è attenuato.
-  const SHAFT = 72;
-  const HEAD = 12;
+  const SHAFT = ARROW.shaft;
+  const HEAD = ARROW.head;
   const ARROW_N = SHAFT + 2 * HEAD;
-  const GHOST_N = 14;
+  const GHOST_N = ARROW.ghost;
   const makeArrow = (n = ARROW_N, size = 0.036) => {
     const pos = new Float32Array(n * 3);
     const alpha = new Float32Array(n);
@@ -283,7 +315,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     geo.setAttribute('aAlpha', aAttr);
     geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
-    const uniforms = { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uNoShift, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
+    const uniforms = { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uNoShift, ...depthU, uColor: { value: new THREE.Color() }, uOpacity: { value: 0 } };
     rig.add(
       new THREE.Points(
         geo,
@@ -347,7 +379,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
   // ── Polvere: punti lontani e fermi che danno profondità ─────────────────
   {
-    const n = mobile ? 160 : 320;
+    const n = mobile ? DUST_POINTS.mobile : DUST_POINTS.desktop;
     const pos = new Float32Array(n * 3);
     const size = new Float32Array(n);
     const alpha = new Float32Array(n);
@@ -370,7 +402,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         new THREE.ShaderMaterial({
           vertexShader: pointVertex,
           fragmentShader: pointFragment,
-          uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uDustShift, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
+          uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uDustShift, ...depthU, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
           transparent: true,
           depthWrite: false,
           depthTest: false,
@@ -398,13 +430,16 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
+    post.setSize(w, h, dpr);
     camera.aspect = w / h;
     // Lo spostamento dell'immagine (setViewOffset) lo decide l'inquadratura a ogni frame.
     camera.updateProjectionMatrix();
     if (!frameSet) freeArea = freeAreaTarget = defaultFrame(w, h);
     uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     uMinSize.value = 1.2 * dpr;
-    uMaxSize.value = 7 * dpr;
+    uMaxSize.value = LOOK.intensity.maxPx * dpr;
+    flowUniforms.uTrailMax.value = LOOK.trails.maxPx * dpr;
+    depthU.uDofPx.value = LOOK.depth.blurPx * dpr;
     uShellMaxSize.value = 14 * dpr;
     uViewport.value.set(w * dpr, h * dpr);
     uProbeRadius.value = PROBE_RADIUS * dpr;
@@ -559,6 +594,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     camera.lookAt(fit.cx, 0, 0);
     camera.setViewOffset(width, height, fit.offX, fit.offY, width, height);
     flowUniforms.uNear.value = fit.dist;
+    depthU.uFocus.value = fit.dist + LOOK.depth.focus;
+    // Scie: dove la scena è ingrandita più del riferimento (cap. 02 a 1440×900) la
+    // durata si accorcia più che in proporzione (look.ts), così nel cap. 01 non arrivano tutte al tetto.
+    const pxPerUnit = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / fit.dist;
+    flowUniforms.uTrailT.value = reduced ? 0 : LOOK.trails.duration * Math.min(1, LOOK.trails.pxPerUnitRef / pxPerUnit) ** LOOK.trails.zoomExp;
     uScatterScale.value = fit.dist / 9;
     camera.updateProjectionMatrix();
   };
@@ -607,13 +647,15 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         dt: reduced ? 0 : dt,
         time: uTime.value,
         reach: REACH_MIN + REACH_SPAN * shown.reach,
-        ping: !reduced,
+        ping: reduced ? 0 : LOOK.scene.pulse,
         snap: reduced,
         section: shown.section,
       });
       flowPos.needsUpdate = true;
       flowAlpha.needsUpdate = true;
-      renderer.render(scene, camera);
+      flowLogE.needsUpdate = true;
+      flowVel.needsUpdate = true;
+      post.render();
       if (frameListeners.length) {
         const labels = arrowLabels(shown);
         for (const cb of frameListeners) cb(labels);

@@ -21,7 +21,7 @@ Solo due colori "veri": caldo = carica positiva, freddo = carica negativa. Tutto
 
 | Token | Valore | Uso |
 |---|---|---|
-| `--bg` | `#050913` | fondo pagina e scena WebGL (clear color) |
+| `--bg` | `#050913` | fondo pagina; la luce della scena si somma a questo fondo dopo la conversione sRGB |
 | `--bg-raised` | `#0a0f1c` | fondo pieno del pannello letture e dell'intro (opaco, niente blur) |
 | `--line` | `#1c2333` | filetti, bordi del pannello, griglie |
 | `--line-strong` | `#2c3548` | bordi attivi, barra intro (traccia) |
@@ -36,7 +36,8 @@ Solo due colori "veri": caldo = carica positiva, freddo = carica negativa. Tutto
 
 Regole:
 - Niente gradienti decorativi, glassmorphism, ombre, card, icone decorative, emoji.
-- Il bagliore delle particelle è luce (additive blending nello shader), non un gradiente CSS.
+- Il bagliore delle particelle è luce (additive blending nello shader, più il bloom sulle parti luminose), non un gradiente CSS.
+- **I colori della scena sono quelli di questa tabella.** La scena lavora in luce lineare e alla fine converte in sRGB (post.ts): una sferetta positiva ha sullo schermo lo stesso `#ff6b4a` delle etichette, dei valori del pannello e del testo. Prima della grafica del lookdev la conversione mancava e le sferette apparivano più cupe e sature del CSS.
 - Un elemento è colorato solo se rappresenta una carica (o una grandezza col segno di una carica, es. il valore di q₁).
 
 ## 2. Tipografia (due livelli)
@@ -136,14 +137,14 @@ SceneState = { q1, q2 (µC), x1, x2 (m, sull'asse x), q2Visible (0..1), camYaw, 
 | Elemento | Resa |
 |---|---|
 | Carica | **Sferetta conduttrice nel vuoto**, non una particella (Coulomb, nel 1785, usava invece palline leggere di midollo di sambuco, con cariche molto più piccole dei nostri µC: il testo del capitolo 01 non dice che fossero uguali). Raggio **fisso e uguale per tutte**: 1,75 cm (`SPHERE_RADIUS`), < r_min/2 = 2 cm, quindi due sferette non si toccano mai. Punti **solo sulla superficie** (spirale di Fibonacci; desktop 3.000, mobile 1.100 per sferetta), niente nucleo, niente respiro. Il valore di \|q\| si legge dalla **densità superficiale**: il 10% dei punti disegna sempre il metallo (grigio tenue, anche scarica); gli altri si accendono nel colore del segno con densità 0,12·\|q\|·(1 + a·cos θ) (µC), quindi punti accesi e luce totale ∝ \|q\|. **Induzione** (`src/physics/induction.ts`, testato): a = −3·(q′/q)·(R/r)², θ dalla direzione dell'altra carica; a > 0 con segni opposti (la carica si addensa verso l'altra), a < 0 con segni uguali; con cariche uguali in modulo \|a\| ≈ 0,01 a 30 cm e ≈ 0,57 a 4 cm; limitato a ±0,9 (densità positiva ovunque). Al centro un punto piccolo segna la carica: da lì partono le frecce. Le forze restano quelle di Coulomb tra cariche puntiformi (correzioni di ordine (R/r)²) |
-| Linee di campo | calcolate con `traceFieldLines` nel piano z = 0 e **ruotate attorno all'asse delle cariche** (il campo di due cariche ha simmetria assiale, quindi è fisicamente corretto in 3D); su ogni linea scorrono particelle `--particle` nel verso di **E** (da + a −), velocità ∝ log\|E\| |
+| Linee di campo | calcolate con `traceFieldLines` nel piano z = 0 e **ruotate attorno all'asse delle cariche** (il campo di due cariche ha simmetria assiale, quindi è fisicamente corretto in 3D); su ogni linea scorrono particelle `--particle` nel verso di **E** (da + a −), velocità ∝ log\|E\|; luce, grandezza e scia a cometa dipendono da log\|E\| (vedi "Luce e materia") |
 | Polvere | ~300 punti sparsi lontani, statici, 1–2 px, `--particle` al 30%: danno profondità (Quantum) |
 | Forze | dal capitolo 02: due frecce fatte di punti, nel colore della carica su cui agiscono. **Partono dal centro della carica e puntano nel verso della forza** (repulsione: verso l'esterno; attrazione: verso l'altra carica, con la punta che si ferma prima del suo guscio). Il tratto dentro il guscio è attenuato al 30%. Conta la parte che sporge dal guscio: **scala logaritmica** (0,01–30 N → sporgenza da 0,09 a 0,30 unità, < 2 raggi) ovunque tranne il capitolo 03, dove la scala è **lineare** (sporgenza proporzionale a F: 0,08 unità a 30 cm, poi ×4 e ×16), con un **segno fantasma** grigio alla lunghezza di 30 cm (`arrowLinear` nello stato, rispetta i plateau). Sopra la punta di ciascuna freccia (più in alto della sferetta, allineata alla punta verso l'interno) un'**etichetta** monospace 12 px nel colore della carica: `×1` a 30 cm, `×4` a 15 cm, `×16` a 7,5 cm (F / F(30 cm), dallo stato mostrato: cambia solo nei vuoti tra i blocchi, dove passa per valori come `×2,4`). Così restano dentro l'ingombro orizzontale di cariche e frecce e non toccano testo, pannello né cariche (verificato a 1440×900, 1280×720, 375×812). Sono `aria-hidden`: lo stesso valore è scritto sotto il grafico. Una luce scorre verso la punta. I numeri mostrati restano quelli reali (`src/scene/framing.ts`, `arrowSpans`, testato) |
 | Cursore | solo mouse, da 760 px in su, movimento consentito: la camera gira attorno alle cariche seguendo il cursore (±25° in orizzontale, ±15° in verticale, smorzata): le cariche restano ferme al centro e cambia la prospettiva, e le particelle del campo entro ~110 px si illuminano (sonda). Non cambia lo stato né le letture |
 
 Dettagli tecnici:
 - `THREE.Points` con shader proprio: disco morbido, additive blending, `depthWrite: false`.
-- Budget particelle: ≤ 20.000 su desktop e ≤ 8.000 su mobile; DPR max 1,5. Oggi: desktop 2 × 3.000 (sferette) + 392 linee × 34 ≈ 13.300 + 320 (polvere) ≈ 19.600; mobile 2 × 1.100 + 308 × 18 ≈ 5.500 + 160 ≈ 7.900 (verificato in un test).
+- Budget punti: ≤ 20.000 su desktop e ≤ 8.000 su mobile, **frecce comprese** (`src/scene/budget.ts`, verificato in un test); DPR max 1,5. Oggi: desktop 2 × 3.000 (sferette) + 13.328 (campo: 392 posti × 34) + 320 (polvere) + 222 (frecce, fantasmi e centri) = 19.870; mobile 2 × 1.000 + 5.616 (312 × 18) + 160 + 222 = 7.998. Le sferette su mobile sono passate da 1.100 a 1.000 punti per far stare le frecce nel budget. Le scie non aggiungono punti.
 - **Dietro il testo** (desktop: la colonna a sinistra; mobile: la metà bassa) le particelle del campo e la polvere scendono al 30% di luminosità e all'80% di dimensione, con 30 px di bordo sfumato (`measureTextArea` → `uTextRect` negli shader). Cariche e frecce non ci passano mai (stanno nello spazio libero).
 - **Barra letture su mobile:** colonne su misura dei valori (q 0,9 · q 0,9 · r 0,8 · F 1,4): `8,99 × 10⁻¹ N` sta intero anche a 360 px.
 - **Il flusso è una visualizzazione:** le particelle che scorrono lungo le linee mostrano verso e intensità del campo; nel campo non si muove niente, e il testo del capitolo 01 lo dice.
@@ -154,6 +155,22 @@ Dettagli tecnici:
 - **Propagazione del campo** (`reach` nello stato): sul titolo il campo è solo un alone attorno alla carica; al primo blocco del capitolo 01 il fronte si allarga fino a riempire la scena (smorzamento lento, 1,6/s). **Impulso** ("ping" dello strumento): ogni 6 s una banda più luminosa corre lungo le linee dalla carica verso l'esterno. Entrambi assenti con riduci movimento (campo pieno, fermo).
 - Il render si mette in pausa con la scheda nascosta.
 - **Senza WebGL:** fallback Canvas 2D statico con le linee di campo. Il testo e il pannello funzionano uguale.
+
+### Luce e materia (valori scelti in `/lookdev.html`, in `src/scene/look.ts`)
+
+La scena è disegnata in luce lineare (HDR, buffer a mezza precisione) e poi passa per un'uscita sola (`src/scene/post.ts`): bloom → tone mapping ACES (esposizione 0,9) → conversione sRGB → somma al fondo `#050913`, come se il canvas fosse trasparente sopra la pagina.
+
+| Effetto | Come funziona | Valori |
+|---|---|---|
+| **Intensità ∝ \|E\|** | Luce e grandezza delle particelle di campo da log₁₀\|E\| (N/C), calcolato in `FieldFlow` per ogni particella: t = ((log\|E\| − 4,2) / 3,2)^1,8, poi da min a max. Vicino alla carica il campo è fortissimo e si vede: lontano il campo è tenue (luce lontano/vicino ≈ 3–6%, misurata sulle schermate) | luce 0,025 → 1,5; grandezza 0,03 → 0,045 unità; tetto 5 px CSS; luce del campo ×1 |
+| **Sferette** | I punti di carica (non quelli di metallo) hanno luce ×2,2: superano la soglia del bloom e brillano nel colore del segno | ×2,2 |
+| **Bloom selettivo** | `UnrealBloomPass` con soglia sulla luce lineare: emana luce solo ciò che è luminoso (sferette, campo vicino alle cariche, frecce). Parte da metà risoluzione su desktop, da un quarto su mobile | desktop soglia 0,8, intensità 0,7, raggio 0,4; mobile 0,8 / 0,55 / 0,3 |
+| **Profondità** | Grandezza e luce ∝ (fuoco / distanza)^k; il fuoco è il piano delle cariche. I punti lontani dal fuoco si sfocano: si allargano del cerchio di confusione e diventano più tenui e morbidi (nello shader, niente post-processing). Le cariche stanno sul piano di fuoco e restano nitide. Sul telefono, con 5 px, le particelle lontane restano visibili (dischi morbidi a circa metà luce) | k = 0,5 (grandezza), 1 (luce); sfocatura piena a 3 unità dal fuoco, fino a 5 px CSS; luce conservata al 60% |
+| **Scie a cometa** | Ogni particella di campo è un'unica forma: parte dalla testa con la sua larghezza e la sua luce, si assottiglia e sfuma verso la coda (nessun pallino separato). Lunghezza = v · 0,12 s · (v / v_max)², tetto 22 px CSS: lontano dalle cariche (campo debole, particelle lente) quasi puntini, vicino strisce. Dove la scena è ingrandita più del cap. 02 a 1440×900 (277 px CSS per unità) la durata si accorcia di (277 / px per unità)^1,5: nel cap. 01, che inquadra solo campo intenso, le scie non arrivano tutte al tetto. Nessun punto in più | coda: luce finale 0,5, caduta 1,2, larghezza finale 0,5 |
+| **Impulso** | Ogni 6 s una banda più luminosa corre lungo le linee | 0,7 (era 1,5: con la conversione sRGB sbiancava le cariche) |
+| **NaN** | Un pixel non valido, sfocato dal bloom, annerirebbe lo schermo: il filtro di luminosità del bloom e l'uscita scartano NaN e infiniti; negli shader le basi di `pow()` sono sempre ≥ 0 | — |
+
+Con riduci movimento: niente scie (durata 0) e niente impulso; bloom, intensità e profondità restano (non sono movimento).
 
 ### La scena capitolo per capitolo
 
@@ -411,6 +428,7 @@ Misure su Chrome headless con la GPU vera (Apple M1, ANGLE Metal), sulla build d
 - **Scroll di tutta la pagina** a 1440×900 DPR 2, con la rotella (passa da Lenis): 60 fps, p95 16,8 ms, 0,4% dei frame sopra i 25 ms, nessun task lungo. A 375×812 DPR 3: 60 fps, nessun frame lento.
 - **Laboratorio con le cariche libere** (il caso peggiore: le linee si ritracciano a ogni frame): 9,4 ms per frame di thread principale prima, **4,3 ms** dopo il passo adattivo del tracciamento (`maxStep` in `traceFieldLines`: lontano dalle cariche il passo cresce fino a 2 cm). Tracciare costa da 2 a 4 volte meno e le linee restano entro 1,5 mm da quelle a passo fisso (test). |E| lungo le linee si calcola senza allocare (`fieldMagnitudeXY`).
 - **Buffer della scena:** misurato sul canvas, non sulla finestra, e ricalcolato con un ResizeObserver. Con una barra di scorrimento classica il buffer era più largo del canvas (DPR effettivo 1,52 invece di 1,5, immagine schiacciata dell'1%).
+- **Dopo la grafica del lookdev (fase 1: bloom, ACES/sRGB, profondità, comete)**, stessa misura sulla build: 1440×900 DPR 2, scroll di tutta la pagina a 60 fps, p95 16,7 ms, 0,1% dei frame sopra i 25 ms, nessun task lungo; laboratorio con le cariche libere e scena ferma a 60 fps senza frame lenti. 375×812 DPR 3: 60 fps, nessun frame lento. Codice del sito 97 kB (36 kB compresso), Three.js con i passaggi del bloom 547 kB (135 kB). Nella lookdev, senza vsync, il frame intero costa ~6 ms su desktop e ~2 ms alla risoluzione di un telefono (GPU Apple M1).
 - **Limite della misura:** con la CPU rallentata 4× (per simulare un telefono) Chrome produce frame da 33 ms anche quando il thread principale è fermo al 75%. Quel numero dice poco: per i telefoni serve una prova su un telefono vero.
 
 ### Verifica su Safari (da fare a mano)

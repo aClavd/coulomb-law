@@ -2,12 +2,43 @@
  * Shader dei punti luminosi. Ogni punto è un disco morbido (gaussiana) con
  * blending additivo: dove le particelle si addensano la luce si somma.
  * La dimensione è in unità di scena e diventa pixel con la prospettiva.
+ * Tutta la luce è lineare (HDR): bloom, tone mapping ACES e conversione sRGB
+ * li applica il passaggio finale (post.ts). Valori in look.ts, regole in DESIGN.md §4.
  */
-const sizeChunk = /* glsl */ `
-  float px = aSize * uScale / max(0.001, -mv.z);
-  gl_PointSize = max(px, uMinSize);
-  // Sotto la dimensione minima il punto non si rimpicciolisce: si attenua.
-  vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
+
+/**
+ * Profondità (tutti i punti): grandezza e luce ∝ (fuoco / distanza)^esponente,
+ * e sfocatura dei punti lontani dal piano di fuoco (quello delle cariche):
+ * il punto si allarga del cerchio di confusione e diventa più tenue e morbido.
+ */
+const depthUniforms = /* glsl */ `
+  uniform float uFocus;        // distanza del piano di fuoco dalla camera (unità di scena)
+  uniform float uDepthSize;    // esponente sulla grandezza
+  uniform float uDepthBright;  // esponente sulla luce
+  uniform float uDofRange;     // distanza dal fuoco a cui la sfocatura è piena
+  uniform float uDofPx;        // diametro in più dei punti del tutto sfocati (px del buffer)
+  uniform float uDofEnergy;    // quanto la luce si conserva sfocando (1 = tutta: punto più tenue)
+  varying float vSoft;         // 0 = nitido, → 1 = sfocato
+`;
+/** Usa mv, px (grandezza in px) e a (luce); dopo, depthDof dà `width` e aggiorna a. */
+const depthChunk = /* glsl */ `
+  float vd = max(0.001, -mv.z);
+  float ratio = clamp(uFocus / vd, 0.25, 4.0);
+  px *= pow(ratio, uDepthSize);
+  a *= pow(ratio, uDepthBright);
+`;
+const dofChunk = /* glsl */ `
+  float coc = uDofPx * clamp(abs(vd - uFocus) / max(0.01, uDofRange), 0.0, 1.0);
+  float width = px + coc;
+  float keep = px / width;
+  a *= mix(1.0, keep * keep, uDofEnergy);
+  vSoft = coc / width;
+`;
+/** Disco morbido: gaussiana stretta (nitido) o larga (sfocato). */
+const softDisk = /* glsl */ `
+  float softDisk(float d) {
+    return exp(-d * d * mix(4.5, 1.4, vSoft));
+  }
 `;
 
 /**
@@ -51,12 +82,14 @@ const textDimChunk = /* glsl */ `
   float textDim = 1.0 - 0.7 * clamp(inText, 0.0, 1.0);
 `;
 
+/** Polvere, frecce, centri delle cariche. */
 export const pointVertex = /* glsl */ `
   attribute float aSize;
   attribute float aAlpha;
   uniform float uScale;
   uniform float uMinSize;
   ${textDimUniforms}
+  ${depthUniforms}
   varying float vAlpha;
   void main() {
     // Particelle spente: fuori dallo schermo, nessun pixel da disegnare.
@@ -65,41 +98,120 @@ export const pointVertex = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     gl_Position.y -= uShiftY / uViewport.y * 2.0 * gl_Position.w;
     ${textDimChunk}
-    vAlpha = aAlpha * textDim;
-    ${sizeChunk}
-    gl_PointSize *= mix(0.8, 1.0, textDim);
+    float a = aAlpha * textDim;
+    float px = aSize * uScale / max(0.001, -mv.z);
+    ${depthChunk}
+    // Sotto la dimensione minima il punto non si rimpicciolisce: si attenua.
+    a *= clamp(px / uMinSize, 0.15, 1.0);
+    px = max(px, uMinSize) * mix(0.8, 1.0, textDim);
+    ${dofChunk}
+    vAlpha = a;
+    gl_PointSize = width;
   }
 `;
 
 /**
- * Particelle del campo: come pointVertex, più la "sonda" del cursore.
- * Vicino al cursore (distanza sullo schermo, in pixel) i punti si illuminano
- * e crescono un po', come se lo strumento leggesse il campo in quel punto.
+ * Particelle del campo. aLogE = log10|E| (N/C) nel punto, aVel = velocità
+ * (unità di scena/s). Luce e grandezza: t = ((log|E| − eMin)/(eMax − eMin))^curva,
+ * da min a max (vicino alla carica il campo è fortissimo e si vede).
+ * Scia a cometa: lo sprite si allarga per contenere un trattino dalla
+ * particella (testa) all'indietro lungo la velocità sullo schermo, con
+ * lunghezza ∝ v · (v / vMax)^(k − 1): lontano dalle cariche quasi un puntino.
+ * Più la "sonda" del cursore: vicino al cursore i punti si illuminano e crescono.
  */
 export const flowVertex = /* glsl */ `
-  attribute float aSize;
   attribute float aAlpha;
+  attribute float aLogE;
+  attribute vec3 aVel;
   uniform float uScale;
   uniform float uMinSize;
   ${probeUniforms}
   uniform vec4 uTextRect;
   uniform float uTextFade;
+  ${depthUniforms}
+  uniform float uEMin;
+  uniform float uEMax;
+  uniform float uCurve;
+  uniform float uBMin;
+  uniform float uBMax;
+  uniform float uSMin;
+  uniform float uSMax;
+  uniform float uGain;
+  uniform float uTrailT;     // durata della scia (s); 0 = niente scie
+  uniform float uTrailMax;   // lunghezza massima sullo schermo (px del buffer)
+  uniform float uTrailExp;   // esponente della velocità nella lunghezza
+  uniform float uTrailVRef;  // velocità massima di scorrimento (unità di scena/s)
+  uniform float uPointMax;   // gl_PointSize massimo della GPU
   varying float vAlpha;
+  varying vec2 vTrail;       // dalla testa alla coda, px del buffer (y in alto)
+  varying float vWidth;      // diametro della testa (px)
+  varying float vSprite;     // lato dello sprite (px)
   void main() {
     if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mv;
+    vec4 clip = projectionMatrix * mv;
+    gl_Position = clip;
     ${textDimChunk}
     ${probeChunk}
-    vAlpha = aAlpha * (1.0 + 3.0 * probe) * textDim;
+    float t = pow(clamp((aLogE - uEMin) / max(0.01, uEMax - uEMin), 0.0, 1.0), uCurve);
+    float a = aAlpha * mix(uBMin, uBMax, t) * uGain * (1.0 + 3.0 * probe) * textDim;
     // Con la camera vicina (carica sola grande) le particelle che passano
     // accanto all'obiettivo diventerebbero macchie: sfumano quando sono molto
-    // più vicine della carica inquadrata (uNear = distanza della camera dalla
-    // mira) e la loro dimensione sullo schermo ha un tetto.
-    vAlpha *= smoothstep(0.3 * uNear, 0.75 * uNear, -mv.z);
-    float px = aSize * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
-    gl_PointSize = clamp(px, uMinSize, uMaxSize) * mix(0.8, 1.0, textDim);
-    vAlpha *= clamp(px / uMinSize, 0.15, 1.0);
+    // più vicine della carica inquadrata (uNear = distanza della camera dalla mira).
+    a *= smoothstep(0.3 * uNear, 0.75 * uNear, -mv.z);
+    float px = mix(uSMin, uSMax, t) * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
+    ${depthChunk}
+    a *= clamp(px / uMinSize, 0.15, 1.0);
+    px = clamp(px, uMinSize, uMaxSize) * mix(0.8, 1.0, textDim);
+    ${dofChunk}
+    // Scia: proiezione della posizione di qualche istante fa (senza la sonda).
+    vec2 trail = vec2(0.0);
+    if (uTrailT > 0.0) {
+      float vs = pow(clamp(length(aVel) / uTrailVRef, 0.0, 1.0), uTrailExp - 1.0);
+      vec4 tc = projectionMatrix * modelViewMatrix * vec4(position - aVel * uTrailT * vs, 1.0);
+      if (tc.w > 0.001 && clip.w > 0.001) {
+        trail = (tc.xy / tc.w - clip.xy / clip.w) * 0.5 * uViewport;
+        float L = length(trail);
+        float maxL = min(uTrailMax, uPointMax - width - 2.0);
+        if (L > maxL) trail *= max(0.0, maxL) / L;
+      }
+    }
+    vTrail = trail;
+    vWidth = width;
+    vSprite = width + length(trail) + 2.0;
+    vAlpha = a;
+    // Il centro dello sprite sta a metà della scia: la testa resta sulla particella.
+    gl_Position.xy += trail / uViewport * gl_Position.w;
+    gl_PointSize = vSprite;
+  }
+`;
+
+/** Cometa: un'unica forma che parte dalla testa e si assottiglia e sfuma verso la coda. */
+export const flowFragment = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uDim;
+  uniform float uTrailGain;  // luce alla fine della coda rispetto alla testa (prima della caduta)
+  uniform float uTrailFall;  // quanto rapidamente si spegne la coda
+  uniform float uTrailWidth; // larghezza alla fine della coda rispetto alla testa
+  varying float vAlpha;
+  varying float vSoft;
+  varying vec2 vTrail;
+  varying float vWidth;
+  varying float vSprite;
+  ${softDisk}
+  void main() {
+    // px dal centro dello sprite, y in alto (gl_PointCoord ha l'origine in alto a sinistra).
+    vec2 p = (vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y) - 0.5) * vSprite;
+    vec2 head = -0.5 * vTrail;
+    float r = 0.5 * vWidth;
+    // Senza scia (L = 0) h = 0 ed è il disco di sempre.
+    float L2 = dot(vTrail, vTrail);
+    float h = L2 > 1.0 ? clamp(dot(p - head, vTrail) / L2, 0.0, 1.0) : 0.0;
+    float d = length(p - head - vTrail * h) / (r * mix(1.0, uTrailWidth, h));
+    float a = d < 1.0 ? softDisk(d) * mix(1.0, uTrailGain, h) * pow(1.0 - h, uTrailFall) : 0.0;
+    if (a < 0.002) discard;
+    gl_FragColor = vec4(uColor, a * vAlpha * uOpacity * uDim);
   }
 `;
 
@@ -112,7 +224,8 @@ export const flowVertex = /* glsl */ `
  * è proporzionale a |q|, e l'induzione la sposta verso l'altra carica
  * (a > 0) o lontano da essa (a < 0). θ: angolo con la direzione dell'altra
  * carica (uOtherDir = ±1 sull'asse x, 0 se non c'è). Ogni punto si accende in
- * dissolvenza, così cambiando q niente scatta.
+ * dissolvenza, così cambiando q niente scatta. I punti di carica hanno luce
+ * ×uGain (HDR: il bloom li fa brillare nel colore del segno).
  */
 export const shellVertex = /* glsl */ `
   attribute vec3 aDir;
@@ -133,10 +246,12 @@ export const shellVertex = /* glsl */ `
   uniform float uScatterScale;
   uniform float uDensity;
   uniform float uMetalFrac;
+  uniform float uGain;
   uniform vec3 uColorPos;
   uniform vec3 uColorNeg;
   uniform vec3 uColorMetal;
   ${probeUniforms}
+  ${depthUniforms}
   varying float vAlpha;
   varying vec3 vColor;
   void main() {
@@ -160,28 +275,41 @@ export const shellVertex = /* glsl */ `
     float cosT = aDir.x * uOtherDir;
     float local = uDensity * abs(uCharge) * (1.0 + uInduction * cosT);
     float lit = smoothstep(pick - 0.02, pick + 0.02, local);
-    float shellAlpha = metal ? 0.18 : lit;
+    float shellAlpha = metal ? 0.18 : lit * uGain;
     vec3 shellColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
     vColor = mix(uColorMetal, shellColor, g);
     // Prima della raccolta (intro) la nuvola è a piena luminosità: si vede dietro le frasi.
-    vAlpha = aAlpha * mix(1.0, shellAlpha, g) * (1.0 + 1.6 * probe * g);
-    ${sizeChunk}
+    float a = aAlpha * mix(1.0, shellAlpha, g) * (1.0 + 1.6 * probe * g);
+    float px = aSize * uScale / max(0.001, -mv.z);
+    // Profondità e sfocatura solo sulla sferetta raccolta (g = 1), non sulla nuvola dell'intro.
+    float vd = max(0.001, -mv.z);
+    float ratio = clamp(uFocus / vd, 0.25, 4.0);
+    px *= pow(ratio, uDepthSize * g);
+    a *= pow(ratio, uDepthBright * g);
+    a *= clamp(px / uMinSize, 0.15, 1.0);
     // Nell'intro i punti sparsi sono più grandi (×2): la nuvola si vede anche con la camera lontana (mobile).
-    gl_PointSize = min(gl_PointSize * mix(2.0, 1.0, g), uMaxSize);
+    px = min(max(px, uMinSize) * mix(2.0, 1.0, g), uMaxSize);
+    float coc = uDofPx * g * clamp(abs(vd - uFocus) / max(0.01, uDofRange), 0.0, 1.0);
+    float width = px + coc;
+    float keep = px / width;
+    a *= mix(1.0, keep * keep, uDofEnergy);
+    vSoft = coc / width;
+    vAlpha = a;
+    gl_PointSize = width;
   }
 `;
 
-/** Come pointFragment, ma con il colore per punto (vColor) della sferetta. */
 export const shellFragment = /* glsl */ `
   uniform float uOpacity;
   uniform float uDim;
   varying float vAlpha;
+  varying float vSoft;
   varying vec3 vColor;
+  ${softDisk}
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 4.5) * vAlpha * uOpacity * uDim;
-    gl_FragColor = vec4(vColor, a);
+    gl_FragColor = vec4(vColor, softDisk(d) * vAlpha * uOpacity * uDim);
   }
 `;
 
@@ -190,10 +318,11 @@ export const pointFragment = /* glsl */ `
   uniform float uOpacity;
   uniform float uDim;
   varying float vAlpha;
+  varying float vSoft;
+  ${softDisk}
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
-    float a = exp(-d * d * 4.5) * vAlpha * uOpacity * uDim;
-    gl_FragColor = vec4(uColor, a);
+    gl_FragColor = vec4(uColor, softDisk(d) * vAlpha * uOpacity * uDim);
   }
 `;

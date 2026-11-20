@@ -734,7 +734,7 @@ function step(dt: number): number {
   // le scie non arrivano tutte al tetto; dove è più piccola resta com'è.
   lastDist = fit.dist;
   const pxPerUnit = H / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / fit.dist;
-  built.flowU.uTrailT!.value = cfg.scie.attive && !ui.ridotto ? cfg.scie.durata * Math.min(1, TRAIL_PX_PER_UNIT / pxPerUnit) : 0;
+  built.flowU.uTrailT!.value = cfg.scie.attive && !ui.ridotto ? cfg.scie.durata * Math.min(1, TRAIL_PX_PER_UNIT / pxPerUnit) ** 1.5 : 0;
 
   // Frecce (scala logaritmica, come nel capitolo 02).
   let hy = Math.cos(pitch) * Math.cos(yaw);

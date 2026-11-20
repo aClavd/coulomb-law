@@ -53,8 +53,8 @@ export interface FlowFrame {
   time: number;
   /** Raggio (unità di scena) raggiunto dal fronte del campo. */
   reach: number;
-  /** Impulso luminoso periodico lungo le linee. */
-  ping: boolean;
+  /** Impulso luminoso periodico lungo le linee: guadagno (0 = spento). */
+  ping: number;
   /** Salta subito allo stato finale (movimento ridotto). */
   snap: boolean;
   /**
@@ -83,7 +83,12 @@ const PING_SPEED = 2.4; // unità di scena / s
  */
 export class FieldFlow {
   readonly positions: Float32Array;
+  /** Visibilità della particella (0–1); la luce che dipende da |E| la decide lo shader. */
   readonly alphas: Float32Array;
+  /** log10|E| (E in N/C) nel punto della particella, interpolato lungo la linea. */
+  readonly logE: Float32Array;
+  /** Velocità della particella (unità di scena/s), nel verso in cui scorre: serve alle scie. */
+  readonly vel: Float32Array;
   /** Particelle totali (drawRange): quelle spente hanno alpha 0. */
   readonly count: number;
 
@@ -102,7 +107,7 @@ export class FieldFlow {
   private readonly pts: Float32Array;
   /** Angolo (rad) di ogni copia attorno all'asse x: 0 = la linea nel piano z = 0. */
   private readonly slotAngle: Float32Array;
-  private readonly logE: Float32Array;
+  private readonly lineLogE: Float32Array;
   private readonly len: Float32Array;
   private readonly openStart: Uint8Array;
   private readonly openEnd: Uint8Array;
@@ -149,9 +154,11 @@ export class FieldFlow {
     this.count = n;
     this.positions = new Float32Array(n * 3);
     this.alphas = new Float32Array(n);
+    this.logE = new Float32Array(n);
+    this.vel = new Float32Array(n * 3);
     this.pts = new Float32Array(s * K * 3);
     this.slotAngle = new Float32Array(s);
-    this.logE = new Float32Array(s * K);
+    this.lineLogE = new Float32Array(s * K);
     this.len = new Float32Array(s);
     this.openStart = new Uint8Array(s);
     this.openEnd = new Uint8Array(s);
@@ -222,7 +229,7 @@ export class FieldFlow {
           this.pts[o + 2] = 0;
         });
         this.slotAngle[s] = th;
-        this.logE.set(logE, s * K);
+        this.lineLogE.set(logE, s * K);
         this.len[s] = sampled.length * WORLD;
         this.openStart[s] = line.from === null ? 1 : 0;
         this.openEnd[s] = line.to === null ? 1 : 0;
@@ -240,7 +247,7 @@ export class FieldFlow {
     const step = f.dt * this.dirSign;
     const pingPhase = (f.time % PING_PERIOD) / PING_PERIOD;
     const pingR = pingPhase * PING_PERIOD * PING_SPEED - 0.4;
-    const pingGain = f.ping ? 1.5 * (1 - pingPhase) : 0;
+    const pingGain = f.ping * (1 - pingPhase);
     const sec = Math.min(1, Math.max(0, f.section));
     // In sezione più linee nel piano, con lo stesso fattore per tutte le cariche.
     const density = 1 + (SECTION_DENSITY - 1) * sec;
@@ -273,8 +280,8 @@ export class FieldFlow {
         let u = this.u[p]!;
         if (step !== 0 && L > 0) {
           const i0 = Math.min(K - 2, Math.floor(u * (K - 1)));
-          const e = this.logE[s * K + i0]! + this.logOffset;
-          u += (step * (0.25 + 0.22 * clamp(e - 4, 0, 4.5))) / L;
+          const e = this.lineLogE[s * K + i0]! + this.logOffset;
+          u += (step * speedAt(e)) / L;
           u -= Math.floor(u);
           this.u[p] = u;
         }
@@ -291,9 +298,18 @@ export class FieldFlow {
         this.positions[o] = x;
         this.positions[o + 1] = y;
         this.positions[o + 2] = z;
-        // Luminosità: cresce con log|E|, sfuma alle estremità (lunga verso l'infinito).
-        const e = this.logE[s * K + i]! + this.logOffset;
-        const bright = 0.22 + 0.78 * clamp((e - 4) / 3.5, 0, 1);
+        // log|E| interpolato tra i due campioni: luce e grandezza le decide lo shader.
+        const la = this.lineLogE[s * K + i]!;
+        const e = la + (this.lineLogE[s * K + i + 1]! - la) * t + this.logOffset;
+        this.logE[p] = e;
+        // Velocità: tangente alla linea (ruotata come la copia) × velocità di scorrimento.
+        const dx = this.pts[b]! - this.pts[a]!;
+        const dy = this.pts[b + 1]! - this.pts[a + 1]!;
+        const v = (this.dirSign * speedAt(e)) / (Math.hypot(dx, dy) || 1);
+        this.vel[o] = dx * v;
+        this.vel[o + 1] = dy * cs * v;
+        this.vel[o + 2] = dy * sn * v;
+        // Visibilità: sfuma alle estremità (lunga verso l'infinito).
         const fadeIn = this.openStart[s] ? ramp(u / 0.25) : ramp(u / 0.03);
         const fadeOut = this.openEnd[s] ? ramp((1 - u) / 0.3) : ramp((1 - u) / 0.03);
         // Fronte del campo e impulso: dipendono dalla distanza dalla carica di partenza.
@@ -301,7 +317,7 @@ export class FieldFlow {
         const front = ramp((f.reach - d) / 1.2);
         const dp = (d - pingR) / 0.5;
         const ping = pingGain > 0 ? 1 + pingGain * Math.exp(-dp * dp) : 1;
-        this.alphas[p] = bright * fadeIn * fadeOut * vis * front * ping;
+        this.alphas[p] = fadeIn * fadeOut * vis * front * ping;
       }
     }
   }
@@ -313,6 +329,11 @@ export class FieldFlow {
     return out;
   }
 }
+
+/** Velocità di scorrimento (unità di scena/s) con log10|E| = e: cresce con log|E|. */
+export const speedAt = (e: number): number => 0.25 + 0.22 * clamp(e - 4, 0, 4.5);
+/** Velocità massima di scorrimento (unità di scena/s): riferimento per la lunghezza delle scie. */
+export const MAX_SPEED = 0.25 + 0.22 * 4.5;
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const ramp = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
