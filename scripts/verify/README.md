@@ -41,6 +41,7 @@ Le dimensioni di riferimento sono 1440×900, 1280×720 e 375×812.
 | `cams.mjs` | due webcam finte: menu, cambio, webcam scollegata, riaccensione sulla stessa |
 | `a11y.mjs` | Tab nell'intro, titoli, contrasto di ogni testo, controlli senza nome, giro completo col Tab |
 | `perf.mjs <w> <h> <dpr> <cpu×> <porta>` | sulla build, con la GPU vera: caricamento, DPR del canvas, fps su tutto lo scroll, laboratorio con le cariche libere |
+| `lookdev.mjs <out> <w> <h> <dpr> [porta]` | `/lookdev.html` (server di sviluppo, GPU vera): schermate di "come il sito", "valori proposti" e "tutto acceso" su desktop e telefono, ms per frame senza vsync, budget; onda (q₂ si sposta di 5 cm): schermate durante il passaggio e ms del ritracciamento; forze dal campo con il ritardo (q₂ da sola e cap. 03 30 → 15 cm); riduci movimento (spostamento immediato, niente onda) |
 | `prof.mjs <w> <h> <dpr> <cpu×> <porta> <id sezione>` | profilo CPU di 3 s (con `cap-04`: cariche libere) |
 
 ## Se qualcosa si blocca

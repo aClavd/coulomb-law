@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="it" style="background: #050913">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Coulomb LAW · lookdev</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #050913; color: #e9edf5; }
+      #scene { display: block; position: fixed; left: 0; top: 0; touch-action: none; cursor: grab; }
+      #scene:active { cursor: grabbing; }
+      /* Anteprima telefono: il canvas 390×844 a sinistra del pannello, con il bordo dello schermo. */
+      #scene.phone { left: calc((100vw - 300px - var(--w, 390px)) / 2); top: 12px; outline: 1px solid #1c2333; }
+      #hud { position: fixed; left: 12px; bottom: 10px; margin: 0; max-width: calc(100vw - 340px); font: 12px/1.5 'IBM Plex Mono', ui-monospace, monospace; color: #8a93a6; white-space: pre-wrap; pointer-events: none; }
+      #hint { position: fixed; left: 12px; top: 10px; margin: 0; font: 12px/1.5 'IBM Plex Mono', ui-monospace, monospace; color: #8a93a6; pointer-events: none; }
+      #panel { position: fixed; left: 12px; top: 40px; margin: 0; padding: 10px 12px; min-width: 250px; font: 12px/1.6 'IBM Plex Mono', ui-monospace, monospace; color: #e9edf5; background: #0a0f1c; border: 1px solid #1c2333; pointer-events: none; white-space: pre; }
+      #swatches { position: fixed; left: 12px; top: 250px; margin: 0; font: 12px/1.5 'IBM Plex Mono', ui-monospace, monospace; color: #8a93a6; pointer-events: none; display: flex; align-items: center; gap: 6px; }
+      #swatches span { color: #e9edf5; margin-right: 6px; }
+      #swatches i { display: inline-block; width: 22px; height: 22px; margin-left: 8px; }
+      #slow { position: fixed; margin: 0; font: 12px/1.5 'IBM Plex Mono', ui-monospace, monospace; color: #8a93a6; pointer-events: none; text-align: right; }
+      dialog { background: #0a0f1c; color: #e9edf5; border: 1px solid #1c2333; max-width: min(640px, 90vw); font: 13px/1.5 'IBM Plex Mono', ui-monospace, monospace; }
+      dialog pre { max-height: 60vh; overflow: auto; user-select: all; }
+      dialog button { font: inherit; color: inherit; background: #1c2333; border: 0; padding: 6px 12px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <p id="hint">LOOKDEV · solo sviluppo · trascina per girare, doppio clic per tornare alla vista del capitolo 02</p>
+    <pre id="hud"></pre>
+    <p id="slow" hidden></p>
+    <pre id="panel" aria-live="off"></pre>
+    <!-- Colori di theme.ts come li disegna il CSS (testi, etichette, pannello del sito): riferimento per la conversione sRGB della scena. -->
+    <p id="swatches"><span>CSS · theme.ts</span><i style="background:#ff6b4a"></i>positivo<i style="background:#4a9eff"></i>negativo<i style="background:#c8d0e0"></i>particelle<i style="background:#8a93a6"></i>neutro</p>
+    <dialog id="out"><p></p><pre></pre><button type="button">Chiudi</button></dialog>
+    <script type="module" src="/src/lookdev/main.ts"></script>
+  </body>
+</html>

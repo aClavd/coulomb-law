@@ -144,3 +144,65 @@ describe('passo adattivo', () => {
     expect(traceFieldLines(charges, { ...fixed, maxStep: fixed.step })).toEqual(traceFieldLines(charges, fixed));
   });
 });
+
+describe('traceFieldLines: campo dato da chi traccia e filtro dei semi', () => {
+  const o: FieldLineOptions = { ...opts, fixedSeeds: 16, maxStep: 0.02 };
+  const pair = [charge(2, -0.1), charge(-2, 0.1)];
+
+  it('con il campo di Coulomb passato come funzione: linee identiche a quelle predefinite', () => {
+    const field = (x: number, y: number, out: Float64Array) => {
+      const e = fieldAt(vec(x, y), pair);
+      out[0] = e.x;
+      out[1] = e.y;
+    };
+    const a = traceFieldLines(pair, o);
+    const b = traceFieldLines(pair, { ...o, field });
+    expect(b.length).toBe(a.length);
+    b.forEach((line, i) => {
+      expect([line.from, line.to, line.seed]).toEqual([a[i]!.from, a[i]!.to, a[i]!.seed]);
+      line.points.forEach((p, j) => expect(distance(p, a[i]!.points[j]!)).toBeLessThan(1e-9));
+    });
+  });
+
+  it('seedFilter: solo i semi scelti producono linee, uguali a quelle senza filtro', () => {
+    const all = traceFieldLines(pair, o);
+    const some = traceFieldLines(pair, { ...o, seedFilter: (c, k) => c === 0 && k % 4 === 0 });
+    expect(some.length).toBe(4);
+    for (const line of some) {
+      const ref = all.find((l) => l.seed?.charge === line.seed?.charge && l.seed?.index === line.seed?.index)!;
+      expect(line.points).toEqual(ref.points);
+    }
+  });
+
+  it('nel campo con il ritardo le linee restano continue attraverso il guscio, e dopo il passaggio tornano quelle di Coulomb', async () => {
+    const { retardedFieldInto } = await import('./retarded');
+    const C = 0.35;
+    const sources = [
+      { q: 2e-6, traj: { x0: -0.1, moves: [] } },
+      { q: -2e-6, traj: { x0: 0.1, moves: [{ t0: 0, t1: 0.5, from: 0.1, to: 0.05 }] } },
+    ];
+    const buf = new Float64Array(6);
+    const at = (t: number) => (x: number, y: number, out: Float64Array) => {
+      retardedFieldInto(sources, x, y, 0, t, C, buf);
+      out[0] = buf[0]!;
+      out[1] = buf[1]!;
+    };
+    // Durante: posizioni attuali come estremi; nessun salto tra punti consecutivi oltre il passo massimo.
+    const now = [charge(2, -0.1), charge(-2, 0.075)];
+    for (const line of traceFieldLines(now, { ...o, field: at(0.8) })) {
+      for (let i = 2; i < line.points.length - 1; i++) expect(distance(line.points[i]!, line.points[i - 1]!)).toBeLessThan(0.0201);
+    }
+    // Molto dopo (il fronte è uscito dalla regione): stesse linee del campo statico con la posizione nuova.
+    // Confronto con Coulomb senza il limite R_MIN (il campo con il ritardo non lo applica).
+    const after = [charge(2, -0.1), charge(-2, 0.05)];
+    const coulomb = (x: number, y: number, out: Float64Array) => {
+      const e = fieldAt(vec(x, y), after, 0);
+      out[0] = e.x;
+      out[1] = e.y;
+    };
+    const a = traceFieldLines(after, { ...o, field: coulomb });
+    const b = traceFieldLines(after, { ...o, field: at(10) });
+    expect(b.length).toBe(a.length);
+    b.forEach((line, i) => line.points.forEach((p, j) => expect(distance(p, a[i]!.points[j]!)).toBeLessThan(1e-9)));
+  });
+});

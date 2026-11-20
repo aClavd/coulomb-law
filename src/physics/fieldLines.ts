@@ -10,6 +10,12 @@ export interface Bounds {
   readonly maxY: number;
 }
 
+/**
+ * Campo nel piano z = 0 calcolato da chi traccia (per esempio con il ritardo,
+ * retarded.ts): scrive Ex, Ey (qualunque scala, conta la direzione) in out[0], out[1].
+ */
+export type PlaneField = (x: number, y: number, out: Float64Array) => void;
+
 export interface FieldLineOptions {
   /** Regione (m) in cui tracciare: fuori da qui la linea si interrompe. */
   readonly bounds: Bounds;
@@ -39,6 +45,13 @@ export interface FieldLineOptions {
    * densità "∝ |q|" la decide chi disegna (accendendo un sottoinsieme).
    */
   readonly fixedSeeds?: number;
+  /**
+   * Campo da seguire al posto di quello di Coulomb delle cariche date (che
+   * restano i punti di partenza e di arrivo delle linee). Senza: Coulomb.
+   */
+  readonly field?: PlaneField;
+  /** Traccia solo i semi per cui restituisce true (gli altri non producono linee). */
+  readonly seedFilter?: (charge: number, index: number) => boolean;
 }
 
 export interface FieldLine {
@@ -77,11 +90,17 @@ const pack = (charges: readonly Charge[]): Packed => ({
 });
 const out = new Float64Array(2);
 
+const custom = new Float64Array(2);
+
 /** Direzione unitaria del campo (× dir = ±1) in `out`; false dove E ≈ 0. */
-function unitField(px: number, py: number, c: Packed, dir: number): boolean {
+function unitField(px: number, py: number, c: Packed, dir: number, field?: PlaneField): boolean {
   let ex = 0;
   let ey = 0;
-  for (let i = 0; i < c.q.length; i++) {
+  if (field) {
+    field(px, py, custom);
+    ex = custom[0]!;
+    ey = custom[1]!;
+  } else for (let i = 0; i < c.q.length; i++) {
     const dx = px - c.x[i]!;
     const dy = py - c.y[i]!;
     const r = Math.sqrt(dx * dx + dy * dy);
@@ -99,14 +118,14 @@ function unitField(px: number, py: number, c: Packed, dir: number): boolean {
 }
 
 /** Un passo Runge–Kutta 4 lungo il campo normalizzato. */
-function rk4(p: Vec3, h: number, c: Packed, dir: number): Vec3 | null {
-  if (!unitField(p.x, p.y, c, dir)) return null;
+function rk4(p: Vec3, h: number, c: Packed, dir: number, field?: PlaneField): Vec3 | null {
+  if (!unitField(p.x, p.y, c, dir, field)) return null;
   const k1x = out[0]!, k1y = out[1]!;
-  if (!unitField(p.x + (k1x * h) / 2, p.y + (k1y * h) / 2, c, dir)) return null;
+  if (!unitField(p.x + (k1x * h) / 2, p.y + (k1y * h) / 2, c, dir, field)) return null;
   const k2x = out[0]!, k2y = out[1]!;
-  if (!unitField(p.x + (k2x * h) / 2, p.y + (k2y * h) / 2, c, dir)) return null;
+  if (!unitField(p.x + (k2x * h) / 2, p.y + (k2y * h) / 2, c, dir, field)) return null;
   const k3x = out[0]!, k3y = out[1]!;
-  if (!unitField(p.x + k3x * h, p.y + k3y * h, c, dir)) return null;
+  if (!unitField(p.x + k3x * h, p.y + k3y * h, c, dir, field)) return null;
   const k4x = out[0]!, k4y = out[1]!;
   return vec(p.x + (h / 6) * (k1x + 2 * k2x + 2 * k3x + k4x), p.y + (h / 6) * (k1y + 2 * k2y + 2 * k3y + k4y));
 }
@@ -169,6 +188,7 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
     }
 
     for (let k = 0; k < n; k++) {
+      if (o.seedFilter && !o.seedFilter(i, k)) continue;
       const a = phase + (k / n) * Math.PI * 2;
       let p = add(c.pos, vec(Math.cos(a) * o.startRadius, Math.sin(a) * o.startRadius));
       const pts: Vec3[] = [c.pos, p];
@@ -187,7 +207,7 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
           }
           h = Math.min(o.maxStep!, Math.max(o.step, ADAPTIVE_FACTOR * Math.sqrt(d2)));
         }
-        const next = rk4(p, h, packed, dir);
+        const next = rk4(p, h, packed, dir, o.field);
         if (!next) break;
         p = next;
         pts.push(p);
