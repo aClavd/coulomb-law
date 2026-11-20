@@ -217,3 +217,21 @@ describe('collapseScroll (polvere ferma nel laboratorio)', () => {
     expect(dustOffset(collapseScroll(3100, holds), centers)).toBe(dustOffset(collapseScroll(3900, holds), centers));
   });
 });
+
+describe('stateAt con l’onda (waveC > 0): le posizioni saltano alla destinazione all’inizio del passaggio', () => {
+  const base = { ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.15, x2: 0.15, waveC: 0.7 };
+  const keys = [{ start: 100, end: 200, patch: { x1: -0.075, x2: 0.075, waveC: 0.7 } }];
+  it('prima del passaggio: posizioni di partenza', () => {
+    expect(stateAt(base, keys, 50).x2).toBe(0.15);
+  });
+  it('appena dentro il passaggio (e a metà): già la destinazione', () => {
+    expect(stateAt(base, keys, 101).x2).toBe(0.075);
+    expect(stateAt(base, keys, 150).x1).toBe(-0.075);
+  });
+  it('senza onda (waveC = 0) le posizioni seguono lo scroll come prima', () => {
+    const k0 = [{ start: 100, end: 200, patch: { x1: -0.075, x2: 0.075, waveC: 0 } }];
+    const mid = stateAt({ ...base, waveC: 0 }, k0, 150).x2;
+    expect(mid).toBeGreaterThan(0.075);
+    expect(mid).toBeLessThan(0.15);
+  });
+});

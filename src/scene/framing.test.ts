@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
 import {
   LINEAR_REF_EXT,
+  LINEAR_REF_FORCE,
+  forcesOf,
   forceMultiple,
   formatMultiple,
   WORLD,
@@ -203,5 +205,22 @@ describe('raggio delle sferette', () => {
   });
   it('sempre < r_min/2 (r_min = 4 cm): due sferette non si toccano mai', () => {
     expect(CHARGE_RADIUS).toBeLessThan((0.04 * WORLD) / 2);
+  });
+});
+
+describe('arrowSpans e forceMultiple con le forze scritte dalla scena (campo con il ritardo)', () => {
+  const s = { ...INITIAL_STATE, q1: 2, q2: 2, q2Visible: 1, x1: -0.15, x2: 0.15, forces: 1, arrowLinear: 1 };
+  it('senza f1/f2: Coulomb dello stato (×1 a 30 cm)', () => {
+    expect(forceMultiple(s)).toBeCloseTo(1, 6);
+    expect(forcesOf(s)[0]).toBeCloseTo(-forcesOf(s)[1], 9);
+  });
+  it('con f1 ≠ −f2 (onda in transito) ogni freccia ha la sua lunghezza e il suo verso', () => {
+    const F = LINEAR_REF_FORCE;
+    const spans = arrowSpans({ ...s, f1: -2 * F, f2: F }, 1);
+    const ext = spans.map((a) => Math.abs(a.tip - a.tail) - a.r);
+    expect(ext[0]! / ext[1]!).toBeCloseTo(2, 6);
+    expect(Math.sign(spans[0]!.tip - spans[0]!.tail)).toBe(-1);
+    expect(Math.sign(spans[1]!.tip - spans[1]!.tail)).toBe(1);
+    expect(forceMultiple({ ...s, f1: -2 * F, f2: F })).toBeCloseTo(2, 9);
   });
 });

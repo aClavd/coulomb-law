@@ -37,6 +37,19 @@ export interface SceneState {
   frameRef: number;
   /** Larghezza massima della coppia, in frazione della larghezza della finestra. */
   pairMax: number;
+  /**
+   * Onda del campo (m/s, luce rallentata c′; 0 = niente onda). Nei passaggi verso
+   * un blocco con waveC > 0 le posizioni non seguono lo scroll: saltano subito
+   * alla destinazione (stateAt) e la scena le raggiunge con uno spostamento a
+   * tempo fisso, il cui campo si propaga a velocità c′ (Liénard–Wiechert).
+   */
+  waveC: number;
+  /**
+   * Forze sulle due cariche (componente x, N), dal campo con il ritardo: le
+   * scrive la scena nello stato mostrato. Assenti = Coulomb dello stato.
+   */
+  f1?: number;
+  f2?: number;
 }
 
 export type StatePatch = Partial<SceneState>;
@@ -57,16 +70,19 @@ export const INITIAL_STATE: SceneState = {
   // Titolo e capitolo 01: carica sola, inquadrata grande (24% della larghezza).
   frameRef: 0,
   pairMax: pairMaxForSingle(0.24),
+  waveC: 0,
 };
 
 /** Velocità di inseguimento per chiave (1/s): la propagazione del campo è più lenta. */
-export const DAMP_RATES: Partial<Record<keyof SceneState, number>> = {
+export const DAMP_RATES: Partial<Record<StateKey, number>> = {
   reach: 1.6,
   // Sezione: le copie si richiudono sul piano in ~400 ms (95% con 7,5/s).
   section: 7.5,
 };
 
-const KEYS = Object.keys(INITIAL_STATE) as (keyof SceneState)[];
+/** Campi interpolati e smorzati: tutti tranne le forze (scritte dalla scena). */
+type StateKey = Exclude<keyof SceneState, 'f1' | 'f2'>;
+const KEYS = Object.keys(INITIAL_STATE) as StateKey[];
 
 /**
  * Un keyframe: mentre la posizione di scroll va da `start` a `end` lo stato
@@ -99,7 +115,14 @@ export function stateAt(base: SceneState, keys: readonly Keyframe[], y: number):
     if (y > key.start) {
       const span = key.end - key.start;
       const t = span > 0 ? smoothstep(clamp01((y - key.start) / span)) : 1;
-      return lerpState(current, next, t);
+      const out = lerpState(current, next, t);
+      // Con l'onda le cariche si spostano a tempo fisso, non con lo scroll:
+      // la destinazione vale da subito, appena il testo precedente esce dalla banda.
+      if (next.waveC > 0) {
+        out.x1 = next.x1;
+        out.x2 = next.x2;
+      }
+      return out;
     }
     return current;
   }
@@ -235,7 +258,7 @@ export function dampState(
   target: SceneState,
   dt: number,
   rate = 6,
-  rates: Partial<Record<keyof SceneState, number>> = {},
+  rates: Partial<Record<StateKey, number>> = {},
 ): SceneState {
   const t = Math.max(0, dt);
   const out = { ...current };

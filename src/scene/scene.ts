@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fromMicroCoulomb, inductionCoefficient } from '../physics';
+import { fromMicroCoulomb, inductionCoefficient, kinematicsAt, minMoveDuration, retardedFieldInto, waveEnd, type Move } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, MAX_SPEED, WORLD } from './fieldFlow';
 import {
@@ -252,6 +252,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const flowVel = new THREE.BufferAttribute(flow.vel, 3).setUsage(THREE.DynamicDrawUsage);
   flowGeo.setAttribute('aLogE', flowLogE);
   flowGeo.setAttribute('aVel', flowVel);
+  const flowKink = new THREE.BufferAttribute(flow.kink, 1).setUsage(THREE.DynamicDrawUsage);
+  flowGeo.setAttribute('aKink', flowKink);
   flowGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
   flowGeo.setDrawRange(0, flow.count);
   const flowUniforms = {
@@ -284,6 +286,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uShellC2: { value: new THREE.Vector3() },
     uShellR: { value: CHARGE_RADIUS },
     uShell2: { value: 0 },
+    // Onda: luce in più dove le linee piegano.
+    uKinkGain: { value: LOOK.wave.kinkLight },
     ...depthU,
   };
   rig.add(
@@ -526,7 +530,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
   const apply = (s: SceneState) => {
     // La seconda carica conta con il suo peso di presenza (0 = assente).
-    flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2);
+    flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2, waveActive ? { trajs, t: waveClock, c: waveC } : undefined);
     shell1.uCenter!.value.set(s.x1 * WORLD, 0, 0);
     // Sferette: raggio fisso, densità di superficie ∝ |q| con l'induzione.
     const q2eff = s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0;
@@ -610,6 +614,69 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     camera.updateProjectionMatrix();
   };
 
+  // ── Onda del campo (cariche che si spostano, physics/retarded.ts) ─────────
+  // Dove lo stato ha waveC > 0 (passaggi del cap. 03) le posizioni non seguono
+  // lo scroll: un cambio di destinazione fa partire uno spostamento a tempo
+  // fisso, e le linee si tracciano nel campo di Liénard–Wiechert finché il
+  // fronte è nella scena. Le forze sulle cariche (frecce, pannello, grafico)
+  // vengono dallo stesso campo, nel punto in cui ciascuna si trova.
+  let waveClock = 0;
+  let waveActive = false;
+  let waveC = LOOK.wave.ch03.c;
+  const trajs: [{ x0: number; moves: Move[] }, { x0: number; moves: Move[] }] = [
+    { x0: INITIAL_STATE.x1, moves: [] },
+    { x0: INITIAL_STATE.x2, moves: [] },
+  ];
+  const fieldBuf = new Float64Array(6);
+  const endOf = (tr: { x0: number; moves: Move[] }) => tr.moves.at(-1)?.to ?? tr.x0;
+  const moving = () => trajs.some((tr) => waveClock < (tr.moves.at(-1)?.t1 ?? -Infinity));
+  /**
+   * Fin dove (m) il fronte si vede ancora: metà diagonale dell'inquadratura sul
+   * piano delle cariche, con margine ×1,5 (l'immagine è spostata verso lo spazio
+   * libero); al massimo LOOK.wave.reach. Oltre, l'onda è finita.
+   */
+  const waveReach = () => {
+    if (!lastFit) return LOOK.wave.reach;
+    const halfH = lastFit.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    return Math.min(LOOK.wave.reach, (1.5 * Math.hypot(halfH, halfH * camera.aspect)) / WORLD);
+  };
+  const updateWave = (s: SceneState) => {
+    // Spostamenti a tempo fisso solo se le cariche non stanno cambiando valore
+    // (un'onda per un cambio di valore non si può disegnare: violerebbe Gauss).
+    const timed =
+      !reduced && target.waveC > 0 && s.q2Visible > 0.99 && Math.abs(target.q1 - s.q1) < 0.01 && Math.abs(target.q2 - s.q2) < 0.01;
+    if (timed) {
+      waveC = target.waveC;
+      if (!moving()) {
+        const goals = [target.x1, target.x2];
+        trajs.forEach((tr, i) => {
+          const goal = goals[i]!;
+          if (Math.abs(goal - endOf(tr)) < 1e-6) return;
+          const from = kinematicsAt(tr, waveClock).x;
+          const T = Math.max(LOOK.wave.ch03.duration, minMoveDuration(goal - from, waveC));
+          tr.moves.push({ t0: waveClock, t1: waveClock + T, from, to: goal });
+        });
+      }
+      s.x1 = kinematicsAt(trajs[0], waveClock).x;
+      s.x2 = kinematicsAt(trajs[1], waveClock).x;
+    }
+    // Finita l'onda (o fuori dalle sezioni con l'onda) la storia si richiude nella posizione attuale.
+    trajs.forEach((tr, i) => {
+      if (!timed) trajs[i] = { x0: i ? s.x2 : s.x1, moves: [] };
+      else if (tr.moves.length && waveClock >= waveEnd(tr, waveReach(), waveC)) trajs[i] = { x0: kinematicsAt(tr, waveClock).x, moves: [] };
+    });
+    waveActive = timed && trajs.some((tr) => tr.moves.length > 0);
+    // Forza su ciascuna carica dal campo dell'altra, con il ritardo (senza onda: Coulomb esatto).
+    if (s.q2Visible > 0.02) {
+      retardedFieldInto([{ q: fromMicroCoulomb(s.q2), traj: trajs[1] }], s.x1, 0, 0, waveClock, waveC, fieldBuf);
+      s.f1 = fromMicroCoulomb(s.q1) * fieldBuf[0]!;
+      retardedFieldInto([{ q: fromMicroCoulomb(s.q1), traj: trajs[0] }], s.x2, 0, 0, waveClock, waveC, fieldBuf);
+      s.f2 = fromMicroCoulomb(s.q2) * fieldBuf[0]!;
+    } else {
+      s.f1 = s.f2 = 0;
+    }
+  };
+
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
@@ -619,7 +686,12 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     last = now;
 
     const next = reduced ? target : dampState(shown, target, dt, 6, DAMP_RATES);
-    const changed = stateDelta(next, shown) > 1e-6;
+    waveClock += dt;
+    updateWave(next);
+    const changed =
+      stateDelta(next, shown) > 1e-6 ||
+      Math.abs((next.f1 ?? 0) - (shown.f1 ?? 0)) > 1e-6 * (1 + Math.abs(next.f1 ?? 0)) ||
+      Math.abs((next.f2 ?? 0) - (shown.f2 ?? 0)) > 1e-6 * (1 + Math.abs(next.f2 ?? 0));
     shown = next;
 
     if (reduced) uGather.value = gatherTarget;
@@ -662,6 +734,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       flowAlpha.needsUpdate = true;
       flowLogE.needsUpdate = true;
       flowVel.needsUpdate = true;
+      flowKink.needsUpdate = true;
       post.render();
       if (frameListeners.length) {
         const labels = arrowLabels(shown);
@@ -705,6 +778,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       /** Stato mostrato in questo istante. */
       __sceneShown: () => ({ ...shown }),
       __sceneDust: () => ({ css: dustOffsetCss, applied: uDustShift.value }),
+      /** Onda del campo: attiva, orologio (s), c′ (m/s), ultimo ritracciamento (ms, linee), posizioni finali. */
+      __sceneWave: () => ({ active: waveActive, clock: waveClock, c: waveC, trace: { ...flow.lastTrace }, ends: trajs.map(endOf), moving: moving() }),
       __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
       __sceneGeometryFor: (s: SceneState) => {

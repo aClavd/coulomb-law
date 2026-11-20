@@ -1,4 +1,5 @@
-import { coulombForces, formatFixed, formatSci, fromMicroCoulomb, toCm, vec } from '../physics';
+import { formatFixed, formatSci, toCm } from '../physics';
+import { forcesOf } from '../scene/framing';
 import type { SceneState } from '../scene/state';
 
 /**
@@ -39,13 +40,13 @@ export function initReadings(root: HTMLElement): (s: SceneState) => void {
       set(out.note, 'Una sola carica: nessuna forza da misurare.', null);
       return;
     }
-    const f = coulombForces(
-      { q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) },
-      { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) },
-    );
+    // Forze dell'istante: dal campo con il ritardo se la scena le ha scritte, altrimenti Coulomb.
+    const [f1, f2] = forcesOf(s);
+    const F = Math.max(Math.abs(f1), Math.abs(f2));
+    const repulsive = s.q1 * s.q2 > 0;
     set(out.q2, microC(s.q2), signClass(s.q2));
-    set(out.r, `${formatFixed(toCm(f.r), 1)} cm`);
-    set(out.F, formatSci(f.magnitude, 'N'));
-    set(out.note, f.magnitude === 0 ? 'Nessuna forza.' : f.repulsive ? 'Repulsione: F₁ = −F₂.' : 'Attrazione: F₁ = −F₂.', null);
+    set(out.r, `${formatFixed(toCm(Math.abs(s.x2 - s.x1)), 1)} cm`);
+    set(out.F, formatSci(F, 'N'));
+    set(out.note, F === 0 ? 'Nessuna forza.' : repulsive ? 'Repulsione: F₁ = −F₂.' : 'Attrazione: F₁ = −F₂.', null);
   };
 }

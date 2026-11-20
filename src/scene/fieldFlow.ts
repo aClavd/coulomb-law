@@ -1,4 +1,17 @@
-import { SPHERE_RADIUS, fieldMagnitudeXY, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
+import {
+  SPHERE_RADIUS,
+  fieldMagnitudeXY,
+  retardedFieldInto,
+  traceFieldLines,
+  vec,
+  type Charge,
+  type FieldLine,
+  type FieldLineOptions,
+  type MovingCharge,
+  type PlaneField,
+  type Trajectory,
+  type Vec3,
+} from '../physics';
 
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
@@ -45,6 +58,13 @@ export interface FlowConfig {
   copies: number;
 }
 
+/** Onda in corso: storie delle due cariche, tempo attuale (s) e luce rallentata c′ (m/s). */
+export interface WaveInput {
+  trajs: readonly [Trajectory, Trajectory];
+  t: number;
+  c: number;
+}
+
 /** Parametri di disegno di un frame. */
 export interface FlowFrame {
   /** Secondi trascorsi (0 = nessun movimento). */
@@ -89,6 +109,10 @@ export class FieldFlow {
   readonly logE: Float32Array;
   /** Velocità della particella (unità di scena/s), nel verso in cui scorre: serve alle scie. */
   readonly vel: Float32Array;
+  /** |E_radiazione| / |E| nel punto della particella: dove la linea piega durante l'onda (0 altrimenti). */
+  readonly kink: Float32Array;
+  /** Ultimo ritracciamento: ms e linee tracciate (per le misure). */
+  lastTrace = { ms: 0, lines: 0 };
   /** Particelle totali (drawRange): quelle spente hanno alpha 0. */
   readonly count: number;
 
@@ -108,6 +132,7 @@ export class FieldFlow {
   /** Angolo (rad) di ogni copia attorno all'asse x: 0 = la linea nel piano z = 0. */
   private readonly slotAngle: Float32Array;
   private readonly lineLogE: Float32Array;
+  private readonly lineKink: Float32Array;
   private readonly len: Float32Array;
   private readonly openStart: Uint8Array;
   private readonly openEnd: Uint8Array;
@@ -156,9 +181,11 @@ export class FieldFlow {
     this.alphas = new Float32Array(n);
     this.logE = new Float32Array(n);
     this.vel = new Float32Array(n * 3);
+    this.kink = new Float32Array(n);
     this.pts = new Float32Array(s * K * 3);
     this.slotAngle = new Float32Array(s);
     this.lineLogE = new Float32Array(s * K);
+    this.lineKink = new Float32Array(s * K);
     this.len = new Float32Array(s);
     this.openStart = new Uint8Array(s);
     this.openEnd = new Uint8Array(s);
@@ -173,7 +200,7 @@ export class FieldFlow {
    * Cariche attuali: q in µC, x in metri (sull'asse x). Si chiama ogni frame:
    * le linee si ritracciano solo se cambia la forma del campo.
    */
-  setCharges(q1: number, x1: number, q2: number, x2: number): void {
+  setCharges(q1: number, x1: number, q2: number, x2: number, wave?: WaveInput): void {
     const scale = Math.max(Math.abs(q1), Math.abs(q2));
     for (const [c, q] of [q1, q2].entries()) {
       const a = Math.abs(q);
@@ -185,6 +212,35 @@ export class FieldFlow {
     // Campo delle cariche normalizzate (la più grande vale 1 µC): E vero = E_norm · scale.
     this.logOffset = Math.log10(scale);
     const key = [(q1 / scale) * ref, (q2 / scale) * ref, x1, x2];
+    const charges = [
+      { q: key[0]! * 1e-6, pos: vec(x1, 0) },
+      { q: key[1]! * 1e-6, pos: vec(x2, 0) },
+    ];
+    if (wave) {
+      // Onda: si ritraccia a ogni frame nel campo con il ritardo; finita l'onda
+      // (key = null) un ultimo ritracciamento statico con tutti i semi.
+      this.key = null;
+      const sources: MovingCharge[] = [
+        { q: charges[0]!.q, traj: wave.trajs[0] },
+        { q: charges[1]!.q, traj: wave.trajs[1] },
+      ];
+      const buf = new Float64Array(6);
+      const field: PlaneField = (x, y, out) => {
+        retardedFieldInto(sources, x, y, 0, wave.t, wave.c, buf);
+        out[0] = buf[0]!;
+        out[1] = buf[1]!;
+      };
+      const sample = (x: number, y: number): [number, number] => {
+        retardedFieldInto(sources, x, y, 0, wave.t, wave.c, buf);
+        const e = Math.hypot(buf[0]!, buf[1]!, buf[2]!);
+        const r = Math.hypot(buf[3]!, buf[4]!, buf[5]!);
+        return [Math.log10(Math.max(1, e)), e > 0 ? Math.min(1, r / e) : 0];
+      };
+      // Solo i semi visibili in 3D (gli altri resterebbero spenti): ~14 linee invece di 128.
+      const seedFilter = (c: number, k: number) => this.rank[k]! < Math.ceil(this.lineTarget[c]! / 2);
+      this.rebuild(charges, { field, seedFilter }, sample);
+      return;
+    }
     const old = this.key;
     if (
       old &&
@@ -195,29 +251,33 @@ export class FieldFlow {
     )
       return;
     this.key = key;
-    this.rebuild([
-      { q: key[0]! * 1e-6, pos: vec(x1, 0) },
-      { q: key[1]! * 1e-6, pos: vec(x2, 0) },
-    ]);
+    const active = charges.filter((c) => c.q !== 0);
+    this.rebuild(charges, {}, (x, y) => [Math.log10(Math.max(1, fieldMagnitudeXY(x, y, active))), 0]);
   }
 
-  private rebuild(charges: Charge[]): void {
+  private rebuild(charges: Charge[], extra: Partial<FieldLineOptions>, sample: (x: number, y: number) => [number, number]): void {
+    const t0 = performance.now();
     const active = charges.filter((c) => c.q !== 0);
     // Gli slot che non ricevono una linea si spengono in dissolvenza
     // conservando la geometria precedente.
     this.exists.fill(0);
     if (!active.length) return;
     const logE = new Float32Array(K);
-    for (const line of traceFieldLines(charges, TRACE)) {
+    const kink = new Float32Array(K);
+    let traced = 0;
+    for (const line of traceFieldLines(charges, { ...TRACE, ...extra })) {
       const seed = line.seed;
       // Dentro una sferetta conduttrice E = 0: la linea parte e finisce sulla superficie.
       const sampled = resample(clipToSpheres(line, charges, SPHERE_RADIUS));
       if (!seed || !sampled) continue;
+      traced++;
       const base = seed.charge * SEEDS + seed.index;
       const start = this.slotStart[base]!;
       const n = this.slotCopies[base]!;
       sampled.points.forEach((p, i) => {
-        logE[i] = Math.log10(Math.max(1, fieldMagnitudeXY(p.x, p.y, active)));
+        const [e, k] = sample(p.x, p.y);
+        logE[i] = e;
+        kink[i] = k;
       });
       for (let j = 0; j < n; j++) {
         // Rotazione attorno all'asse x: per simmetria assiale resta una linea di campo.
@@ -231,6 +291,7 @@ export class FieldFlow {
         });
         this.slotAngle[s] = th;
         this.lineLogE.set(logE, s * K);
+        this.lineKink.set(kink, s * K);
         this.len[s] = sampled.length * WORLD;
         this.openStart[s] = line.from === null ? 1 : 0;
         this.openEnd[s] = line.to === null ? 1 : 0;
@@ -239,6 +300,7 @@ export class FieldFlow {
         this.exists[s] = 1;
       }
     }
+    this.lastTrace = { ms: performance.now() - t0, lines: traced };
   }
 
   /** Fa avanzare le particelle e aggiorna posizioni e alpha. */
@@ -303,6 +365,8 @@ export class FieldFlow {
         const la = this.lineLogE[s * K + i]!;
         const e = la + (this.lineLogE[s * K + i + 1]! - la) * t + this.logOffset;
         this.logE[p] = e;
+        const ka = this.lineKink[s * K + i]!;
+        this.kink[p] = ka + (this.lineKink[s * K + i + 1]! - ka) * t;
         // Velocità: tangente alla linea (ruotata come la copia) × velocità di scorrimento.
         const dx = this.pts[b]! - this.pts[a]!;
         const dy = this.pts[b + 1]! - this.pts[a + 1]!;

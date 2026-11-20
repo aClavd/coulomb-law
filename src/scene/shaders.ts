@@ -124,8 +124,10 @@ export const flowVertex = /* glsl */ `
   attribute float aAlpha;
   attribute float aLogE;
   attribute vec3 aVel;
+  attribute float aKink;     // |E_radiazione| / |E|: dove la linea piega durante l'onda
   uniform float uScale;
   uniform float uMinSize;
+  uniform float uKinkGain;
   ${probeUniforms}
   uniform vec4 uTextRect;
   uniform float uTextFade;
@@ -173,11 +175,13 @@ export const flowVertex = /* glsl */ `
     ${probeChunk}
     float t = pow(clamp((aLogE - uEMin) / max(0.01, uEMax - uEMin), 0.0, 1.0), uCurve);
     float a = aAlpha * mix(uBMin, uBMax, t) * uGain * (1.0 + 3.0 * probe) * textDim;
+    // Onda: più luce dove le linee piegano (la radiazione), non un guscio separato.
+    a += aAlpha * uKinkGain * aKink * textDim;
     // Con la camera vicina (carica sola grande) le particelle che passano
     // accanto all'obiettivo diventerebbero macchie: sfumano quando sono molto
     // più vicine della carica inquadrata (uNear = distanza della camera dalla mira).
     a *= smoothstep(0.3 * uNear, 0.75 * uNear, -mv.z);
-    float px = mix(uSMin, uSMax, t) * (1.0 + 0.8 * probe) * uScale / max(0.001, -mv.z);
+    float px = mix(uSMin, uSMax, t) * (1.0 + 0.8 * probe) * (1.0 + 0.4 * min(1.0, aKink * uKinkGain)) * uScale / max(0.001, -mv.z);
     ${depthChunk}
     a *= clamp(px / uMinSize, 0.15, 1.0);
     px = clamp(px, uMinSize, uMaxSize) * mix(0.8, 1.0, textDim);

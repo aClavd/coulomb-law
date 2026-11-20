@@ -33,4 +33,12 @@ export const LOOK = {
   output: { exposure: 0.9 },
   /** Luce dei punti di carica delle sferette, del campo, e impulso ogni 6 s. */
   scene: { chargeLight: 2.2, fieldLight: 1, pulse: 0.7 },
+  /**
+   * Onda del campo quando le cariche si spostano (physics/retarded.ts):
+   * c′ = luce rallentata (m/s) e durata degli spostamenti a tempo fisso (s).
+   * Cap. 03: c′ = 70 cm/s e 1,2 s, così il picco della forza resta ~×1,08.
+   * kinkLight: luce in più dove le linee piegano (|E_rad| / |E|).
+   * reach: oltre questa distanza (m) dalle cariche la scena non si vede più.
+   */
+  wave: { ch03: { c: 0.7, duration: 1.2 }, lab: { c: 0.35, duration: 1.05, maxSpeed: 0.8 }, kinkLight: 2, reach: 1.2 },
 };

@@ -1,4 +1,5 @@
 import { coulombForces, formatFixed, formatSci, fromMicroCoulomb, toCm, vec } from '../physics';
+import { forcesOf } from '../scene/framing';
 import type { SceneState } from '../scene/state';
 
 /**
@@ -92,14 +93,18 @@ export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
     if (n.textContent !== t) n.textContent = t;
   };
 
-  /** Disegna il punto e i valori per le cariche q₁, q₂ (µC) a distanza `cm`. */
-  const show = (q1: number, q2: number, cm: number) => {
+  /**
+   * Disegna il punto e i valori per le cariche q₁, q₂ (µC) a distanza `cm`.
+   * `measured` (N): la forza vera dell'istante (campo con il ritardo); durante
+   * l'onda il punto lascia la curva di Coulomb e ci torna quando il fronte è passato.
+   */
+  const show = (q1: number, q2: number, cm: number, measured?: number) => {
     const prod = Math.abs(q1 * q2);
     if (Number.isNaN(qq) || Math.abs(prod - qq) > 1e-6) {
       qq = prod;
       redraw(q1, q2);
     }
-    const f = force(q1, q2, cm);
+    const f = measured ?? force(q1, q2, cm);
     const x = sx(Math.min(R_RANGE[1], Math.max(R_RANGE[0], cm)));
     const y = sy(f);
     dot.style.opacity = '1';
@@ -115,7 +120,7 @@ export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
     hy.setAttribute('y2', y.toFixed(1));
     text(out.r, `${formatFixed(cm, 1)} cm`);
     text(out.F, formatSci(f, 'N'));
-    text(out.ratio, `× ${formatFixed((R_REF / cm) ** 2, 2)}`);
+    text(out.ratio, `× ${formatFixed(f / force(q1, q2, R_REF), 2)}`);
   };
 
   // Cariche del capitolo 03 (le ultime viste nel suo stato).
@@ -138,6 +143,7 @@ export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
       return;
     }
     lastQ = { q1: s.q1, q2: s.q2 };
-    show(s.q1, s.q2, toCm(Math.abs(s.x2 - s.x1)));
+    const [f1, f2] = forcesOf(s);
+    show(s.q1, s.q2, toCm(Math.abs(s.x2 - s.x1)), Math.max(Math.abs(f1), Math.abs(f2)));
   };
 }

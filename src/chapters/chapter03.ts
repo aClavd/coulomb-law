@@ -1,4 +1,5 @@
 import { coulombScalar, formatSci, fromMicroCoulomb, K } from '../physics';
+import { LOOK } from '../scene/look';
 import { gsap, mm, MEDIA } from '../motion/motion';
 import { chapterLabel } from './common';
 import { lawGraphMarkup } from './lawGraph';
@@ -22,13 +23,19 @@ import { lawGraphMarkup } from './lawGraph';
  * 15 → 7,5 tra W+115 e W+150, poi 7,5 fermo fino all'uscita (span).
  */
 const at = (cm: number) => ({ x1: -cm / 200, x2: cm / 200 });
+/**
+ * Onda nei passaggi del grafico (30 → 15 → 7,5 cm): le cariche si spostano a
+ * tempo fisso nel vuoto tra i testi e il campo cambia alla velocità c′.
+ * Il primo blocco ha waveC = 0: lì cambiano anche le cariche (da +2/−2), niente onda.
+ */
+const WAVE_C = LOOK.wave.ch03.c;
 const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(2), 0.3));
 const kSci = formatSci(K, '', 3).trim();
 
 export const chapter03Markup = `
   <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
     <div class="chapter-col">
-      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12 })}' data-scene-mobile='{"dim":0.35}'>
+      <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12, waveC: 0 })}' data-scene-mobile='{"dim":0.35}'>
         ${chapterLabel('03', 'La legge')}
         <h2 id="c03-title" data-title-words>Una riga per la forza</h2>
         <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
@@ -43,9 +50,9 @@ export const chapter03Markup = `
       </div>
 
       <div class="law-scrub">
-        <div class="law-marker" style="top: 70svh" data-scene='${JSON.stringify({ ...at(30) })}' data-scene-mobile='{"dim":0.35}'></div>
-        <div class="law-marker" style="top: 145svh" data-scene='${JSON.stringify({ ...at(15) })}' data-scene-mobile='{"dim":0.35}'></div>
-        <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camYaw: 10 })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 70svh" data-scene='${JSON.stringify({ ...at(30), waveC: WAVE_C })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 145svh" data-scene='${JSON.stringify({ ...at(15), waveC: WAVE_C })}' data-scene-mobile='{"dim":0.35}'></div>
+        <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camYaw: 10, waveC: WAVE_C })}' data-scene-mobile='{"dim":0.35}'></div>
         <div class="law-sticky">
           <div class="law-sticky-inner" data-block>
             <h3>Metà distanza, quattro volte la forza</h3>

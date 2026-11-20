@@ -103,21 +103,22 @@ export interface ArrowSpan {
  */
 export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   if (vis <= 0.001) return [];
-  const f = coulombForces({ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }, { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) });
-  if (f.magnitude === 0) return [];
-  const t = logScale(f.magnitude, ARROW_LOG);
+  const [fx1, fx2] = forcesOf(s);
+  if (fx1 === 0 && fx2 === 0) return [];
   const lin = Math.min(1, Math.max(0, s.arrowLinear));
   const d = Math.abs(s.x2 - s.x1) * WORLD;
   const [ra, rb] = chargeRadii(s);
   const sides = [
-    { x: s.x1, q: s.q1, fx: f.onA.x, r: ra, rOther: rb },
-    { x: s.x2, q: s.q2, fx: f.onB.x, r: rb, rOther: ra },
+    { x: s.x1, q: s.q1, fx: fx1, r: ra, rOther: rb },
+    { x: s.x2, q: s.q2, fx: fx2, r: rb, rOther: ra },
   ];
   return sides.map((c) => {
     const r = c.r;
     const dir = Math.sign(c.fx) || 1;
-    const extLog = LOG_MIN + LOG_SPAN * t;
-    const extLin = (LINEAR_REF_EXT * f.magnitude) / LINEAR_REF_FORCE;
+    // Ogni freccia con la sua forza: durante l'onda F₁ e F₂ possono differire.
+    const F = Math.abs(c.fx);
+    const extLog = LOG_MIN + LOG_SPAN * logScale(F, ARROW_LOG);
+    const extLin = (LINEAR_REF_EXT * F) / LINEAR_REF_FORCE;
     let len = r + (extLog + (extLin - extLog) * lin) * vis;
     // Attrazione: la freccia punta verso l'altra carica e non deve entrarci.
     const towardOther = Math.sign((sides[0] === c ? s.x2 - s.x1 : s.x1 - s.x2) || 0) === dir;
@@ -144,8 +145,18 @@ export const LABEL_GAP = 6;
 
 /** Quante volte la freccia (parte fuori dalla carica) contiene il segno fantasma: F / F(30 cm). */
 export function forceMultiple(s: SceneState): number {
+  const [fx1, fx2] = forcesOf(s);
+  return Math.max(Math.abs(fx1), Math.abs(fx2)) / LINEAR_REF_FORCE;
+}
+
+/**
+ * Forze sulle due cariche (componente x, N): quelle scritte dalla scena nello
+ * stato mostrato (campo con il ritardo, f1/f2) o, se mancano, Coulomb dello stato.
+ */
+export function forcesOf(s: SceneState): [number, number] {
+  if (s.f1 !== undefined && s.f2 !== undefined) return [s.f1, s.f2];
   const f = coulombForces({ q: fromMicroCoulomb(s.q1), pos: vec(s.x1, 0) }, { q: fromMicroCoulomb(s.q2), pos: vec(s.x2, 0) });
-  return f.magnitude / LINEAR_REF_FORCE;
+  return [f.onA.x, f.onB.x];
 }
 
 /** "×1", "×4", "×16"; nei passaggi tra i blocchi una cifra decimale ("×2,4"). */
