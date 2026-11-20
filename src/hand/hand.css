@@ -21,6 +21,30 @@
 }
 .hand-link:hover,
 .hand-link:focus-visible { color: var(--text); border-color: var(--text); }
+/* Menu della webcam (Mac, iPhone…): select nativa, accessibile, con lo stesso filetto del link. */
+.hand-camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.hand-camera[hidden] { display: none; }
+.hand-camera select {
+  max-width: 220px;
+  padding: 4px 18px 4px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.hand-camera select:focus-visible { outline: 1px solid var(--text); outline-offset: 4px; }
+.hand-camera option { background: var(--bg-raised); color: var(--text); }
 .hand .lab-range input:disabled { opacity: 0.45; cursor: default; }
 
 /* Video della webcam: in basso a sinistra dello spazio libero (posizionato da

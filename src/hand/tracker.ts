@@ -12,7 +12,38 @@ import type { Landmark } from './gesture';
  * - Il modello, una volta caricato, resta in memoria per la sessione.
  */
 
-export type TrackerError = 'denied' | 'nocamera' | 'model' | 'unsupported';
+export type TrackerError = 'denied' | 'nocamera' | 'busy' | 'model' | 'unsupported';
+
+/** Una webcam disponibile (il nome c'è solo dopo il permesso). */
+export interface Camera {
+  id: string;
+  label: string;
+}
+
+/** Webcam collegate (Mac, iPhone come Camera di Continuità, esterne). */
+export async function listCameras(): Promise<Camera[]> {
+  const all = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  return all
+    .filter((d) => d.kind === 'videoinput' && d.deviceId)
+    .map((d, i) => ({ id: d.deviceId, label: d.label || `Webcam ${i + 1}` }));
+}
+
+const videoConstraints = (deviceId?: string | null): MediaTrackConstraints => ({
+  // ideal, non exact: se la webcam non li ha, il browser sceglie il più vicino.
+  ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 30 },
+});
+
+/** Errore di getUserMedia → motivo per il messaggio. */
+function reasonOf(e: unknown): TrackerError {
+  const name = (e as DOMException)?.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'denied';
+  // NotReadableError: la webcam c'è ma non si apre (di solito la usa un'altra app).
+  if (name === 'NotReadableError' || name === 'AbortError') return 'busy';
+  return 'nocamera';
+}
 
 export interface HandFrame {
   /** 21 landmark normalizzati (immagine NON specchiata), o null se la mano non c'è. */
@@ -35,6 +66,7 @@ let delegateUsed: 'GPU' | 'CPU' | null = null;
 /** Carica (una volta per sessione) il modulo, i wasm e il modello. GPU, con ripiego CPU. */
 function loadLandmarker(): Promise<HandLandmarker> {
   landmarker ??= (async () => {
+    const t0 = performance.now();
     const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
     const fileset = await FilesetResolver.forVisionTasks(`${BASE}/wasm`);
     const options = (delegate: 'GPU' | 'CPU') => ({
@@ -47,10 +79,13 @@ function loadLandmarker(): Promise<HandLandmarker> {
     try {
       const hl = await HandLandmarker.createFromOptions(fileset, options('GPU'));
       delegateUsed = 'GPU';
+      if (import.meta.env.DEV) console.info(`[mano] modello pronto in ${Math.round(performance.now() - t0)} ms · delegato GPU`);
       return hl;
-    } catch {
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[mano] delegato GPU non disponibile, ripiego sulla CPU:', e);
       const hl = await HandLandmarker.createFromOptions(fileset, options('CPU'));
       delegateUsed = 'CPU';
+      if (import.meta.env.DEV) console.info(`[mano] modello pronto in ${Math.round(performance.now() - t0)} ms · delegato CPU`);
       return hl;
     }
   })();
@@ -66,6 +101,8 @@ export class HandTracker {
   private stream: MediaStream | null = null;
   private running = false;
   private loopId = 0;
+  /** Chiamata se la webcam si scollega da sola (iPhone che si allontana, cavo staccato). */
+  onEnded: (() => void) | null = null;
 
   constructor() {
     this.video = document.createElement('video');
@@ -82,21 +119,21 @@ export class HandTracker {
    * Accende la webcam e avvia il riconoscimento. `onStage` racconta le fasi
    * (per i messaggi), `onFrame` riceve ogni frame analizzato.
    */
-  async start(onStage: (stage: 'camera' | 'model' | 'running') => void, onFrame: (f: HandFrame) => void): Promise<void> {
+  async start(onStage: (stage: 'camera' | 'model' | 'running') => void, onFrame: (f: HandFrame) => void, deviceId?: string | null): Promise<void> {
     if (this.running) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new TrackerFailure('unsupported');
     onStage('camera');
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        // ideal, non exact: se la webcam non li ha, il browser sceglie il più vicino.
-        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-        audio: false,
-      });
+      this.attach(await this.open(deviceId));
     } catch (e) {
-      const name = (e as DOMException)?.name;
-      throw new TrackerFailure(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'nocamera');
+      // La webcam scelta prima non c'è più (iPhone lontano): si riprova con quella predefinita.
+      if (!deviceId || reasonOf(e) === 'denied') throw new TrackerFailure(reasonOf(e));
+      try {
+        this.attach(await this.open(null));
+      } catch (e2) {
+        throw new TrackerFailure(reasonOf(e2));
+      }
     }
-    this.video.srcObject = this.stream;
     await this.video.play().catch(() => undefined);
     onStage('model');
     let hl: HandLandmarker;
@@ -111,7 +148,7 @@ export class HandTracker {
     onStage('running');
     const id = ++this.loopId;
     let lastVideoTime = -1;
-    const fps = import.meta.env.DEV ? new FpsWatch(this.stream) : null;
+    const fps = import.meta.env.DEV ? new FpsWatch(() => this.stream) : null;
     const step = () => {
       if (!this.running || id !== this.loopId) return;
       const v = this.video;
@@ -130,6 +167,49 @@ export class HandTracker {
       else requestAnimationFrame(step);
     };
     step();
+  }
+
+  /** Id della webcam in uso. */
+  get deviceId(): string | null {
+    return this.stream?.getVideoTracks()[0]?.getSettings().deviceId ?? null;
+  }
+
+  /**
+   * Passa a un'altra webcam senza fermare il riconoscimento: apre la nuova,
+   * poi spegne la vecchia (track.stop). Se la nuova non si apre, resta la vecchia.
+   */
+  async switchCamera(deviceId: string): Promise<void> {
+    if (!this.stream) return;
+    let next: MediaStream;
+    try {
+      next = await this.open(deviceId);
+    } catch (e) {
+      throw new TrackerFailure(reasonOf(e));
+    }
+    if (!this.stream) {
+      // Spenta mentre si apriva la nuova (uscita dalla sezione).
+      for (const t of next.getTracks()) t.stop();
+      return;
+    }
+    const old = this.stream;
+    this.attach(next);
+    for (const t of old.getTracks()) t.stop();
+    await this.video.play().catch(() => undefined);
+  }
+
+  private open(deviceId?: string | null): Promise<MediaStream> {
+    return navigator.mediaDevices.getUserMedia({ video: videoConstraints(deviceId), audio: false });
+  }
+
+  private attach(stream: MediaStream): void {
+    this.stream = stream;
+    this.video.srcObject = stream;
+    for (const t of stream.getVideoTracks()) {
+      t.addEventListener('ended', () => {
+        // Solo se è ancora la traccia in uso (non quella appena sostituita).
+        if (this.stream === stream) this.onEnded?.();
+      });
+    }
   }
 
   /** Spegne la webcam: track.stop() su tutte le tracce, il video si stacca. */
@@ -162,7 +242,7 @@ class FpsWatch {
   private detectMs = 0;
   private lastWarn = -Infinity;
 
-  constructor(private readonly stream: MediaStream | null) {}
+  constructor(private readonly stream: () => MediaStream | null) {}
 
   /** Una chiamata del ciclo (un frame del video, con requestVideoFrameCallback). */
   tick(): void {
@@ -173,7 +253,7 @@ class FpsWatch {
     const detFps = this.detections / dt;
     if (detFps < DEV_MIN_FPS && now - this.lastWarn > 10_000) {
       this.lastWarn = now;
-      const track = this.stream?.getVideoTracks()[0];
+      const track = this.stream()?.getVideoTracks()[0];
       const set = track?.getSettings();
       console.warn(
         `[mano] riconoscimento a ${detFps.toFixed(1)} fps (sotto ${DEV_MIN_FPS}).` +

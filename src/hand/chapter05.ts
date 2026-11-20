@@ -6,7 +6,7 @@ import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import { CALIBRATION, Calibrator, HandSignal, LM, R_RANGE, SampleGate, openness, opennessToR, type Calibration, type GateResult, type Landmark } from './gesture';
-import { HandTracker, TrackerFailure } from './tracker';
+import { HandTracker, TrackerFailure, listCameras, type TrackerError } from './tracker';
 import './hand.css';
 
 /**
@@ -17,6 +17,8 @@ import './hand.css';
  * per la sessione (solo in questa variabile, niente localStorage).
  */
 let sessionCalibration: Calibration | null = null;
+/** Webcam scelta nel menu (Mac, iPhone…), per la sessione: anche lei solo in una variabile. */
+let sessionCamera: string | null = null;
 
 const Q_MAX = 5;
 /** Larghezza del video dell'HUD; l'altezza segue il rapporto d'aspetto della webcam. */
@@ -78,6 +80,7 @@ export const chapter05Markup = `
         <div class="lab-buttons hand-actions">
           <button type="button" class="btn-bracket lab-btn" data-hand="start"><span class="br"></span>Accendi la webcam</button>
           <button type="button" class="hand-link mono" data-hand="recal" hidden>Ricalibra</button>
+          <label class="hand-camera mono" data-hand="camera-wrap" hidden><span>Webcam</span><select data-hand="camera"></select></label>
         </div>
         <p class="lab-status mono" data-hand="status" aria-live="polite"></p>
         <div class="lab-controls">
@@ -102,6 +105,9 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
   const outs = { q1: $('q1-out'), q2: $('q2-out'), r: $('r-out') };
   const startBtn = $<HTMLButtonElement>('start');
   const recalBtn = $<HTMLButtonElement>('recal');
+  const cameraWrap = $('camera-wrap');
+  const cameraSel = $<HTMLSelectElement>('camera');
+  let cameraCount = 0;
   const status = $('status');
   const privacy = $('privacy');
   const mode = document.querySelector<HTMLElement>('.readings [data-r="mode"]');
@@ -203,6 +209,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     links.style.display = phase === 'tracking' ? 'block' : 'none';
     recalBtn.hidden = !(sessionCalibration && (phase === 'tracking' || phase === 'calibrating'));
     startBtn.hidden = phase !== 'off';
+    cameraWrap.hidden = !(cameraCount > 1 && (phase === 'calibrating' || phase === 'tracking'));
     syncControls();
     setMode();
     if (wasOn !== hudOn()) onToggle?.(); // lo spazio libero della scena cambia
@@ -367,6 +374,61 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     }
   };
 
+  // ── Scelta della webcam ─────────────────────────────────────────────────
+  /** Riempie il menu con le webcam collegate (i nomi ci sono solo dopo il permesso). */
+  const refreshCameras = async () => {
+    const cams = tracker.active ? await listCameras() : [];
+    cameraCount = cams.length;
+    const current = tracker.deviceId;
+    cameraSel.replaceChildren(
+      ...cams.map((c) => {
+        const o = document.createElement('option');
+        o.value = c.id;
+        o.textContent = c.label;
+        o.selected = c.id === current;
+        return o;
+      }),
+    );
+    setPhase(phase); // mostra o nasconde il menu
+  };
+
+  const failMessage = (reason: TrackerError) =>
+    reason === 'denied'
+      ? 'Webcam non autorizzata: usa gli slider. Puoi riprovare dalle impostazioni del browser.'
+      : reason === 'busy'
+        ? 'La webcam non si apre: forse la sta usando un\'altra app (FaceTime, Zoom…). Chiudila e riprova, oppure usa gli slider.'
+        : reason === 'model'
+          ? 'Il riconoscimento della mano non si è caricato: usa gli slider.'
+          : 'Webcam non disponibile: usa gli slider.';
+
+  cameraSel.addEventListener('change', async () => {
+    const id = cameraSel.value;
+    const label = cameraSel.selectedOptions[0]?.textContent ?? 'webcam';
+    cameraSel.disabled = true;
+    say(`Passo a «${label}»…`);
+    try {
+      await tracker.switchCamera(id);
+      sessionCamera = id;
+      // Nuova inquadratura: la calibrazione (un rapporto, non dipende dalla webcam) resta;
+      // il filtro e la selezione dei campioni ripartono da capo.
+      gate.reset();
+      signal = new HandSignal();
+      if (phase === 'calibrating') calibrator.reset();
+      say(`Webcam: «${label}».`);
+    } catch (e) {
+      say(failMessage(e instanceof TrackerFailure ? e.reason : 'nocamera'));
+    }
+    cameraSel.disabled = false;
+    await refreshCameras();
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    if (tracker.active) void refreshCameras();
+  });
+  tracker.onEnded = () => {
+    stopAll();
+    say('La webcam si è scollegata: riaccendila (si apre quella disponibile) o usa gli slider.');
+  };
+
   startBtn.addEventListener('click', async () => {
     if (!capable()) return;
     started = true;
@@ -387,19 +449,14 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
           } else startCalibration();
         },
         onFrame,
+        sessionCamera,
       );
+      if (tracker.active) await refreshCameras();
       if (!active) tracker.stop(); // uscita dalla sezione mentre si accendeva
     } catch (e) {
       tracker.stop();
       setPhase('off');
-      const reason = e instanceof TrackerFailure ? e.reason : 'nocamera';
-      say(
-        reason === 'denied'
-          ? 'Webcam non autorizzata: usa gli slider. Puoi riprovare dalle impostazioni del browser.'
-          : reason === 'model'
-            ? 'Il riconoscimento della mano non si è caricato: usa gli slider.'
-            : 'Webcam non disponibile: usa gli slider.',
-      );
+      say(failMessage(e instanceof TrackerFailure ? e.reason : 'nocamera'));
     }
     startBtn.lastChild!.textContent = 'Riaccendi la webcam';
   });
@@ -468,6 +525,9 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
         gate: lastGate?.verdict ?? null,
         calibration: { progress: calibrator.progress(), ...calibrator.counts() },
         hudLine: hudLine.textContent,
+        cameras: [...cameraSel.options].map((o) => ({ label: o.textContent, selected: o.selected })),
+        cameraMenu: !cameraWrap.hidden,
+        deviceId: tracker.deviceId,
       }),
     });
   }
