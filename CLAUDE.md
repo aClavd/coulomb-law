@@ -75,7 +75,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (165 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (168 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.

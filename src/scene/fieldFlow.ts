@@ -1,4 +1,4 @@
-import { fieldMagnitudeXY, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
+import { SPHERE_RADIUS, fieldMagnitudeXY, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
 
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
@@ -210,7 +210,8 @@ export class FieldFlow {
     const logE = new Float32Array(K);
     for (const line of traceFieldLines(charges, TRACE)) {
       const seed = line.seed;
-      const sampled = resample(line);
+      // Dentro una sferetta conduttrice E = 0: la linea parte e finisce sulla superficie.
+      const sampled = resample(clipToSpheres(line, charges, SPHERE_RADIUS));
       if (!seed || !sampled) continue;
       const base = seed.charge * SEEDS + seed.index;
       const start = this.slotStart[base]!;
@@ -342,6 +343,32 @@ function bitReverse(v: number, bits: number): number {
   let r = 0;
   for (let i = 0; i < bits; i++) r = (r << 1) | ((v >> i) & 1);
   return r;
+}
+
+/**
+ * Toglie a una linea il tratto dentro le sferette delle cariche da cui parte e
+ * in cui arriva: il tracciamento parte dal centro (e finisce nel centro), ma
+ * dentro un conduttore E = 0, quindi le linee iniziano e finiscono sulla
+ * superficie (r = R). Il punto sulla superficie è interpolato lungo il segmento
+ * che la attraversa.
+ */
+export function clipToSpheres(line: FieldLine, charges: readonly Charge[], radius: number): FieldLine {
+  let pts = line.points;
+  const cut = (list: readonly Vec3[], c: Vec3): Vec3[] => {
+    // Primo punto a distanza ≥ R dal centro c, partendo dall'inizio della lista.
+    const d = (p: Vec3) => Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z);
+    let i = 0;
+    while (i < list.length && d(list[i]!) < radius) i++;
+    if (i === 0 || i === list.length) return [...list];
+    const a = list[i - 1]!;
+    const b = list[i]!;
+    const da = d(a);
+    const t = (radius - da) / (d(b) - da || 1);
+    return [vec(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t), ...list.slice(i)];
+  };
+  if (line.from !== null && charges[line.from]) pts = cut(pts, charges[line.from]!.pos);
+  if (line.to !== null && charges[line.to]) pts = cut([...pts].reverse(), charges[line.to]!.pos).reverse();
+  return { ...line, points: pts };
 }
 
 /** Ricampiona una linea in K punti equidistanti lungo l'arco. */

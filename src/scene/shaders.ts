@@ -118,6 +118,7 @@ export const pointVertex = /* glsl */ `
  * particella (testa) all'indietro lungo la velocità sullo schermo, con
  * lunghezza ∝ v · (v / vMax)^(k − 1): lontano dalle cariche quasi un puntino.
  * Più la "sonda" del cursore: vicino al cursore i punti si illuminano e crescono.
+ * Dentro le sferette (conduttori) non c'è campo: niente particelle né code lì.
  */
 export const flowVertex = /* glsl */ `
   attribute float aAlpha;
@@ -142,12 +143,29 @@ export const flowVertex = /* glsl */ `
   uniform float uTrailExp;   // esponente della velocità nella lunghezza
   uniform float uTrailVRef;  // velocità massima di scorrimento (unità di scena/s)
   uniform float uPointMax;   // gl_PointSize massimo della GPU
+  // Sferette (conduttori: dentro E = 0): centri e raggio in unità di scena; uShell2 = 0 se q₂ non c'è.
+  uniform vec3 uShellC1;
+  uniform vec3 uShellC2;
+  uniform float uShellR;
+  uniform float uShell2;
   varying float vAlpha;
   varying vec2 vTrail;       // dalla testa alla coda, px del buffer (y in alto)
   varying float vWidth;      // diametro della testa (px)
   varying float vSprite;     // lato dello sprite (px)
+  /** Frazione s ∈ (0, 1] del tratto da p a p − w prima di entrare nella sfera (c, R); 1 se non ci entra. */
+  float clipToShell(vec3 p, vec3 w, vec3 c) {
+    vec3 d = p - c;
+    float ww = dot(w, w);
+    if (ww < 1e-12) return 1.0;
+    float dw = dot(d, w);
+    float disc = dw * dw - ww * (dot(d, d) - uShellR * uShellR);
+    if (disc <= 0.0) return 1.0;
+    float s = (dw - sqrt(disc)) / ww;
+    return s > 0.0 && s < 1.0 ? s : 1.0;
+  }
   void main() {
-    if (aAlpha < 0.001) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
+    bool inShell = distance(position, uShellC1) < uShellR || (uShell2 > 0.5 && distance(position, uShellC2) < uShellR);
+    if (aAlpha < 0.001 || inShell) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     vec4 clip = projectionMatrix * mv;
     gl_Position = clip;
@@ -168,7 +186,11 @@ export const flowVertex = /* glsl */ `
     vec2 trail = vec2(0.0);
     if (uTrailT > 0.0) {
       float vs = pow(clamp(length(aVel) / uTrailVRef, 0.0, 1.0), uTrailExp - 1.0);
-      vec4 tc = projectionMatrix * modelViewMatrix * vec4(position - aVel * uTrailT * vs, 1.0);
+      vec3 w = aVel * uTrailT * vs;
+      // La coda non entra in una sferetta: si ferma sulla superficie.
+      w *= clipToShell(position, w, uShellC1);
+      if (uShell2 > 0.5) w *= clipToShell(position, w, uShellC2);
+      vec4 tc = projectionMatrix * modelViewMatrix * vec4(position - w, 1.0);
       if (tc.w > 0.001 && clip.w > 0.001) {
         trail = (tc.xy / tc.w - clip.xy / clip.w) * 0.5 * uViewport;
         float L = length(trail);

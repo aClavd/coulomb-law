@@ -280,6 +280,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     uTrailGain: { value: LOOK.trails.tailLight },
     uTrailFall: { value: LOOK.trails.falloff },
     uTrailWidth: { value: LOOK.trails.width },
+    uShellC1: { value: new THREE.Vector3() },
+    uShellC2: { value: new THREE.Vector3() },
+    uShellR: { value: CHARGE_RADIUS },
+    uShell2: { value: 0 },
     ...depthU,
   };
   rig.add(
@@ -535,6 +539,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     shell2.uOtherDir!.value = Math.sign(s.x1 - s.x2);
 
     shell2.uCenter!.value.set(s.x2 * WORLD, 0, 0);
+    flowUniforms.uShellC1.value.set(s.x1 * WORLD, 0, 0);
+    flowUniforms.uShellC2.value.set(s.x2 * WORLD, 0, 0);
+    flowUniforms.uShell2.value = q2eff !== 0 ? 1 : 0;
     shell2.uOpacity!.value = s.q2Visible;
     // Punto al centro di ogni carica: da qui partono le frecce.
     const gatherVis = Math.max(0, (uGather.value - 0.5) * 2);

@@ -46,11 +46,26 @@
 .lab-panel h2 { margin-bottom: 10px; }
 .lab-hint {
   max-width: 400px;
-  font-size: 13px;
-  line-height: 1.6;
-  letter-spacing: 0.02em;
+  font-size: 17px;
+  line-height: 1.5;
   color: var(--muted);
 }
+/* Il resto della spiegazione, chiuso di default: etichetta in monospace, testo in serif. */
+.lab-more { max-width: 400px; margin-top: 10px; }
+.lab-more summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 6px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.lab-more summary::marker { color: var(--faint); }
+.lab-more summary:hover { color: var(--text); }
+.lab-more summary:focus-visible { outline: 1px solid var(--text); outline-offset: 4px; }
+.lab-more p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
 
 .lab-controls {
   margin-top: 26px;
@@ -134,7 +149,7 @@
 @media (max-width: 759px) {
   .lab-stage { bottom: 48svh; }
   .lab-panel { padding-top: 50svh; }
-  .lab-panel .chapter-label, .lab-hint { display: none; }
+  .lab-panel .chapter-label, .lab-hint, .lab-more { display: none; }
   .lab-panel h2 { font-size: 26px; margin-bottom: 4px; }
   .lab-controls { margin-top: 8px; }
   .lab-range { padding: 2px 0; grid-template-columns: 26px 1fr 96px; }

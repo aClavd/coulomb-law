@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { FieldFlow, MAX_SPEED, speedAt } from './fieldFlow';
+import { FieldFlow, MAX_SPEED, WORLD, clipToSpheres, speedAt } from './fieldFlow';
+import { SPHERE_RADIUS, vec } from '../physics';
 import { BUDGET, FLOW, totalPoints } from './budget';
 
 /** Coppia +2/−2 µC a 16 cm, come nel laboratorio. */
@@ -116,5 +117,34 @@ describe('FieldFlow: log|E| e velocità per particella (luce e scie nello shader
       if (d > 3) far = Math.min(far, f.logE[i]!);
     }
     expect(near).toBeGreaterThan(far + 1);
+  });
+});
+
+describe('FieldFlow: niente campo dentro le sferette (conduttori, E = 0)', () => {
+  const R = SPHERE_RADIUS * WORLD;
+  for (const [name, q2] of [['+2 / −2', -2], ['+2 / +2', 2]] as const) {
+    it(`${name}: nessuna particella accesa a meno di R dal centro di una carica`, () => {
+      const f = new FieldFlow({ perLine: 40, copies: 8 });
+      f.setCharges(2, -0.08, q2, 0.08);
+      // Più istanti: le particelle scorrono lungo tutta la linea.
+      for (let k = 0; k < 20; k++) {
+        f.advance({ dt: 0.05, time: k * 0.05, reach: 20, ping: 0, snap: true, section: 0 });
+        let minD = Infinity;
+        for (let i = 0; i < f.count; i++) {
+          if (f.alphas[i]! < 0.001) continue;
+          const x = f.positions[i * 3]!, y = f.positions[i * 3 + 1]!, z = f.positions[i * 3 + 2]!;
+          minD = Math.min(minD, Math.hypot(x + 0.8, y, z), Math.hypot(x - 0.8, y, z));
+        }
+        expect(minD).toBeGreaterThanOrEqual(R - 1e-4);
+      }
+    });
+  }
+  it('clipToSpheres: la linea inizia e finisce esattamente sulla superficie', () => {
+    const line = { points: [vec(0, 0), vec(0.01, 0), vec(0.03, 0), vec(0.07, 0), vec(0.09, 0), vec(0.1, 0)], from: 0, to: 1 };
+    const charges = [{ q: 1e-6, pos: vec(0, 0) }, { q: -1e-6, pos: vec(0.1, 0) }];
+    const out = clipToSpheres(line, charges, 0.0175).points;
+    expect(out[0]!.x).toBeCloseTo(0.0175, 12);
+    expect(out.at(-1)!.x).toBeCloseTo(0.1 - 0.0175, 12);
+    expect(out.slice(1, -1).map((p) => p.x)).toEqual([0.03, 0.07]);
   });
 });
