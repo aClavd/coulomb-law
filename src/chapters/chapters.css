@@ -107,10 +107,32 @@
   font-size: 12px;
   letter-spacing: 0.04em;
 }
-.upcoming-note {
+/* ── Epilogo: riepilogo come lista etichetta/valore (non card) ──────────── */
+.summary {
+  margin: 6px 0 0;
+  border-top: 1px solid var(--line);
+}
+.summary div {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.summary dt {
   font-size: 12px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+  color: var(--muted);
+  padding-top: 3px;
+}
+.summary dd { margin: 0; font-size: 17px; line-height: 1.45; }
+.summary sub, .summary sup { font-size: 0.62em; line-height: 0; }
+.epilogue-actions { margin-top: 28px; }
+@media (max-width: 759px) {
+  .summary div { grid-template-columns: 84px 1fr; gap: 10px; padding: 6px 0; }
+  .summary dt { font-size: 12px; letter-spacing: 0.06em; padding-top: 1px; }
+  .summary dd { font-size: 14px; line-height: 1.35; }
 }
 
 /* ── Capitolo 03: formula, termini, grafico ───────────────────────────── */

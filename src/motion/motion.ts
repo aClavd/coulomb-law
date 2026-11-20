@@ -54,6 +54,12 @@ export function lockScroll(lock: boolean): void {
   else lenis?.start();
 }
 
+/** In cima alla pagina, subito (con o senza Lenis). */
+export function scrollToTop(): void {
+  if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+  else window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
 /** Reveal "a cascata" quando gli elementi entrano nel viewport. */
 export function staggerReveal(targets: Element[] | NodeListOf<Element>, opts: { y?: number; start?: string } = {}): void {
   const items = [...targets];

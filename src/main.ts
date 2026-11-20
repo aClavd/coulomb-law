@@ -24,6 +24,7 @@ import { labMarkup, initLab } from './lab/lab';
 import { initCursor, type CursorHandle } from './ui/cursor';
 import { initChapterMotion } from './chapters/common';
 import { initIntro } from './intro/intro';
+import { epilogueMarkup, initEpilogue } from './chapters/epilogue';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 
@@ -32,7 +33,7 @@ document.body.insertAdjacentHTML(
   'afterbegin',
   `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${readingsMarkup}`,
 );
-app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${chapter05Markup}`;
+app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${chapter05Markup}${epilogueMarkup}`;
 
 const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
 mm.add(MEDIA.motion, () => {
@@ -49,6 +50,7 @@ initChapterIndicator(document.querySelector<HTMLElement>('.chapter-indicator')!)
 scene.onChange(initLawGraph(app.querySelector<HTMLElement>('.law-graph')!));
 initChapterMotion(app);
 initChapter03(app);
+initEpilogue(app);
 const director = initDirector(scene, INITIAL_STATE);
 // La scena si inquadra nello spazio libero tra testo e pannello: va rimisurato
 // a ogni refresh (resize, font caricati).

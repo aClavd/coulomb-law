@@ -13,8 +13,16 @@ export interface Bounds {
 export interface FieldLineOptions {
   /** Regione (m) in cui tracciare: fuori da qui la linea si interrompe. */
   readonly bounds: Bounds;
-  /** Passo d'integrazione lungo la linea (m). */
+  /** Passo d'integrazione lungo la linea (m); con `maxStep` è il passo minimo. */
   readonly step: number;
+  /**
+   * Passo adattivo: lontano dalle cariche il campo cambia lentamente, quindi
+   * il passo cresce con la distanza dalla carica più vicina
+   * (ADAPTIVE_FACTOR · d), tra `step` e `maxStep`. Senza questa opzione il
+   * passo è fisso. Vicino a una carica il passo resta piccolo, così la linea
+   * non salta mai oltre il raggio di arrivo.
+   */
+  readonly maxStep?: number;
   readonly maxSteps: number;
   /** Distanza dalla carica a cui parte la linea (m). */
   readonly startRadius: number;
@@ -115,6 +123,9 @@ export function _referenceFieldDirection(p: Vec3, charges: readonly Charge[]): V
   return m > 0 ? scale(e, 1 / m) : null;
 }
 
+/** Passo adattivo: frazione della distanza dalla carica più vicina. */
+export const ADAPTIVE_FACTOR = 0.15;
+
 const inside = (p: Vec3, b: Bounds): boolean =>
   p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY;
 
@@ -137,6 +148,7 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
   const lines: FieldLine[] = [];
   const packed = pack(charges);
   const stop2 = o.stopRadius * o.stopRadius;
+  const adaptive = o.maxStep !== undefined && o.maxStep > o.step;
 
   for (const { c, i } of order) {
     const n = o.fixedSeeds ?? lineCount(c.q, o);
@@ -163,7 +175,19 @@ export function traceFieldLines(charges: readonly Charge[], o: FieldLineOptions)
       let end: number | null = null;
 
       for (let s = 0; s < o.maxSteps; s++) {
-        const next = rk4(p, o.step, packed, dir);
+        let h = o.step;
+        if (adaptive) {
+          let d2 = Infinity;
+          for (let j = 0; j < charges.length; j++) {
+            if (packed.q[j] === 0) continue;
+            const dx = p.x - packed.x[j]!;
+            const dy = p.y - packed.y[j]!;
+            const dd = dx * dx + dy * dy;
+            if (dd < d2) d2 = dd;
+          }
+          h = Math.min(o.maxStep!, Math.max(o.step, ADAPTIVE_FACTOR * Math.sqrt(d2)));
+        }
+        const next = rk4(p, h, packed, dir);
         if (!next) break;
         p = next;
         pts.push(p);

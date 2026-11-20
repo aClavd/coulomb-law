@@ -17,6 +17,7 @@ Sito educativo in italiano sulla forza di Coulomb tra due cariche puntiformi. Co
 - `npm test` — test unitari (Vitest)
 - `npm run typecheck` — controllo tipi
 - `npm run build` / `npm run preview` — build di produzione
+- `vite.config.ts`: Three.js e GSAP/Lenis in pezzi separati (cache); MediaPipe è un import() dinamico a parte
 - `npm run copy-mediapipe` — copia i wasm di MediaPipe da node_modules in `public/mediapipe/wasm/` (parte da solo prima di `dev` e `build`; la cartella è in .gitignore). Il modello `hand_landmarker.task` è nel repository in `public/mediapipe/`, con LICENSE e README (URL, SHA-256)
 
 ## Struttura
@@ -25,15 +26,17 @@ src/
   physics/   modulo puro: NESSUNA dipendenza da DOM, canvas, Three.js o GSAP
   scene/     scena fissa: state.ts (stato + keyframe, puro e testato), scene.ts (Three.js),
              fieldFlow.ts (particelle lungo le linee), director.ts (scroll → stato), fallback2d.ts
-  chapters/  titolo e capitoli 01–05 (markup + reveal); data-scene='{…}' = keyframe della scena
+  chapters/  titolo, capitoli 01–03 ed epilogo (markup + reveal); data-scene='{…}' = keyframe della scena
   intro/     intro con frasi, barra e pulsante Entra
-  ui/        pannello letture, indicatore di capitolo
+  ui/        pannello letture, indicatore di capitolo, cursore, slider accessibili (range.ts)
   lab/       capitolo 04 laboratorio: model.ts (vincoli e moto libero, puro e testato), lab.ts (controlli, trascinamento)
-  sim2d/     vecchia simulazione 2D (non montata; il laboratorio l'ha sostituita)
   hand/      capitolo 05: gesture.ts + oneEuro.ts (apertura normalizzata, calibrazione, filtro; puri e testati),
              tracker.ts (webcam + HandLandmarker, caricati solo al pulsante), chapter05.ts (markup, HUD, slider)
   motion/    setup Lenis/ScrollTrigger, lockScroll, gestione prefers-reduced-motion
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
+public/mediapipe/   modello hand_landmarker.task (+ LICENSE, README con URL e SHA-256); wasm/ copiata, non versionata
+scripts/copy-mediapipe.mjs   copia i wasm di MediaPipe (predev, prebuild)
+scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi scripts/verify/README.md
 ```
 
 ## Fisica (deve essere corretta)
@@ -65,7 +68,22 @@ src/
 - VIETATO: gradienti decorativi, glassmorphism, card in griglia, icone decorative, emoji, ombre.
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
+## Verifiche
+- **Unitarie:** `npm test` (149 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
+- **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
+- **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
+- **Non verificabile qui:** mano vera, Safari (niente automazione: prove a mano, DESIGN.md §7 "Verifica su Safari"), telefoni veri.
+
+## Stato e prossimi passi (al 2026-11-20)
+- Fasi A–D fatte. Fase E fatta tranne il deploy: epilogo, accessibilità, prestazioni, rimozione di `src/sim2d/`. Capitolo 05 completato con calibrazione robusta e menu per scegliere la webcam (Mac/iPhone).
+- Da fare, in ordine:
+  1. **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
+  2. **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
+  3. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente.
+- Fuori dal codice: l'utente ha chiesto di fermarsi prima del deploy. Ogni passo che pubblica qualcosa va confermato.
+
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
-Fasi nuove (A, B, C e D completate): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
+Fasi nuove (A, B, C e D completate; E fatta tranne il deploy): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.

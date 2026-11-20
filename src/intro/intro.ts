@@ -128,6 +128,14 @@ export function initIntro({ main, setGather, onEnter }: IntroOptions): void {
   };
 
   const onKey = (e: KeyboardEvent) => {
+    // Dialogo modale: il Tab gira tra i pulsanti visibili dell'intro (la pagina sotto è inerte).
+    if (e.key === 'Tab') {
+      const items = [skipBtn, enterBtn].filter((b) => getComputedStyle(b).visibility !== 'hidden');
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();
+      return;
+    }
     if (e.key === 'Enter' && document.activeElement !== skipBtn) {
       e.preventDefault();
       enter();

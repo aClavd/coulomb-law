@@ -98,3 +98,49 @@ describe('traceFieldLines', () => {
     expect(traceFieldLines([charge(0, 0)], opts)).toHaveLength(0);
   });
 });
+
+describe('passo adattivo', () => {
+  // Come nella scena: semi fissi, regione ampia.
+  const fixed: FieldLineOptions = { ...opts, bounds: { minX: -0.65, maxX: 0.65, minY: -0.65, maxY: 0.65 }, maxSteps: 420, startRadius: 0.02, stopRadius: 0.016, fixedSeeds: 32 };
+  const adaptive: FieldLineOptions = { ...fixed, maxStep: 0.02 };
+  /** Distanza di un punto da una spezzata. */
+  const toPolyline = (p: { x: number; y: number }, pts: readonly { x: number; y: number }[]) => {
+    let best = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!, b = pts[i]!;
+      const vx = b.x - a.x, vy = b.y - a.y;
+      const L2 = vx * vx + vy * vy;
+      const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2)) : 0;
+      best = Math.min(best, Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy));
+    }
+    return best;
+  };
+
+  for (const [name, charges] of [
+    ['+2 / −2 a 10 cm', [charge(2, -0.05), charge(-2, 0.05)]],
+    ['+2 / +2 a 20 cm', [charge(2, -0.1), charge(2, 0.1)]],
+    ['+5 / −1 a 6 cm', [charge(5, -0.03), charge(-1, 0.03)]],
+  ] as const) {
+    it(`${name}: stesse linee (stessi estremi), entro 1,5 mm da quelle a passo fisso, con meno della metà dei passi`, () => {
+      const a = traceFieldLines(charges, fixed);
+      const b = traceFieldLines(charges, adaptive);
+      expect(b.length).toBe(a.length);
+      let ptsA = 0, ptsB = 0, worst = 0;
+      b.forEach((line, i) => {
+        const ref = a[i]!;
+        expect([line.from, line.to, line.seed?.index]).toEqual([ref.from, ref.to, ref.seed?.index]);
+        // Solo nella regione in cui le due linee esistono entrambe (la fissa può fermarsi prima per maxSteps).
+        for (const p of line.points) if (Math.abs(p.x) < 0.3 && Math.abs(p.y) < 0.3) worst = Math.max(worst, toPolyline(p, ref.points));
+        ptsA += ref.points.length;
+        ptsB += line.points.length;
+      });
+      expect(worst).toBeLessThan(0.0015);
+      expect(ptsB).toBeLessThan(ptsA / 2);
+    });
+  }
+
+  it('senza maxStep il passo resta fisso (risultato identico a prima)', () => {
+    const charges = [charge(2, -0.05), charge(-2, 0.05)];
+    expect(traceFieldLines(charges, { ...fixed, maxStep: fixed.step })).toEqual(traceFieldLines(charges, fixed));
+  });
+});

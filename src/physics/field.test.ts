@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fieldAt, forceOnTestCharge } from './field';
+import { fieldAt, fieldMagnitudeXY, forceOnTestCharge } from './field';
 import { coulombForces, type Charge } from './coulomb';
 import { K } from './constants';
 import { vec, length } from './vec';
@@ -54,5 +54,22 @@ describe('fieldAt', () => {
     const { onA } = coulombForces(a, b);
     expect(viaField.x).toBeCloseTo(onA.x, 10);
     expect(viaField.y).toBeCloseTo(onA.y, 10);
+  });
+});
+
+describe('fieldMagnitudeXY', () => {
+  it('coincide con |fieldAt| (anche con cariche fuori dal piano e dentro rMin)', () => {
+    const charges: Charge[] = [
+      { q: 2e-6, pos: vec(-0.05, 0) },
+      { q: -3e-6, pos: vec(0.07, 0.01, 0.02) },
+    ];
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.4;
+    for (let i = 0; i < 200; i++) {
+      const p = vec(rnd(), rnd());
+      expect(fieldMagnitudeXY(p.x, p.y, charges)).toBeCloseTo(length(fieldAt(p, charges)), 6);
+    }
+    const near = vec(-0.05 + 0.001, 0);
+    expect(fieldMagnitudeXY(near.x, near.y, charges)).toBeCloseTo(length(fieldAt(near, charges)), 6);
   });
 });

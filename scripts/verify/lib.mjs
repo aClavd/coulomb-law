@@ -1,0 +1,41 @@
+// Libreria comune delle verifiche nel browser (Chrome headless pilotato via CDP).
+// Uso: node scripts/verify/<script>.mjs <cartella per output e profili> <larghezza> <altezza> [porta CDP] …
+// Ogni script apre il suo Chrome su una porta propria e lo chiude alla fine.
+// Se uno script si blocca, quasi sempre c'è un Chrome di prova rimasto aperto
+// sulla stessa porta: chiudilo (pkill -f chrome-cdp-<porta>) e riprova.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+/** Server di sviluppo (npm run dev -- --port 5179) e anteprima della build (npm run preview -- --port 4179). */
+export const URL_DEV = process.env.COULOMB_URL ?? 'http://localhost:5179/';
+export const URL_PREVIEW = process.env.COULOMB_PREVIEW_URL ?? 'http://localhost:4179/';
+/** Cartella per schermate e profili di Chrome (fuori dal repository). */
+export const OUT = process.env.VERIFY_OUT ?? join(tmpdir(), 'coulomb-verify');
+mkdirSync(OUT, { recursive: true });
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/**
+ * Apre un Chrome headless. Opzioni globali, da impostare prima di chiamare open():
+ * - globalThis.EXTRA_FLAGS: flag in più (es. webcam finta: '--use-fake-device-for-media-stream');
+ * - globalThis.USE_GPU = true: GPU vera invece di swiftshader (misure di prestazioni).
+ */
+export async function open(S, w, h, port = 9334) {
+  const gl = globalThis.USE_GPU ? [] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
+  const chrome = spawn(CHROME, ['--headless=new', ...(globalThis.EXTRA_FLAGS ?? []), ...gl, `--user-data-dir=${S}/chrome-cdp-${port}`, `--remote-debugging-port=${port}`, `--window-size=${w},${h}`, 'about:blank'], { stdio: 'ignore' });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let targets;
+  for (let i = 0; i < 40; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(250); } }
+  const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r));
+  let id = 0; const pending = new Map(); const logs = [];
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
+    if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) logs.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' ')); });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description; };
+  const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${S}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
+  await send('Runtime.enable'); await send('Page.enable');
+  return { send, ev, shot, sleep, logs, close: () => { ws.close(); chrome.kill(); } };
+}

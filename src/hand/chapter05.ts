@@ -7,6 +7,7 @@ import type { Director } from '../scene/director';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import { CALIBRATION, Calibrator, HandSignal, LM, R_RANGE, SampleGate, openness, opennessToR, type Calibration, type GateResult, type Landmark } from './gesture';
 import { HandTracker, TrackerFailure, listCameras, type TrackerError } from './tracker';
+import { rangeMarkup, showRange, type RangeKey } from '../ui/range';
 import './hand.css';
 
 /**
@@ -61,12 +62,7 @@ const toScene = (s: HandState): SceneState => ({
   section: 1,
 });
 
-const range = (key: string, label: string, min: number, max: number, step: number) => `
-  <label class="lab-range">
-    <span class="lab-range-name">${label}</span>
-    <input type="range" min="${min}" max="${max}" step="${step}" data-hand="${key}" />
-    <output data-hand="${key}-out"></output>
-  </label>`;
+const range = (key: RangeKey, label: string, min: number, max: number, step: number) => rangeMarkup('hand', key, label, min, max, step);
 
 export const chapter05Markup = `
   <section class="chapter lab hand" data-scene-hold id="cap-05" data-chapter="05" data-chapter-name="Le tue mani" aria-labelledby="c05-title">
@@ -174,11 +170,9 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     if (document.activeElement !== inputs.q1) inputs.q1.value = String(state.q1);
     if (document.activeElement !== inputs.q2) inputs.q2.value = String(state.q2);
     if (document.activeElement !== inputs.r) inputs.r.value = String(toCm(state.r));
-    outs.q1.textContent = `${formatFixed(state.q1, 1, true)} µC`;
-    outs.q2.textContent = `${formatFixed(state.q2, 1, true)} µC`;
-    outs.r.textContent = `${formatFixed(toCm(state.r), 1)} cm`;
-    outs.q1.className = state.q1 > 0 ? 'pos' : state.q1 < 0 ? 'neg' : '';
-    outs.q2.className = state.q2 > 0 ? 'pos' : state.q2 < 0 ? 'neg' : '';
+    showRange(inputs.q1, outs.q1, 'q1', state.q1);
+    showRange(inputs.q2, outs.q2, 'q2', state.q2);
+    showRange(inputs.r, outs.r, 'r', toCm(state.r));
     // Mentre la mano guida r, lo slider di r la segue ma non si usa.
     inputs.r.disabled = phase === 'tracking';
   };

@@ -166,7 +166,7 @@ Dettagli tecnici:
 | **03 · La legge** | Coppia **+2 / +2 µC** a 30 cm (stesso segno: le frecce in scala lineare puntano verso l'esterno e hanno spazio per crescere ×16; F e il grafico non cambiano, dipendono da \|q₁q₂\|). Riferimento d'inquadratura 0,355 m: contiene già le frecce a 7,5 cm, quindi la camera non zooma nel capitolo. Blocco con la formula F = k·\|q₁q₂\|/r² (i termini si accendono uno alla volta, scrub) e i termini spiegati in lista. Poi una sezione **sticky** (260 svh) con il grafico F(r): quando si ferma r è ancora 30 cm (pausa), poi 30 → 15 cm, pausa, 15 → 7,5 cm, e resta a 7,5 cm fino all'uscita. **Il grafico segue la scena solo nel suo stato** (`arrowLinear = 1`): quando la scena va verso il laboratorio ma il grafico è ancora visibile, mostra 7,5 cm (o 30 cm se il grafico deve ancora arrivare), anche scorrendo veloce e un punto sul grafico segue la r mostrata dalla scena; sotto, r, F e F/F(30 cm) in diretta (× 4, × 16). | F in tempo reale (× 4 quando r si dimezza) | — |
 | **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **3D** (parte di sbieco, yaw 35° e pitch 25°, così la tridimensionalità si vede subito; trascinando il vuoto si gira attorno) o **Sezione** (camera frontale, niente orbita, solo le linee nel piano z = 0, come una figura di un libro di testo: il campo è simmetrico attorno all'asse e la sezione ne mostra una fetta; passaggio con le copie ruotate che si richiudono sul piano e si dissolvono in ~400 ms, istantaneo con riduci movimento; il cursore "carica di prova" misura nel piano z = 0), **Lascia libere** (massa 10 g, moto rallentato 50×, rimbalzo sulle pareti, stop al contatto tra segni opposti), **Ripristina**. Colonna ritirata a 340 px su desktop, quindi spazio libero più largo: coppia di riferimento 16 cm, tetto 60%. L'inquadratura si riadatta anche durante il trascinamento: la carica non esce mai dallo spazio libero; se il cursore va oltre il bordo la carica si allontana e la camera si allarga. Slider con area utile di 36 px e cursore di 18 px; nessun testo sotto i 13 px. Cariche e posizioni cambiano subito (niente animazione dei valori), la camera resta morbida. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | — |
 | **05 · Le tue mani** | Finale HUD (sezione sticky 170 svh, come il 04). Coppia +2/−2 µC a 16 cm, vista frontale. Con la webcam accesa la distanza pollice–indice → r (4–50 cm); q₁ e q₂ restano sugli slider. Video 240×180 in basso a sinistra dello spazio libero con punti della mano e mirino, linee tratteggiate dalle dita alle cariche. Con la webcam spenta, negata o su touch: gli slider q₁, q₂, r. Dettagli in §7. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | — |
-| **Epilogo** | La scena torna alla coppia + − a 10 cm, la camera si allontana lenta, `dim 0.5`. Riepilogo come lista etichetta/valore (non card). | ultima lettura congelata | — |
+| **Epilogo** | Due blocchi. «Quello che hai misurato»: coppia +2/−2 µC a 10 cm nella vista 3D (yaw 24°, pitch 16°), riepilogo come lista etichetta/valore (`dl.summary`, non card): legge, costante, verso, terza legge, distanza, carica, conduttore. Nel vuoto prima del secondo blocco la camera si allontana (frameRef 0,2 → 0,3 m, coppia dal 24% al 14% della larghezza) e la scena si attenua (`dim` 0,15 → 0,5). «Il modello, onestamente»: cosa è vero nel modello e cosa è scala visiva, crediti, pulsante **Torna all'inizio** (salto immediato in cima e focus sul titolo: una corsa animata attraverso tutti i capitoli sarebbe un movimento enorme). Indicatore `— / 05 · EPILOGO`. | tempo reale: i valori veri della coppia in scena (r 10 cm, F 3,59 N). *Prima era previsto "ultima lettura congelata": scartato, perché il pannello mostrerebbe numeri diversi dalla scena.* | — |
 
 ### Parallax: la polvere di fondo
 
@@ -351,9 +351,6 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 - **File di MediaPipe:**
   - il modello `hand_landmarker.task` (float16, versione 1, 7,8 MB) è nel repository, in `public/mediapipe/`, con `LICENSE` (Apache 2.0) e `README.md` (URL di provenienza, data, dimensione, SHA-256);
   - i wasm non sono nel repository: li copia da `node_modules` lo script `npm run copy-mediapipe` (`scripts/copy-mediapipe.mjs`), lanciato da solo prima di `dev` e di `build`.
-- **File di MediaPipe:**
-  - il modello `hand_landmarker.task` (float16, versione 1, 7,8 MB) è nel repository, in `public/mediapipe/`, con `LICENSE` (Apache 2.0) e `README.md` (URL di provenienza, data, dimensione, SHA-256);
-  - i wasm non sono nel repository: li copia da `node_modules` lo script `npm run copy-mediapipe` (`scripts/copy-mediapipe.mjs`), lanciato da solo prima di `dev` e di `build`.
 
 **Ripieghi.**
 - **Webcam negata o assente** (`NotAllowedError`, `NotFoundError`, …): messaggio chiaro ("Webcam non autorizzata: usa gli slider…" / "Webcam non disponibile…"). Restano gli slider q₁, q₂ e r, come nel laboratorio, e il pulsante per riprovare.
@@ -386,12 +383,67 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
   - a 375 px: compare il messaggio per touch e mobile.
 - **Con una mano vera:** solo tu. La webcam finta non mostra una mano, quindi riconoscimento, calibrazione e anti-tremolio si provano a mano.
 
+### Accessibilità (Fase E)
+
+- **Struttura:** `lang="it"`, un `h1` (titolo), un `h2` per capitolo e un `h3` per blocco, in ordine. Ogni sezione ha `aria-labelledby`. Il pannello letture è un `aside` con etichetta e **non** è `aria-live`: cambia di continuo con lo scroll e annuncerebbe numeri senza sosta.
+- **Scena e decorazioni** (`canvas`, etichette delle frecce, cursore "carica di prova", indicatore di capitolo, HUD della mano, linee verso le cariche): `aria-hidden`. Il contenuto lo porta il testo dei capitoli; la formula ha `role="math"` con `aria-label`.
+- **Intro:** `role="dialog"` modale, pagina sotto `inert`. Il Tab gira tra i pulsanti visibili del dialogo e non ne esce. Uscendo, il focus va al titolo.
+- **Slider** (`src/ui/range.ts`, laboratorio e capitolo 05): a schermo l'etichetta resta corta (q₁, r). Ai lettori di schermo arrivano il nome completo ("q₁ · carica 1, in microcoulomb") e il valore con l'unità per esteso in `aria-valuetext` ("meno 2,0 microcoulomb"), non il numero grezzo. Il valore a schermo (`output`) è `aria-hidden`, così non si legge due volte.
+- **Tastiera:** tutto quello che si fa con il mouse ha un controllo da tastiera. Il trascinamento delle cariche corrisponde allo slider r, l'orbita della vista 3D al pulsante Sezione/3D. Il giro con il Tab raggiunge laboratorio, capitolo 05 ed epilogo, e ogni elemento col focus scorre sullo schermo con il suo contorno.
+- **Contrasto:** tutti i testi sopra 4,5:1 (minimo misurato 6,2:1, `--muted` su `--bg`). `--faint` si usa solo per linee, mai per testo.
+- **Senza JavaScript:** un messaggio in `<noscript>`. Lo sfondo scuro è già sull'elemento `html`, quindi niente lampo bianco prima del CSS.
+- **Riduci movimento:** come nel §6 (niente smooth scroll, parallax né flusso; reveal e intro istantanei).
+
+### Prestazioni (Fase E)
+
+Misure su Chrome headless con la GPU vera (Apple M1, ANGLE Metal), sulla build di produzione:
+- **Caricamento:** 10 file, 515 kB trasferiti, FCP ~260 ms in locale. MediaPipe non si scarica (0 file) finché non si preme il pulsante del capitolo 05.
+- **Build in pezzi** (`vite.config.ts`):
+
+  | Pezzo | Minificato | Compresso |
+  |---|---|---|
+  | Codice del sito | 86 kB | 33 kB |
+  | GSAP + Lenis | 132 kB | 49 kB |
+  | Three.js | 530 kB | 131 kB |
+  | MediaPipe (solo al pulsante) | 154 kB | 45 kB |
+
+  Le librerie cambiano di rado, quindi dopo un aggiornamento del sito restano in cache.
+- **Scroll di tutta la pagina** a 1440×900 DPR 2, con la rotella (passa da Lenis): 60 fps, p95 16,8 ms, 0,4% dei frame sopra i 25 ms, nessun task lungo. A 375×812 DPR 3: 60 fps, nessun frame lento.
+- **Laboratorio con le cariche libere** (il caso peggiore: le linee si ritracciano a ogni frame): 9,4 ms per frame di thread principale prima, **4,3 ms** dopo il passo adattivo del tracciamento (`maxStep` in `traceFieldLines`: lontano dalle cariche il passo cresce fino a 2 cm). Tracciare costa da 2 a 4 volte meno e le linee restano entro 1,5 mm da quelle a passo fisso (test). |E| lungo le linee si calcola senza allocare (`fieldMagnitudeXY`).
+- **Buffer della scena:** misurato sul canvas, non sulla finestra, e ricalcolato con un ResizeObserver. Con una barra di scorrimento classica il buffer era più largo del canvas (DPR effettivo 1,52 invece di 1,5, immagine schiacciata dell'1%).
+- **Limite della misura:** con la CPU rallentata 4× (per simulare un telefono) Chrome produce frame da 33 ms anche quando il thread principale è fermo al 75%. Quel numero dice poco: per i telefoni serve una prova su un telefono vero.
+
+### Verifica su Safari (da fare a mano)
+
+Safari non si può pilotare da qui senza "Consenti automazione remota", e l'utente ha scelto di non attivarla. Prove con `npm run dev`, console aperta (Sviluppo → Mostra console JavaScript):
+1. **All'apertura** la console scrive `[scena] WebGL2 · <GPU>`. Scorrere tutta la pagina: la scena deve essere uguale a Chrome (punti, frecce, linee, sezione del laboratorio).
+2. **Capitolo 05, "Accendi la webcam":** Safari chiede il permesso, probabilmente a ogni visita. Poi la console scrive `[mano] modello pronto in … ms · delegato GPU`. È il punto più incerto: se c'è "ripiego sulla CPU" o `[mano] riconoscimento a … fps`, annotare la riga.
+3. **Calibrazione, menu Webcam, Ricalibra** come in Chrome. Uscendo dalla sezione la spia verde della webcam si spegne.
+4. **A batteria con Risparmio energia** Safari limita la pagina a 30 fps: è normale.
+
+Cosa ci si aspetta dal codice: scena, scroll e caricamento uguali, perché tutte le API usate esistono in Safari ≥ 16.4:
+- WebGL2, `requestVideoFrameCallback`, `inert`, `svh`, `overflow-x: clip`;
+- wasm SIMD, che serve a MediaPipe (questa versione non ha la variante senza SIMD).
+
+Diversi, probabilmente: il permesso della webcam chiesto più spesso e il delegato del modello. Il ripiego automatico sulla CPU c'è solo se la creazione con GPU fallisce, non se la GPU è lenta.
+
+### Deploy (da fare: prima chiedere host e dominio)
+
+Requisiti del sito:
+- **HTTPS** (obbligatorio per la webcam; `localhost` va bene solo in sviluppo).
+- **Tipi MIME:** `.wasm` come `application/wasm` (altrimenti niente compilazione in streaming) e `.task` come `application/octet-stream`.
+- **Cache:** `assets/*` hanno l'hash nel nome, quindi `immutable` per un anno. `index.html` senza cache. `mediapipe/*` non ha hash: cache breve, oppure versione nel percorso se si aggiorna il modello.
+- **Dimensioni:** `dist` è circa 23 MB, di cui 22 MB `mediapipe/` (wasm 14,7 MB + modello 7,8 MB), scaricati solo al pulsante del capitolo 05. Attenzione ai limiti per file degli host gratuiti.
+- **Base:** se il sito non sta alla radice del dominio, impostare `base` in `vite.config.ts`. Tracker e wasm usano già `import.meta.env.BASE_URL`.
+- **Niente COOP/COEP:** MediaPipe qui non usa SharedArrayBuffer. Header utile: `Permissions-Policy: camera=(self)`.
+- **Dopo il deploy:** ripetere `perf.mjs` e `hand.mjs` puntando all'indirizzo pubblico (`COULOMB_URL`, `COULOMB_PREVIEW_URL`) e provare la webcam su HTTPS.
+
 ## 8. Cosa cambia nel codice esistente
 
 | Cosa | Destino |
 |---|---|
 | `src/physics/` + 37 test | resta identico; serve solo una funzione di rotazione delle linee attorno all'asse (con test) |
-| `src/sim2d/` | la sua logica (trascinamento, moto libero, etichette) confluisce nel capitolo 04 come vista "piano" della scena. Il canvas 2D resta come fallback senza WebGL. |
+| `src/sim2d/` | la sua logica (trascinamento, moto libero, etichette) è confluita nel capitolo 04; la cartella, non più montata, è stata rimossa nella Fase E. Il fallback senza WebGL è `src/scene/fallback2d.ts`. |
 | `src/sections/hero, concepts, formula, closing` | riscritti. Le card dei concetti spariscono (vietate) e il contenuto diventa testo dei capitoli 01–02. La formula e il grafico F(r) passano nel 03. |
 | `src/motion/` | resta (Lenis, matchMedia, ScrollTrigger); si aggiunge il driver di scroll → `SceneState` |
 | nuovo `src/scene/` | renderer, particelle, shader, keyframe dei capitoli |
@@ -405,4 +457,4 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 | **B** | Capitoli 02–03 ✓ |
 | **C** | Capitolo 04 laboratorio (assorbe la 2D e il 3D) ✓ |
 | **D** | Capitolo 05 hand tracking HUD ✓ |
-| **E** | Epilogo, accessibilità, prestazioni, deploy ← *prossimo passo* |
+| **E** | Epilogo, accessibilità, prestazioni ✓ · deploy ← *dopo la prova delle soglie con un'altra persona* |

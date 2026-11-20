@@ -118,6 +118,12 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return mountFallback2D(canvas);
   }
   renderer.setClearColor(0x000000, 0);
+  if (import.meta.env.DEV) {
+    // Per le prove su browser diversi (Safari): quale GPU e quale contesto.
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    console.info(`[scena] ${gl instanceof WebGL2RenderingContext ? 'WebGL2' : 'WebGL1'} · ${info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)} · DPR ${window.devicePixelRatio}`);
+  }
 
   const mobile = window.innerWidth < MOBILE;
   const scene = new THREE.Scene();
@@ -379,8 +385,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   let height = 0;
   let bufferDpr = 1;
   const resize = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    // Dimensioni del canvas (fixed, inset 0), non della finestra: con una barra di
+    // scorrimento classica il canvas è più stretto di innerWidth, e il buffer
+    // deve avere le sue proporzioni (altrimenti immagine schiacciata e DPR > 1,5).
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
     // Sul telefono la barra degli indirizzi cambia l'altezza di continuo:
     // ridimensioniamo solo se cambia la larghezza o se l'altezza cresce molto.
     if (w === width && Math.abs(h - height) < 120) return;
@@ -657,6 +666,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   }
 
   window.addEventListener('resize', resize);
+  // La barra di scorrimento che compare a fine intro cambia la larghezza senza un evento resize.
+  new ResizeObserver(resize).observe(canvas);
   resize();
   apply(shown);
   requestAnimationFrame(frame);

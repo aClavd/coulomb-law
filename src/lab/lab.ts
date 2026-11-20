@@ -1,10 +1,11 @@
-import { formatFixed, toCm } from '../physics';
+import { toCm } from '../physics';
 import { ScrollTrigger } from '../motion/motion';
 import { chapterLabel } from '../chapters/common';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
 import { LAB, LAB_DEFAULT, clampCharge, distanceOf, moveCharge, setDistance, stepFree, type LabState } from './model';
+import { rangeMarkup, showRange, type RangeKey } from '../ui/range';
 import './lab.css';
 
 /**
@@ -47,12 +48,7 @@ const toScene = (s: LabState, cam: { yaw: number; pitch: number }, view: View = 
   section: view === 'section' ? 1 : 0,
 });
 
-const range = (key: string, label: string, min: number, max: number, step: number) => `
-  <label class="lab-range">
-    <span class="lab-range-name">${label}</span>
-    <input type="range" min="${min}" max="${max}" step="${step}" data-lab="${key}" />
-    <output data-lab="${key}-out"></output>
-  </label>`;
+const range = (key: RangeKey, label: string, min: number, max: number, step: number) => rangeMarkup('lab', key, label, min, max, step);
 
 const button = (key: string, text: string, pressed?: boolean) =>
   `<button type="button" class="btn-bracket lab-btn" data-lab="${key}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}><span class="br"></span>${text}</button>`;
@@ -123,11 +119,9 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     if (document.activeElement !== inputs.q1) inputs.q1.value = String(state.q1);
     if (document.activeElement !== inputs.q2) inputs.q2.value = String(state.q2);
     if (document.activeElement !== inputs.r) inputs.r.value = String(toCm(r));
-    outs.q1.textContent = `${formatFixed(state.q1, 1, true)} µC`;
-    outs.q2.textContent = `${formatFixed(state.q2, 1, true)} µC`;
-    outs.r.textContent = `${formatFixed(toCm(r), 1)} cm`;
-    outs.q1.className = state.q1 > 0 ? 'pos' : state.q1 < 0 ? 'neg' : '';
-    outs.q2.className = state.q2 > 0 ? 'pos' : state.q2 < 0 ? 'neg' : '';
+    showRange(inputs.q1, outs.q1, 'q1', state.q1);
+    showRange(inputs.q2, outs.q2, 'q2', state.q2);
+    showRange(inputs.r, outs.r, 'r', toCm(r));
   };
 
   const say = (msg: string) => {

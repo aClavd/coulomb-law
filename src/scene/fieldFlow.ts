@@ -1,4 +1,4 @@
-import { fieldAt, length, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
+import { fieldMagnitudeXY, traceFieldLines, vec, type Charge, type FieldLine, type FieldLineOptions, type Vec3 } from '../physics';
 
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
@@ -26,6 +26,9 @@ const MIN_LINES = 1;
 const TRACE: FieldLineOptions = {
   bounds: { minX: -0.65, maxX: 0.65, minY: -0.65, maxY: 0.65 },
   step: 0.004,
+  // Passo adattivo (fino a 2 cm lontano dalle cariche): da 2 a 4 volte meno
+  // lavoro per ritracciare, linee entro 1,5 mm da quelle a passo fisso (test).
+  maxStep: 0.02,
   maxSteps: 420,
   startRadius: 0.02,
   stopRadius: 0.016,
@@ -206,7 +209,7 @@ export class FieldFlow {
       const start = this.slotStart[base]!;
       const n = this.slotCopies[base]!;
       sampled.points.forEach((p, i) => {
-        logE[i] = Math.log10(Math.max(1, length(fieldAt(p, active))));
+        logE[i] = Math.log10(Math.max(1, fieldMagnitudeXY(p.x, p.y, active)));
       });
       for (let j = 0; j < n; j++) {
         // Rotazione attorno all'asse x: per simmetria assiale resta una linea di campo.

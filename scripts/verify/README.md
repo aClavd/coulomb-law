@@ -1,0 +1,65 @@
+# Verifiche nel browser
+
+Script Node (nessuna dipendenza) che pilotano un Chrome headless via CDP e
+stampano risultati leggibili. Servono per la regressione dopo ogni modifica
+alla scena, ai capitoli o al capitolo 05. Non sostituiscono i test unitari
+(`npm test`): misurano layout, inquadratura, ritmo dello scroll, accessibilità
+e prestazioni nella pagina vera.
+
+## Prima di partire
+
+- Server di sviluppo sulla porta 5179: `npm run dev -- --port 5179`
+  (oppure `COULOMB_URL=http://localhost:5173/` per usarne un altro).
+- Per `perf.mjs`: build e anteprima sulla 4179,
+  `npm run build && npm run preview -- --port 4179` (`COULOMB_PREVIEW_URL` per cambiarla).
+- Chrome in `/Applications/Google Chrome.app` (`CHROME_PATH` per cambiarlo).
+- Output (schermate, profili di Chrome) in `$VERIFY_OUT`, predefinito
+  `$TMPDIR/coulomb-verify`, mai nel repository.
+
+Argomenti comuni: `node scripts/verify/<script>.mjs <cartella output> <larghezza> <altezza> <porta CDP>`.
+Le dimensioni di riferimento sono 1440×900, 1280×720 e 375×812.
+`titles`, `dust`, `labviews` e `cursor` accettano `reduce` come ultimo argomento
+(emula `prefers-reduced-motion: reduce`).
+
+## Script
+
+| Script | Cosa controlla |
+|---|---|
+| `run_all.sh <w> <h> <cifra>` | i cinque qui sotto in fila, un file di risultati ciascuno |
+| `rhythm.mjs` | spazio tra i blocchi (plateau ≥ 200 px), warning della console, letture a metà banda |
+| `fit.mjs` | cariche e frecce sempre nello spazio libero, mai su testo o pannello (tabella `tocca?`) |
+| `labels.mjs` | etichette ×1 / ×4 / ×16 del capitolo 03 (12 px, colore della carica) |
+| `cam01.mjs` | camera del capitolo 01 (si allontana solo nel vuoto prima del 02) |
+| `arrows.mjs` | frecce dal centro, verso giusto, scala log/lineare, rapporti 1 : 4 : 16 |
+| `cursor.mjs` | cursore "carica di prova": stati a/b/c/d, E confrontato con fieldAt, E ≈ 0 al punto neutro |
+| `labviews.mjs` | laboratorio, viste 3D e Sezione: inquadratura e spazio libero |
+| `titles.mjs` | titoli parola per parola (A20) |
+| `dust.mjs` | parallax della polvere (±50 px, fermo nel laboratorio e con riduci movimento) |
+| `epi.mjs` | epilogo: letture, indicatore, "Torna all'inizio" (scroll 0, focus sul titolo) |
+| `hand.mjs <…> allow\|deny` | capitolo 05 con webcam finta: niente caricato prima del pulsante, solo richieste locali, HUD, uscita (tracce `ended`), permesso negato, 375 px |
+| `calib.mjs` | calibrazione con frame finti iniettati (`__handInject`): mano che entra, attesa, salto, riuscita, "Riprova" |
+| `cams.mjs` | due webcam finte: menu, cambio, webcam scollegata, riaccensione sulla stessa |
+| `a11y.mjs` | Tab nell'intro, titoli, contrasto di ogni testo, controlli senza nome, giro completo col Tab |
+| `perf.mjs <w> <h> <dpr> <cpu×> <porta>` | sulla build, con la GPU vera: caricamento, DPR del canvas, fps su tutto lo scroll, laboratorio con le cariche libere |
+| `prof.mjs <w> <h> <dpr> <cpu×> <porta> <id sezione>` | profilo CPU di 3 s (con `cap-04`: cariche libere) |
+
+## Se qualcosa si blocca
+
+Ogni script apre un Chrome con il profilo `chrome-cdp-<porta>` e lo chiude
+alla fine. Se uno script si interrompe, quel Chrome può restare aperto: lo
+script successivo sulla stessa porta si collega a lui e resta fermo. Inoltre,
+con swiftshader (WebGL sulla CPU), un Chrome rimasto aperto consuma molta
+CPU. Chiudili tutti con:
+
+```sh
+pkill -f "coulomb-verify/chrome-cdp-"
+```
+
+Uno script che dura più di 3–4 minuti è quasi sicuramente bloccato.
+
+## Agganci di sviluppo usati dagli script
+
+Esistono solo con `npm run dev` (`import.meta.env.DEV`), non nella build:
+`__sceneBlocks`, `__sceneTargetAt` (director), `__sceneGeometry`,
+`__sceneGeometryFor`, `__sceneShown`, `__sceneDust` (scena), `__cursorDebug`
+(cursore), `__handDebug`, `__handInject` (capitolo 05).
