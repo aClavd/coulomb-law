@@ -81,6 +81,16 @@ const MOBILE = 760;
 const SURFACE_DENSITY = 0.12;
 /** Punti che disegnano sempre la sferetta di metallo (grigi, tenui), anche scarica. */
 const METAL_FRACTION = 0.1;
+/**
+ * Su mobile la sferetta è piccola e la scena attenuata (dim 0,35): con pochi
+ * punti di metallo a luce 0,18 a +1 µC si vedevano solo puntini arancioni
+ * sparsi, non una superficie. Lì più metallo (35%), più luce (0,4) e punti
+ * più grandi (×1,7). I punti accesi restano ∝ |q| (frazione dei non-metallo).
+ */
+const SHELL_LOOK = {
+  desktop: { metalFraction: METAL_FRACTION, metalLight: 0.18, size: 1 },
+  mobile: { metalFraction: 0.35, metalLight: 0.4, size: 1.7 },
+};
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;
 const REACH_SPAN = 8;
@@ -176,6 +186,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // ── Sferette conduttrici delle due cariche ──────────────────────────────
   // Punti solo sulla superficie (spirale di Fibonacci). Il valore di |q| si
   // legge dalla densità dei punti accesi (shellVertex), il raggio è fisso.
+  const shellLook = mobile ? SHELL_LOOK.mobile : SHELL_LOOK.desktop;
   const makeShell = (n: number) => {
     const dir = new Float32Array(n * 3);
     const scatter = new Float32Array(n * 3);
@@ -191,7 +202,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       scatter.set([(Math.random() - 0.5) * 16, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10 - 2], i * 3);
       rand[i] = Math.random();
       pick[i] = Math.random();
-      size[i] = 0.011 + Math.random() * 0.011;
+      size[i] = (0.011 + Math.random() * 0.011) * shellLook.size;
       alpha[i] = 0.35 + Math.random() * 0.4;
     }
     const geo = new THREE.BufferGeometry();
@@ -220,7 +231,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uOtherDir: { value: 0 },
         uScatterScale,
         uDensity: { value: SURFACE_DENSITY },
-        uMetalFrac: { value: METAL_FRACTION },
+        uMetalFrac: { value: shellLook.metalFraction },
+        uMetalLight: { value: shellLook.metalLight },
         uGain: { value: LOOK.scene.chargeLight },
         ...depthU,
         uColorPos: { value: warm.clone() },
@@ -778,6 +790,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       /** Stato mostrato in questo istante. */
       __sceneShown: () => ({ ...shown }),
       __sceneDust: () => ({ css: dustOffsetCss, applied: uDustShift.value }),
+      /** Raccolta delle particelle dell'intro nella carica (1 = finita): segnale "intro finita" per le verifiche. */
+      __sceneGather: () => uGather.value,
       /** Onda del campo: attiva, orologio (s), c′ (m/s), ultimo ritracciamento (ms, linee), posizioni finali. */
       __sceneWave: () => ({ active: waveActive, clock: waveClock, c: waveC, trace: { ...flow.lastTrace }, ends: trajs.map(endOf), moving: moving() }),
       __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),

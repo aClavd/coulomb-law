@@ -272,6 +272,7 @@ export const shellVertex = /* glsl */ `
   uniform float uScatterScale;
   uniform float uDensity;
   uniform float uMetalFrac;
+  uniform float uMetalLight; // luce dei punti di metallo (superficie sempre visibile)
   uniform float uGain;
   uniform vec3 uColorPos;
   uniform vec3 uColorNeg;
@@ -301,7 +302,7 @@ export const shellVertex = /* glsl */ `
     float cosT = aDir.x * uOtherDir;
     float local = uDensity * abs(uCharge) * (1.0 + uInduction * cosT);
     float lit = smoothstep(pick - 0.02, pick + 0.02, local);
-    float shellAlpha = metal ? 0.18 : lit * uGain;
+    float shellAlpha = metal ? uMetalLight : lit * uGain;
     vec3 shellColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
     vColor = mix(uColorMetal, shellColor, g);
     // Prima della raccolta (intro) la nuvola è a piena luminosità: si vede dietro le frasi.

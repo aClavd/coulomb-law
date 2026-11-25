@@ -4,7 +4,7 @@ const b = await open(S, W, H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 if (RM) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await b.send('Page.navigate', { url: URL_DEV });
-await b.sleep(3500);
+await b.ready();
 const move = async (x, y) => { await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await b.ev(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`); };
 // intro: stato (d) sul velo, (c) sul pulsante
 await move(W / 2, H * 0.2);
@@ -13,7 +13,7 @@ const enter = JSON.parse(await b.ev(`JSON.stringify((()=>{const r=document.query
 await move(enter[0], enter[1]);
 const introC = JSON.parse(await b.ev('JSON.stringify(__cursorDebug())')).state;
 console.log(`\n=== ${W}×${H}${RM ? ' riduci movimento' : ''} === intro: velo → (${introD}), "Salta intro" → (${introC})`);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2500);
+await b.enter();
 const y02 = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes('seconda carica'));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
 await b.ev(`window.scrollTo(0, ${y02})`); await b.sleep(3000);
 // Verifica su una griglia

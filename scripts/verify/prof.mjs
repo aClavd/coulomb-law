@@ -3,8 +3,9 @@ import { open, OUT, URL_DEV } from './lib.mjs';
 const [W, H, DPR, THR, PORT, WHERE] = [+process.argv[2], +process.argv[3], +process.argv[4], +process.argv[5], +process.argv[6], process.argv[7] ?? 'cap-02'];
 const b = await open(OUT, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: W < 760 });
-await b.send('Page.navigate', { url: URL_DEV }); await b.sleep(4000);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2500);
+await b.send('Page.navigate', { url: URL_DEV });
+await b.ready();
+await b.enter();
 const top = await b.ev(`document.querySelector('#${WHERE}').getBoundingClientRect().top+scrollY`);
 await b.ev(`window.scrollTo(0, ${top + H * 0.6})`); await b.sleep(3000);
 if (WHERE === 'cap-04') { await b.ev(`document.querySelector('[data-lab=q2]').value='5'; document.querySelector('[data-lab=q2]').dispatchEvent(new Event('input'))`); await b.ev(`document.querySelector('[data-lab=free]').click()`); await b.sleep(300); }

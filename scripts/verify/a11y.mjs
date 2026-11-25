@@ -3,7 +3,7 @@ const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +p
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 await b.send('Page.navigate', { url: URL_DEV });
-await b.sleep(3500);
+await b.ready();
 console.log(`\n=== ${W}×${H} ===`);
 // 1. Intro: Tab dentro il dialogo
 const key = async (k = 'Tab', shift = false) => {
@@ -15,7 +15,7 @@ const desc = `(()=>{const e=document.activeElement; if(!e||e===document.body) re
 const order = [];
 for (let i = 0; i < 3; i++) { await key(); await b.sleep(150); order.push(await b.ev(desc)); }
 console.log('intro, Tab ×3:', order.join(' → '));
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2500);
+await b.enter();
 console.log('dopo Entra, focus:', await b.ev(desc));
 // 2. Titoli
 console.log('titoli:', await b.ev(`[...document.querySelectorAll('h1,h2,h3')].map(h=>h.tagName+' '+h.textContent.trim().replace(/\\s+/g,' ')).join(' | ')`));

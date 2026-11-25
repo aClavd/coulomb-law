@@ -8,10 +8,11 @@ const b = await open(OUTDIR, W, H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile: false });
 // Ogni esecuzione parte dai valori proposti (niente memoria locale di prove precedenti).
 await b.send('Page.navigate', { url: new URL('lookdev.html', URL_DEV).href });
-await b.sleep(2500);
+if (!(await b.waitFor('window.__lookdev', 40000))) throw new Error('lookdev non pronta: server di sviluppo acceso?');
 await b.ev(`localStorage.clear()`);
 await b.send('Page.reload');
-await b.sleep(3000);
+await b.sleep(500);
+if (!(await b.waitFor('window.__lookdev', 40000))) throw new Error('lookdev non pronta dopo il ricaricamento');
 const L = (e) => b.ev(`JSON.stringify(window.__lookdev.${e})`).then((v) => (v === undefined ? undefined : JSON.parse(v)));
 const hud = () => b.ev(`document.querySelector('#hud').textContent`);
 console.log(`\n=== lookdev ${W}×${H} DPR ${DPR} ===`);

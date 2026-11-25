@@ -4,8 +4,8 @@ const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 if (RM) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await b.send('Page.navigate', { url: URL_DEV });
-await b.sleep(3500);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2000);
+await b.ready();
+await b.enter();
 console.log(`\n=== ${W}×${H}${RM ? ' riduci movimento' : ''} ===`);
 for (const id of ['c01-title', 'c02-title', 'c03-title', 'c04-title']) {
   const info = JSON.parse(await b.ev(`JSON.stringify((()=>{const h=document.getElementById('${id}');return {text:h.textContent, words:h.querySelectorAll('.title-word').length, top:h.getBoundingClientRect().top+scrollY}})())`));

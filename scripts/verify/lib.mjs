@@ -37,5 +37,31 @@ export async function open(S, w, h, port = 9334) {
   const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description; };
   const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${S}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
   await send('Runtime.enable'); await send('Page.enable');
-  return { send, ev, shot, sleep, logs, close: () => { ws.close(); chrome.kill(); } };
+  /** Aspetta che `expr` (JavaScript nella pagina) sia vero; false dopo `timeout` ms. */
+  const waitFor = async (expr, timeout = 20000, step = 100) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) {
+      if ((await ev(`(()=>{ try { return !!(${expr}) } catch { return false } })()`)) === true) return true;
+      await sleep(step);
+    }
+    return false;
+  };
+  /**
+   * Pagina pronta: c'è il pulsante Entra dell'intro e, con il server di sviluppo
+   * (`dev`), gli agganci della scena. Niente attese a tempo: se il server sta
+   * ancora ricompilando le dipendenze (e ricarica la pagina) si aspetta.
+   */
+  const ready = async ({ dev = true, timeout = 40000 } = {}) => {
+    const ok = await waitFor(`document.querySelector('[data-intro=enter]') && document.querySelector('canvas')${dev ? " && typeof __sceneBlocks === 'function'" : ''}`, timeout);
+    if (!ok) throw new Error('pagina non pronta: server di sviluppo acceso? (npm run dev -- --port 5179)');
+    await sleep(300);
+  };
+  /** Entra: clic sul pulsante e attesa della fine dell'intro (elemento rimosso, particelle raccolte nella carica). */
+  const enter = async (timeout = 15000) => {
+    await ev(`document.querySelector('[data-intro=enter]').click()`);
+    const ok = await waitFor(`!document.querySelector('.intro') && (typeof __sceneGather !== 'function' || __sceneGather() > 0.999)`, timeout);
+    if (!ok) throw new Error("intro non finita dopo il clic su Entra");
+    await sleep(300);
+  };
+  return { send, ev, shot, sleep, logs, waitFor, ready, enter, close: () => { ws.close(); chrome.kill(); } };
 }

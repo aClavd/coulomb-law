@@ -3,9 +3,8 @@ const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 await b.send('Page.navigate', { url: URL_DEV });
-await b.sleep(3500);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`);
-await b.sleep(2000);
+await b.ready();
+await b.enter();
 console.log(`\n=== ${W}×${H} ===`);
 // Misure di pagina per una posizione di scroll: testo visibile, pannello, indicatore.
 const PAGE = `(()=>{

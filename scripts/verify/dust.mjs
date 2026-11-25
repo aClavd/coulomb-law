@@ -4,8 +4,8 @@ const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 if (RM) await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await b.send('Page.navigate', { url: URL_DEV });
-await b.sleep(3500);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2500);
+await b.ready();
+await b.enter();
 console.log(`\n=== ${W}×${H}${RM ? ' riduci movimento' : ''} ===`);
 // 1) "COULOMB" sul titolo
 const tw = JSON.parse(await b.ev(`JSON.stringify((()=>{const w=document.querySelector('.title-giant-word');const cs=getComputedStyle(w.parentElement);return {display:cs.display, font:getComputedStyle(w).fontSize}})())`));

@@ -3,8 +3,9 @@ globalThis.EXTRA_FLAGS = ['--use-fake-device-for-media-stream=device-count=2', '
 const { open, URL_DEV } = await import('./lib.mjs');
 const b = await open(S, W, H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-await b.send('Page.navigate', { url: URL_DEV }); await b.sleep(3500);
-await b.ev(`document.querySelector('[data-intro=enter]').click()`); await b.sleep(2000);
+await b.send('Page.navigate', { url: URL_DEV });
+await b.ready();
+await b.enter();
 const top = await b.ev(`document.querySelector('#cap-05').getBoundingClientRect().top+scrollY`);
 await b.ev(`window.scrollTo(0, ${top + H * 0.3})`); await b.sleep(3000);
 const dbg = async () => JSON.parse(await b.ev('JSON.stringify(__handDebug())'));

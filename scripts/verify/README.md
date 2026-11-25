@@ -21,6 +21,15 @@ Le dimensioni di riferimento sono 1440×900, 1280×720 e 375×812.
 `titles`, `dust`, `labviews` e `cursor` accettano `reduce` come ultimo argomento
 (emula `prefers-reduced-motion: reduce`).
 
+## Attese
+
+Niente attese a tempo fisso all'avvio: `b.ready()` (in `lib.mjs`) aspetta il
+pulsante Entra, il canvas e gli agganci della scena (`__sceneBlocks`), anche se
+il server di sviluppo sta ricompilando le dipendenze e ricarica la pagina;
+`b.enter()` clicca Entra e aspetta che l'intro sia rimossa e le particelle
+raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
+40 s lo script si ferma con un messaggio chiaro invece di proseguire a vuoto.
+
 ## Script
 
 | Script | Cosa controlla |
@@ -63,5 +72,5 @@ Uno script che dura più di 3–4 minuti è quasi sicuramente bloccato.
 
 Esistono solo con `npm run dev` (`import.meta.env.DEV`), non nella build:
 `__sceneBlocks`, `__sceneTargetAt` (director), `__sceneGeometry`,
-`__sceneGeometryFor`, `__sceneShown`, `__sceneDust` (scena), `__cursorDebug`
+`__sceneGeometryFor`, `__sceneShown`, `__sceneDust`, `__sceneGather`, `__sceneWave` (scena), `__cursorDebug`
 (cursore), `__handDebug`, `__handInject` (capitolo 05).
