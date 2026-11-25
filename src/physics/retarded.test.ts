@@ -145,3 +145,51 @@ describe('waveEnd', () => {
     expect(waveEnd({ x0: 0, moves: [] }, 1.2, C)).toBe(-Infinity);
   });
 });
+
+describe('storia campionata (laboratorio): Hermite tra i campioni', () => {
+  // Lo stesso spostamento smoothstep di sopra, campionato a 60 Hz con le velocità vere.
+  const samples = [{ t: -1, x: 0.1, v: 0 }];
+  for (let t = 0; t <= 0.5 + 1e-9; t += 1 / 60) {
+    const k = kinematicsAt(traj, t);
+    samples.push({ t, x: k.x, v: k.v });
+  }
+  samples.push({ t: 3, x: 0.05, v: 0 });
+  const sampled = { samples };
+  const movingS: MovingCharge = { q, traj: sampled };
+
+  it('riproduce posizione e velocità dello spostamento analitico', () => {
+    for (const t of [0.07, 0.2, 0.33, 0.49]) {
+      const a = kinematicsAt(traj, t);
+      const b = kinematicsAt(sampled, t);
+      expect(Math.abs(b.x - a.x)).toBeLessThan(1e-7);
+      expect(Math.abs(b.v - a.v)).toBeLessThan(1e-4);
+    }
+    // Prima del primo campione: ferma; dopo l'ultimo: prosegue con la sua velocità (qui 0).
+    expect(kinematicsAt(sampled, -5)).toEqual({ x: 0.1, v: 0, a: 0 });
+    expect(kinematicsAt(sampled, 9).x).toBe(0.05);
+  });
+
+  it('il campo coincide con quello dello spostamento analitico (anche nel guscio)', () => {
+    for (const [p, t] of [[vec(0.05, 0.2), 0.8], [vec(0.2, 0.15), 0.7], [vec(-0.1, 0.1), 0.6]] as const) {
+      expect(rel(retardedField([movingS], p, t, C), retardedField([moving], p, t, C))).toBeLessThan(2e-3);
+    }
+  });
+
+  it('fuori e dentro il fronte: Coulomb esatto della posizione vecchia e di quella nuova', () => {
+    expect(rel(retardedField([movingS], vec(0.4, 0.1), 0.3, C), fieldAt(vec(0.4, 0.1), [{ q, pos: vec(0.1, 0) }]))).toBeLessThan(1e-12);
+    expect(rel(retardedField([movingS], vec(0.15, 0.1), 1.5, C), fieldAt(vec(0.15, 0.1), [{ q, pos: vec(0.05, 0) }]))).toBeLessThan(1e-12);
+  });
+
+  it('il flusso resta q/ε₀ mentre il guscio attraversa la superficie', () => {
+    const qOverEps = 4 * Math.PI * K * q;
+    for (const t of [0.25, 0.65, 0.8, 1.0]) {
+      const phi = fluxAxial((p) => retardedField([movingS], p, t, C), 0.075, 0.25);
+      expect(Math.abs(phi / qOverEps - 1)).toBeLessThan(1e-3);
+    }
+  });
+
+  it('waveEnd: l’ultimo campione in moto più il tempo per arrivare a reach', () => {
+    expect(waveEnd(sampled, 1.2, C)).toBeCloseTo(0.5 + 1.2 / C, 6);
+    expect(waveEnd({ samples: [{ t: 0, x: 0.1, v: 0 }] }, 1.2, C)).toBe(-Infinity);
+  });
+});

@@ -75,43 +75,62 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (173 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (178 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
 - **Non verificabile qui:** mano vera, Safari (niente automazione: prove a mano, DESIGN.md §7 "Verifica su Safari"), telefoni veri.
 
-## Stato e prossimi passi (al 2026-11-20)
-- Fasi A–D fatte. Fase E fatta tranne il deploy: epilogo, accessibilità, prestazioni, rimozione di `src/sim2d/`. Capitolo 05 completato con calibrazione robusta e menu per scegliere la webcam (Mac/iPhone).
-- Da fare, in ordine:
-  1. **Grafica della scena (lookdev).** Oggi la scena è corretta ma piatta: punti tutti uguali, nessuna luce, campo grigio uniforme. Prima di toccare il sito si fa una pagina di sviluppo separata, `/lookdev.html`: solo con `npm run dev`, fuori dalla build (non va in `build.rollupOptions.input`). Mostra la scena del capitolo 02 (+2/−2 µC, 20 cm) con un pannello di cursori (lil-gui, solo dipendenza di sviluppo) per regolare dal vivo:
-     1. **Intensità ∝ |E|** (priorità): luminosità e grandezza delle particelle di campo in funzione di log|E| (minimo, massimo, curva). Deve far vedere che il campo è fortissimo vicino alla carica.
-     2. **Bloom selettivo** (UnrealBloomPass o equivalente, a mezza risoluzione): soglia, intensità, raggio. Emanano luce solo le parti luminose.
-     3. **Profondità:** grandezza e luminosità dei punti in funzione della distanza dalla camera, più una sfocatura dei punti lontani dal piano di fuoco. Si fa nello shader, senza post-processing pesante.
-     4. **Scie:** breve coda allineata alla velocità delle particelle di campo, con lunghezza regolabile.
-     5. **Fronte d'onda:** quando una carica cambia, un guscio sottile e luminoso si allarga dalla carica (la modifica del campo si propaga a velocità finita). Velocità e luminosità regolabili.
-     6. **Tone mapping ACES** e un pulsante "copia valori" che stampa la configurazione in JSON.
+## Stato e prossimi passi (al 2026-11-25)
 
-     **Portato nel sito a fasi** (chieste dall'utente, un commit per fase, verifica alle tre dimensioni): **fase 1 luce e materia fatta**; **fase 2 onda nel cap. 03 fatta** (verifica `scripts/verify/wave03.mjs`); fase 3 onda nel laboratorio; fase 4 testi ("luce rallentata di circa …", riga nell'epilogo) e pulizia (via `src/lookdev/lookFlow.ts`, la pagina lookdev resta).
-     **Stato del lookdev:** pagina fatta (`npm run dev` → `/lookdev.html`; verifica `scripts/verify/lookdev.mjs`). Il punto 5 è stato rifatto: onda fisica quando q₂ si sposta (pulsanti ±5 cm, spola ogni 4 s, c′ ≈ 35 cm/s, durata regolabile, luce sulla piega ∝ |E_rad|/|E|); ritraccia solo le linee visibili, ~1,3 ms. Si aspettano i valori dall'utente. Nel sito l'onda andrà solo dove le cariche si spostano davvero: i passaggi del cap. 03 (30 → 15 → 7,5 cm) e il trascinamento nel laboratorio. Per ora solo lookdev. Frecce e letture nella lookdev: forza su ogni carica dal campo di Liénard–Wiechert dell'altra nel punto in cui si trova (cambia quando arriva il fronte); se si sposta una sola carica F₁ ≠ −F₂ e il pannello lo dice ("in transito: la quantità di moto mancante è nel campo"); nel cap. 03 le cariche si muovono in modo speculare, quindi F₁ = −F₂ sempre, ma il valore è in ritardo su Coulomb con r attuale.
-     **Preferenze dell'utente per il sito (onda):**
-     - **Cap. 03:** lo spostamento parte nel vuoto tra i blocchi e dura un tempo fisso, 1,2 s, con c′ = 70 cm/s (picco della forza ~×1,08), invece di seguire lo scroll.
-     - **Laboratorio:** c′ = 35 cm/s, durata 1,05 s; la carica trascinata segue il mouse con velocità massima 0,8·c′ (serve una storia campionata: oggi `Trajectory` ha solo spostamenti smoothstep). Frecce e pannello da Liénard–Wiechert, riga "in transito"; moto libero: onda finché v < 0,8·c′, poi si spegne in dissolvenza e il pannello scrive "troppo veloce per la luce rallentata"; suggerimento "La forza non arriva subito: aspetta che la raggiunga il fronte".
-     - **Moto libero:** da decidere quando ci arriviamo.
-     - Da tenere presente: con la luce rallentata il campo davanti a una carica in moto è più intenso (fino a (1+β)/(1−β)), quindi durante il passaggio F supera il valore finale: nel cap. 03 con c′ = 35 cm/s il picco è ×1,4 con 1 s e ×1,2 con 1,5 s (×1,08 con c′ = 70 cm/s e 1,2 s). Le etichette ×4 / ×16 lo mostrerebbero.
-     Vincoli: budget di particelle (≤ 20k desktop, ≤ 8k mobile, punti delle scie compresi) e DPR ≤ 1,5. Misurare i ms per frame con tutto acceso (GPU vera, come `perf.mjs`). Con riduci movimento niente scie e niente fronte d'onda. Colori sempre da `src/theme.ts`: caldo = positivo, freddo = negativo. **Non toccare il sito** (`src/scene/`, capitoli, DESIGN.md §4) finché l'utente non manda i valori scelti con "copia valori". Solo dopo si portano nella scena, si aggiornano DESIGN.md §4 e i test, e si rifà la regressione.
-  2. **Sezione finale "Taratura dello strumento"** (il registro di un osservatorio), dopo l'epilogo, con le regole di design del sito. **Non implementare finché l'utente non approva struttura e testi: prima proporli.** Voci richiudibili (`<details>`), chiuse di default:
-     - *Il modello fisico:* equazioni usate davvero (Coulomb, linee di campo, induzione al primo ordine, Liénard–Wiechert, luce rallentata con il fattore vero) e cosa è semplificato.
-     - *Lo strumento in numeri:* particelle, test, ms per frame (valori misurati al momento, non a memoria).
-     - *Come è costruito:* stack e 2–3 scelte di design spiegate in una riga.
-     - *Fonti e crediti:* Coulomb 1785, Purcell, licenze di font e librerie, privacy della webcam.
-     - *Firma:* nome dell'utente, link al portfolio, link al codice se il repository sarà pubblico (chiedere tutti e tre all'utente, non ricavarli).
-     Alla fine di ogni capitolo un piccolo rimando "→ come funziona" alla voce giusta.
-  3. **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
-  4. **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
-  5. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente.
-- Fuori dal codice: l'utente ha chiesto di fermarsi prima del deploy. Ogni passo che pubblica qualcosa va confermato.
+### Fatto (commit)
+- Fasi A–D e fase E tranne il deploy (fino a `cac59d3`): intro, capitoli 01–05, laboratorio, hand tracking con calibrazione e scelta della webcam, epilogo, accessibilità, prestazioni.
+- **Grafica della scena**, portata nel sito a fasi (un commit per fase, regressione alle tre dimensioni):
+  - `51ca2b0` **Lookdev**: `/lookdev.html` (solo `npm run dev`, fuori dalla build; lil-gui) dove l'utente ha scelto i valori; `src/physics/retarded.ts` (Liénard–Wiechert) con test.
+  - `b5916e3` **Fase 1, luce e materia**: intensità ∝ log|E|, bloom selettivo (valori desktop/mobile), profondità e sfocatura, scie a cometa senza punti in più, ACES + sRGB (`post.ts`), valori in `src/scene/look.ts`, budget con le frecce (`budget.ts`).
+  - `1772bc4` **Correzioni**: niente campo dentro le sferette (`clipToSpheres`, le linee partono e finiscono sulla superficie; via la stella bianca), testo del laboratorio in 2 righe serif + `<details>` «Più dettagli».
+  - `d946fcb` **Fase 2, onda nel cap. 03**: passaggi 30 → 15 → 7,5 cm come spostamenti a tempo fisso con onda; forze ritardate su frecce, etichette ×N, pannello e grafico; verifica `scripts/verify/wave03.mjs`.
+  - `9f4c3f4` **Correzioni**: sferetta su mobile leggibile come superficie (metallo 35%, luce 0,4, punti ×1,7); script di verifica con `b.ready()` / `b.enter()` invece di attese fisse.
+  - **Fase 3 iniziata** (commit di questa sessione): solo la fisica, `SampledTrajectory` in `retarded.ts` (storia campionata, Hermite tra i campioni; test: coincide con lo spostamento analitico, Coulomb esatto fuori/dentro il fronte, flusso conservato).
+
+### Decisioni prese (dall'utente, non ridiscutere)
+- **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
+- **Particelle a cometa**, testa piccola (tetto 5 px); scie ∝ v·(v/vmax)², accorciate di (277 / px per unità)^1,5 dove la scena è più ingrandita del cap. 02 (cap. 01); impulso 0,7.
+- **Onda solo sugli spostamenti** (Liénard–Wiechert dalla posizione ritardata, luce rallentata c′). Per i cambi di valore niente onda (violerebbe Gauss): cambio immediato + impulso.
+- **c′ per sezione** (`LOOK.wave` in `look.ts`): cap. 03 **70 cm/s, 1,2 s** (picco della forza ×1,08); laboratorio **35 cm/s, 1,05 s**. Forze sempre dal campo con il ritardo (f1, f2 nello stato mostrato, `forcesOf`).
+- **Laboratorio**: la carica trascinata segue il mouse con **velocità massima 0,8·c′**; moto libero: onda finché v < 0,8·c′, oltre si spegne in dissolvenza e il pannello scrive "troppo veloce per la luce rallentata".
+- Riduci movimento: niente scie, impulso né onda; spostamenti immediati.
+
+### Prossimi passi, in ordine
+1. **Fase 3, onda nel laboratorio** (la fisica c'è già). Da fare, come progettato:
+   - **Scena**: stato `waveFollow` (0/1) accanto a `waveC`; nel laboratorio la scena registra a ogni frame un campione (t, x, v) per carica (velocità vere passate dal laboratorio, campi facoltativi come f1/f2) e usa la storia campionata per linee e forze; onda attiva finché l'ultimo movimento è a meno di `waveReach()/c′`.
+   - **Laboratorio** (`lab.ts`): trascinamento = la carica insegue il puntatore con v ≤ 0,8·c′ (e un limite di accelerazione, così la velocità resta continua); slider r e Ripristina = spostamenti smoothstep di 1,05 s (più lunghi se servono per restare sotto 0,8·c′); moto libero: velocità mostrata = v/50 (rallentamento). Se v ≥ 0,8·c′: "dissolvenza" portando c′ efficace verso un valore grande (le linee tornano con continuità al campo istantaneo), nota nel pannello; quando rallenta, di nuovo 35 cm/s.
+   - **Pannello**: se |F₁ + F₂| > 0,1% di |F|, nella nota "In transito: F₁ = …, F₂ = …. La quantità di moto mancante è nel campo."
+   - **«Più dettagli»** del laboratorio: aggiungere "La forza non arriva subito: aspetta che la raggiunga il fronte."
+   - **FieldFlow**: durante l'onda in vista Sezione il filtro dei semi deve usare la densità ×2,5 (oggi traccia solo i semi del 3D).
+   - Da decidere con l'utente: la dinamica del moto libero usa ancora Coulomb istantaneo (frecce e pannello invece le forze ritardate).
+   - Verifiche: test per i pezzi puri, regressione alle tre dimensioni, `labviews.mjs`, `cursor.mjs`, uno script tipo `wave03.mjs` per il laboratorio.
+2. **Fase 4, testi e pulizia**: in un angolo, quando c'è un'onda, "luce rallentata di circa …" con il c′ della sezione (cap. 03: 4 × 10⁸; laboratorio: 9 × 10⁸); nell'epilogo, blocco «Il modello, onestamente», una riga sull'onda (Liénard–Wiechert, luce rallentata, la piega è radiazione); togliere `src/lookdev/lookFlow.ts` (la lookdev usa `FieldFlow`; la pagina resta); aggiornare DESIGN.md e CLAUDE.md.
+3. **Sezione "Taratura dello strumento"** dopo l'epilogo (il registro di un osservatorio). **Non implementare finché l'utente non approva struttura e testi: prima proporli.** Voci richiudibili (`<details>`), chiuse di default:
+   - *Il modello fisico:* equazioni usate davvero (Coulomb, linee di campo, induzione al primo ordine, Liénard–Wiechert, luce rallentata con il fattore vero) e cosa è semplificato.
+   - *Lo strumento in numeri:* particelle, test, ms per frame (valori misurati al momento, non a memoria).
+   - *Come è costruito:* stack e 2–3 scelte di design spiegate in una riga.
+   - *Fonti e crediti:* Coulomb 1785, Purcell, licenze di font e librerie, privacy della webcam.
+   - *Firma:* nome dell'utente, link al portfolio, link al codice se il repository sarà pubblico (chiedere tutti e tre all'utente, non ricavarli).
+   Alla fine di ogni capitolo un piccolo rimando "→ come funziona" alla voce giusta.
+4. **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
+5. **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
+6. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
+
+### Da valutare (osservati, non chiesti)
+- Mobile, cap. 01, primo blocco («Una carica riempie lo spazio»): a metà della banda di lettura il titolo passa sopra la sferetta.
+- Laboratorio in 3D: lungo l'asse tra le cariche le linee si sommano in un fascio bianco (campo più intenso lì): fisicamente giusto, forse troppo luminoso.
+
+### Server e verifiche (lezioni di queste sessioni)
+- L'utente avvia il suo server con `npm run dev -- --port 5179`. **Mai un secondo Vite sulla stessa cartella di dipendenze**: due server che scrivono insieme in `node_modules/.vite` la rompono (pagina vuota, "does not provide an export named 'ScrollTrigger'"); si ripara con `npm run dev -- --port 5179 --force`.
+- Per le verifiche senza disturbare l'utente: un server proprio sulla 5189 con cache separata, `npx vite --config node_modules/.vite-verifiche/vite.config.mjs --port 5189 --strictPort` (file fuori da git: stessa configurazione di `vite.config.ts` con `cacheDir` proprio; se manca, ricrearlo), e `COULOMB_URL=http://localhost:5189/` per gli script.
+- I server avviati in background si chiudono con la sessione. Chiudere sempre i Chrome di prova (`pkill -f "chrome-cdp-"`): rimasti aperti con swiftshader consumano CPU per ore.
 
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.

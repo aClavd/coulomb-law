@@ -46,6 +46,31 @@ export interface Trajectory {
   readonly moves: readonly Move[];
 }
 
+/** Un campione della storia di una carica: tempo (s), posizione (m), velocità (m/s). */
+export interface Sample {
+  readonly t: number;
+  readonly x: number;
+  readonly v: number;
+}
+
+/**
+ * Storia campionata (laboratorio: trascinamento, slider, moto libero): un
+ * campione per frame, con la velocità vera. Tra due campioni la posizione è
+ * interpolata con un polinomio cubico di Hermite (posizioni e velocità agli
+ * estremi): velocità continua e accelerazione finita, quindi il termine di
+ * radiazione resta finito e il flusso si conserva (con una velocità a gradini
+ * l'accelerazione sarebbe un impulso e la radiazione sparirebbe). Prima del
+ * primo campione la carica era ferma lì; dopo l'ultimo prosegue con la sua velocità.
+ */
+export interface SampledTrajectory {
+  readonly samples: readonly Sample[];
+}
+
+/** Storia di una carica: spostamenti a tempo fisso oppure campioni. */
+export type History = Trajectory | SampledTrajectory;
+
+const isSampled = (h: History): h is SampledTrajectory => 'samples' in h;
+
 export interface Kinematics {
   x: number;
   v: number;
@@ -56,7 +81,8 @@ export interface Kinematics {
  * Posizione, velocità e accelerazione al tempo t. Profilo smoothstep
  * x = from + Δ(3s² − 2s³): parte e arriva da ferma, velocità massima 1,5·Δ/T a metà.
  */
-export function kinematicsAt(tr: Trajectory, t: number, out: Kinematics = { x: 0, v: 0, a: 0 }): Kinematics {
+export function kinematicsAt(tr: History, t: number, out: Kinematics = { x: 0, v: 0, a: 0 }): Kinematics {
+  if (isSampled(tr)) return sampledAt(tr.samples, t, out);
   out.x = tr.x0;
   out.v = 0;
   out.a = 0;
@@ -78,8 +104,56 @@ export function kinematicsAt(tr: Trajectory, t: number, out: Kinematics = { x: 0
   return out;
 }
 
-/** Velocità massima raggiunta negli spostamenti (m/s). */
-export function maxSpeed(tr: Trajectory): number {
+/** Hermite cubico tra i campioni (ricerca binaria dell'intervallo). */
+function sampledAt(s: readonly Sample[], t: number, out: Kinematics): Kinematics {
+  const n = s.length;
+  out.a = 0;
+  if (n === 0) {
+    out.x = out.v = 0;
+    return out;
+  }
+  const first = s[0]!;
+  if (t <= first.t) {
+    out.x = first.x;
+    out.v = 0;
+    return out;
+  }
+  const last = s[n - 1]!;
+  if (t >= last.t) {
+    out.x = last.x + last.v * (t - last.t);
+    out.v = last.v;
+    return out;
+  }
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (s[mid]!.t <= t) lo = mid;
+    else hi = mid;
+  }
+  const p = s[lo]!;
+  const q = s[hi]!;
+  const h = q.t - p.t;
+  if (!(h > 0)) {
+    out.x = q.x;
+    out.v = q.v;
+    return out;
+  }
+  const u = (t - p.t) / h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const m0 = p.v * h;
+  const m1 = q.v * h;
+  // Basi di Hermite e loro derivate (in u); poi d/dt = (1/h) d/du.
+  out.x = (2 * u3 - 3 * u2 + 1) * p.x + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * q.x + (u3 - u2) * m1;
+  out.v = ((6 * u2 - 6 * u) * p.x + (3 * u2 - 4 * u + 1) * m0 + (-6 * u2 + 6 * u) * q.x + (3 * u2 - 2 * u) * m1) / h;
+  out.a = ((12 * u - 6) * p.x + (6 * u - 4) * m0 + (-12 * u + 6) * q.x + (6 * u - 2) * m1) / (h * h);
+  return out;
+}
+
+/** Velocità massima raggiunta negli spostamenti o nei campioni (m/s). */
+export function maxSpeed(tr: History): number {
+  if (isSampled(tr)) return tr.samples.reduce((m, p) => Math.max(m, Math.abs(p.v)), 0);
   let v = 0;
   for (const m of tr.moves) {
     const T = m.t1 - m.t0;
@@ -99,7 +173,7 @@ const kin: Kinematics = { x: 0, v: 0, a: 0 };
  * dove la carica era ferma converge al primo passo. Lascia in `kin` lo stato
  * della carica al tempo ritardato.
  */
-export function retardedTime(tr: Trajectory, px: number, py: number, pz: number, t: number, c: number): number {
+export function retardedTime(tr: History, px: number, py: number, pz: number, t: number, c: number): number {
   kinematicsAt(tr, t, kin);
   let r = Math.sqrt((px - kin.x) ** 2 + py * py + pz * pz);
   let tr0 = t - r / c;
@@ -121,7 +195,7 @@ export function retardedTime(tr: Trajectory, px: number, py: number, pz: number,
 export interface MovingCharge {
   /** Carica (C). */
   readonly q: number;
-  readonly traj: Trajectory;
+  readonly traj: History;
 }
 
 /**
@@ -184,7 +258,13 @@ export function radiationField(sources: readonly MovingCharge[], p: Vec3, t: num
  * spostamento + `reach`/c tutti i punti entro `reach` m vedono la posizione
  * nuova e il campo torna statico.
  */
-export function waveEnd(tr: Trajectory, reach: number, c: number): number {
+export function waveEnd(tr: History, reach: number, c: number): number {
+  if (isSampled(tr)) {
+    // L'ultimo istante in cui la carica si muoveva (o l'ultimo campione, se si muove ancora).
+    const s = tr.samples;
+    for (let i = s.length - 1; i >= 0; i--) if (s[i]!.v !== 0 || (i > 0 && s[i - 1]!.x !== s[i]!.x)) return s[i]!.t + reach / c;
+    return -Infinity;
+  }
   const last = tr.moves.at(-1);
   return last ? last.t1 + reach / c : -Infinity;
 }
