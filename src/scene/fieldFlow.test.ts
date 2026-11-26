@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import * as THREE from 'three';
+import { inFrame } from './flowWindow';
 import { FieldFlow, MAX_SPEED, WORLD, clipToSpheres, speedAt } from './fieldFlow';
 import { SPHERE_RADIUS, vec } from '../physics';
 import { BUDGET, FLOW, totalPoints } from './budget';
@@ -146,5 +148,60 @@ describe('FieldFlow: niente campo dentro le sferette (conduttori, E = 0)', () =>
     expect(out[0]!.x).toBeCloseTo(0.0175, 12);
     expect(out.at(-1)!.x).toBeCloseTo(0.1 - 0.0175, 12);
     expect(out.slice(1, -1).map((p) => p.x)).toEqual([0.03, 0.07]);
+  });
+});
+
+describe('FieldFlow: particelle solo sui tratti inquadrati (flowWindow.ts)', () => {
+  // Camera vicina a una carica sola (+1 µC nell'origine), come nel capitolo 01.
+  const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 100);
+  camera.position.set(0, 0.3, 1.6);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const m = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
+  const visible = (f: FieldFlow) => {
+    let n = 0;
+    for (let i = 0; i < f.count; i++) {
+      if (f.alphas[i]! < 0.003) continue;
+      if (inFrame(m, f.positions[i * 3]!, f.positions[i * 3 + 1]!, f.positions[i * 3 + 2]!, 0)) n++;
+    }
+    return n;
+  };
+  const run = (windows: boolean, reach = 20, frames = 120, snap = false) => {
+    const f = new FieldFlow({ perLine: 34, copies: 8 });
+    f.setCharges(1, 0, 0, 0.25);
+    f.setView(m);
+    f.setWindows(windows);
+    for (let i = 0; i < frames; i++) f.advance({ dt: snap ? 0 : 1 / 60, time: i / 60, reach, ping: 0, snap, section: 0 });
+    return f;
+  };
+  it('nell\'inquadratura cadono molte più particelle (stesse linee, stesso numero di particelle)', () => {
+    const off = visible(run(false));
+    const on = visible(run(true));
+    expect(off).toBeGreaterThan(0);
+    expect(on).toBeGreaterThan(3 * off);
+  });
+  it('linee e particelle accese non cambiano: cambia solo dove stanno', () => {
+    const a = run(false);
+    const b = run(true);
+    expect(b.litLines()[0]).toBeCloseTo(a.litLines()[0], 6);
+    expect(b.count).toBe(a.count);
+  });
+  it('con movimento ridotto le finestre sono subito al loro posto', () => {
+    const snap = visible(run(true, 20, 1, true));
+    expect(snap).toBeGreaterThan(3 * visible(run(false, 20, 1, true)));
+  });
+  it('fronte del campo: la finestra si ferma dove il fronte non è ancora arrivato', () => {
+    const f = run(true, 0.6);
+    for (let i = 0; i < f.count; i++) {
+      if (f.alphas[i]! < 0.003) continue;
+      expect(Math.hypot(f.positions[i * 3]!, f.positions[i * 3 + 1]!, f.positions[i * 3 + 2]!)).toBeLessThan(0.6);
+    }
+    expect(visible(f)).toBeGreaterThan(3 * visible(run(false, 0.6)));
+  });
+  it('senza camera (o con le finestre spente) ogni linea è intera, come prima', () => {
+    const f = new FieldFlow({ perLine: 34, copies: 8 });
+    f.setCharges(1, 0, 0, 0.25);
+    f.advance({ dt: 0, time: 0, reach: 20, ping: 0, snap: true, section: 0 });
+    expect(f.lastWindows.slots).toBe(0);
   });
 });

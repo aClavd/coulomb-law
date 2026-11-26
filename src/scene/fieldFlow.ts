@@ -12,6 +12,7 @@ import {
   type Trajectory,
   type Vec3,
 } from '../physics';
+import { WINDOW_MARGIN, WINDOW_RATE, dampEdge, dvOf, stepV, uOf, windowFade, windowOf } from './flowWindow';
 
 /** Unità di scena per metro: 1 unità = 10 cm. */
 export const WORLD = 10;
@@ -113,6 +114,13 @@ export class FieldFlow {
   readonly kink: Float32Array;
   /** Ultimo ritracciamento: ms e linee tracciate (per le misure). */
   lastTrace = { ms: 0, lines: 0 };
+  /** Ultimo ricalcolo delle finestre: ms e slot (per le misure). */
+  lastWindows = { ms: 0, slots: 0 };
+  /**
+   * Particelle solo sui tratti inquadrati (flowWindow.ts). Spente, o senza
+   * matrice della camera (setView), ogni linea ha la finestra [0, 1]: come prima.
+   */
+  windows = true;
   /** Particelle totali (drawRange): quelle spente hanno alpha 0. */
   readonly count: number;
 
@@ -140,7 +148,17 @@ export class FieldFlow {
   private readonly owner: Uint8Array;
   private readonly srcX: Float32Array;
   private readonly presence: Float32Array;
-  private readonly u: Float32Array;
+  /** Coordinata v di ogni particella nella finestra della sua linea (u = u₀ + v·(u₁ − u₀)). */
+  private readonly v: Float32Array;
+  /** Finestra di ogni slot: [u₀, u₁] smorzati, poi [u₀, u₁] bersaglio (4 valori per slot). */
+  private readonly win: Float32Array;
+  /** Proiezione × vista × modello della camera (spazio delle particelle → clip), o null. */
+  private view: Float64Array | null = null;
+  /** Le finestre vanno ricalcolate: camera, linee, sezione o fronte cambiati. */
+  private winDirty = true;
+  private winSection = -1;
+  private winReach = -1;
+  private readonly flags = new Uint8Array(K);
 
   private key: number[] | null = null;
   private dirSign = 1;
@@ -193,7 +211,9 @@ export class FieldFlow {
     this.owner = new Uint8Array(s);
     this.srcX = new Float32Array(s);
     this.presence = new Float32Array(s);
-    this.u = Float32Array.from({ length: n }, (_, i) => ((i % cfg.perLine) + Math.random() * 0.8) / cfg.perLine);
+    this.v = Float32Array.from({ length: n }, (_, i) => ((i % cfg.perLine) + Math.random() * 0.8) / cfg.perLine);
+    this.win = new Float32Array(s * 4);
+    for (let k = 0; k < s; k++) this.win.set([0, 1, 0, 1], k * 4);
   }
 
   /**
@@ -204,7 +224,10 @@ export class FieldFlow {
     const scale = Math.max(Math.abs(q1), Math.abs(q2));
     for (const [c, q] of [q1, q2].entries()) {
       const a = Math.abs(q);
-      this.lineTarget[c] = a > 1e-6 ? Math.min(SEEDS_3D, a * PER_MICRO_C) : 0;
+      const t = a > 1e-6 ? Math.min(SEEDS_3D, a * PER_MICRO_C) : 0;
+      // Cambiano le linee accese: le finestre di quelle nuove vanno calcolate.
+      if (Math.abs(t - this.lineTarget[c]!) > 1e-6) this.winDirty = true;
+      this.lineTarget[c] = t;
     }
     if (scale < 1e-6) return;
     const ref = Math.sign(q1 !== 0 ? q1 : q2);
@@ -301,6 +324,94 @@ export class FieldFlow {
       }
     }
     this.lastTrace = { ms: performance.now() - t0, lines: traced };
+    this.winDirty = true;
+  }
+
+  /**
+   * Camera attuale: matrice 4×4 (16 valori per colonne) dalle coordinate delle
+   * particelle allo spazio di clip. Le finestre si ricalcolano solo se cambia.
+   */
+  setView(m: ArrayLike<number> | null): void {
+    if (!m) {
+      if (this.view) this.winDirty = true;
+      this.view = null;
+      return;
+    }
+    if (this.view) {
+      let same = true;
+      for (let i = 0; i < 16; i++) if (Math.abs(m[i]! - this.view[i]!) > 1e-7 * (1 + Math.abs(m[i]!))) same = false;
+      if (same) return;
+    } else this.view = new Float64Array(16);
+    for (let i = 0; i < 16; i++) this.view[i] = m[i]!;
+    this.winDirty = true;
+  }
+
+  /** Accende o spegne le finestre (spente: particelle su tutta la linea). */
+  setWindows(on: boolean): void {
+    if (on !== this.windows) this.winDirty = true;
+    this.windows = on;
+  }
+
+  /**
+   * Finestre bersaglio di tutte le linee: dal primo all'ultimo campione nell'inquadratura
+   * allargata del 10% e già raggiunto dal fronte (`reach`), con le copie ruotate come in
+   * advance(). Una linea tutta fuori tiene la finestra che aveva. Solo le linee accese
+   * o che si stanno accendendo: le altre non si vedono.
+   */
+  private updateWindows(reach: number, sec: number, density: number): void {
+    const t0 = performance.now();
+    const m = this.windows ? this.view : null;
+    const flags = this.flags;
+    const reach2 = reach * reach;
+    let n = 0;
+    for (let s = 0; s < this.slots; s++) {
+      const w = s * 4;
+      if (!m) {
+        this.win[w + 2] = 0;
+        this.win[w + 3] = 1;
+        continue;
+      }
+      if (!this.exists[s]) continue;
+      const wanted = (this.lineTarget[this.owner[s]!]! * density) / 2 - this.rank[this.slotSeed[s]!]! > 0;
+      if (!wanted && this.presence[s]! < 0.003) continue;
+      n++;
+      const th0 = this.slotAngle[s]!;
+      const keep = 1 - sec;
+      const th = th0 <= Math.PI / 2 ? th0 * keep : Math.PI - (Math.PI - th0) * keep;
+      const cs = Math.cos(th);
+      const sn = Math.sin(th);
+      const sx = this.srcX[s]!;
+      // inFrame (flowWindow.ts) scritto in linea: è il ciclo caldo quando la camera si muove.
+      const lim = 1 + 2 * WINDOW_MARGIN;
+      for (let i = 0; i < K; i++) {
+        const a = (s * K + i) * 3;
+        const x = this.pts[a]!;
+        const y = this.pts[a + 1]! * cs;
+        const z = this.pts[a + 1]! * sn;
+        const dx = x - sx;
+        if (dx * dx + y * y + z * z >= reach2) {
+          flags[i] = 0;
+          continue;
+        }
+        const cw = m[3]! * x + m[7]! * y + m[11]! * z + m[15]!;
+        if (cw <= 1e-6) {
+          flags[i] = 0;
+          continue;
+        }
+        const cx = (m[0]! * x + m[4]! * y + m[8]! * z + m[12]!) / cw;
+        const cy = (m[1]! * x + m[5]! * y + m[9]! * z + m[13]!) / cw;
+        flags[i] = Math.abs(cx) <= lim && Math.abs(cy) <= lim ? 1 : 0;
+      }
+      const win = windowOf(flags);
+      if (win) {
+        this.win[w + 2] = win[0];
+        this.win[w + 3] = win[1];
+      }
+    }
+    this.winDirty = false;
+    this.winSection = sec;
+    this.winReach = reach;
+    this.lastWindows = { ms: performance.now() - t0, slots: n };
   }
 
   /** Fa avanzare le particelle e aggiorna posizioni e alpha. */
@@ -315,12 +426,21 @@ export class FieldFlow {
     // In sezione più linee nel piano, con lo stesso fattore per tutte le cariche.
     const density = 1 + (SECTION_DENSITY - 1) * sec;
     if (this.lastVis.length !== this.slots) this.lastVis = new Float32Array(this.slots);
+    if (this.winDirty || Math.abs(sec - this.winSection) > 1e-4 || Math.abs(f.reach - this.winReach) > 1e-3) this.updateWindows(f.reach, sec, density);
+    // Bordi delle finestre smorzati come lo stato (τ ≈ 170 ms); con movimento ridotto subito.
+    const kWin = f.snap ? 1 : 1 - Math.exp(-WINDOW_RATE * f.dt);
 
     for (let s = 0; s < this.slots; s++) {
       const target = this.exists[s]
         ? clamp((this.lineTarget[this.owner[s]!]! * density) / 2 - this.rank[this.slotSeed[s]!]!, 0, 1)
         : 0;
-      const pres = (this.presence[s]! += (target - this.presence[s]!) * fade);
+      const before = this.presence[s]!;
+      const pres = (this.presence[s]! += (target - before) * fade);
+      // Finestra: una linea che si accende parte già dalla sua (niente scivolamento da [0, 1]).
+      const w = s * 4;
+      const k = before < 0.003 ? 1 : kWin;
+      const c0 = (this.win[w] = dampEdge(this.win[w]!, this.win[w + 2]!, k));
+      const c1 = (this.win[w + 1] = dampEdge(this.win[w + 1]!, this.win[w + 3]!, k));
       const p0 = s * perLine;
       // Rotazione della copia attorno all'asse x. In vista sezione le copie si
       // richiudono sul piano (verso 0 o verso π, la linea speculare, anch'essa
@@ -338,16 +458,17 @@ export class FieldFlow {
       }
       const L = this.len[s]!;
       const sx = this.srcX[s]!;
-      for (let k = 0; k < perLine; k++) {
-        const p = p0 + k;
-        let u = this.u[p]!;
+      for (let j = 0; j < perLine; j++) {
+        const p = p0 + j;
+        // v nella finestra; lungo la linea si avanza con la velocità fisica di sempre.
+        let v = this.v[p]!;
         if (step !== 0 && L > 0) {
-          const i0 = Math.min(K - 2, Math.floor(u * (K - 1)));
+          const i0 = Math.min(K - 2, Math.floor(uOf(v, c0, c1) * (K - 1)));
           const e = this.lineLogE[s * K + i0]! + this.logOffset;
-          u += (step * speedAt(e)) / L;
-          u -= Math.floor(u);
-          this.u[p] = u;
+          v = stepV(v, dvOf((step * speedAt(e)) / L, c0, c1));
+          this.v[p] = v;
         }
+        const u = uOf(v, c0, c1);
         const g = u * (K - 1);
         const i = Math.min(K - 2, Math.floor(g));
         const t = g - i;
@@ -370,10 +491,10 @@ export class FieldFlow {
         // Velocità: tangente alla linea (ruotata come la copia) × velocità di scorrimento.
         const dx = this.pts[b]! - this.pts[a]!;
         const dy = this.pts[b + 1]! - this.pts[a + 1]!;
-        const v = (this.dirSign * speedAt(e)) / (Math.hypot(dx, dy) || 1);
-        this.vel[o] = dx * v;
-        this.vel[o + 1] = dy * cs * v;
-        this.vel[o + 2] = dy * sn * v;
+        const sp = (this.dirSign * speedAt(e)) / (Math.hypot(dx, dy) || 1);
+        this.vel[o] = dx * sp;
+        this.vel[o + 1] = dy * cs * sp;
+        this.vel[o + 2] = dy * sn * sp;
         // Visibilità: sfuma alle estremità (lunga verso l'infinito).
         const fadeIn = this.openStart[s] ? ramp(u / 0.25) : ramp(u / 0.03);
         const fadeOut = this.openEnd[s] ? ramp((1 - u) / 0.3) : ramp((1 - u) / 0.03);
@@ -382,7 +503,7 @@ export class FieldFlow {
         const front = ramp((f.reach - d) / 1.2);
         const dp = (d - pingR) / 0.5;
         const ping = pingGain > 0 ? 1 + pingGain * Math.exp(-dp * dp) : 1;
-        this.alphas[p] = fadeIn * fadeOut * vis * front * ping;
+        this.alphas[p] = fadeIn * fadeOut * vis * front * ping * windowFade(v, c0, c1);
       }
     }
   }

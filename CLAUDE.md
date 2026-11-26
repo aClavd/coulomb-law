@@ -26,6 +26,7 @@ src/
   physics/   modulo puro: NESSUNA dipendenza da DOM, canvas, Three.js o GSAP
   scene/     scena fissa: state.ts (stato + keyframe, puro e testato), scene.ts (Three.js),
              fieldFlow.ts (particelle lungo le linee, log|E| e velocità per particella), director.ts (scroll → stato),
+             flowWindow.ts (particelle solo sui tratti inquadrati: finestra per linea, mappa v → u; puro e testato),
              look.ts (valori della grafica scelti nel lookdev), post.ts (bloom, ACES, sRGB, fondo),
              arrowLayer.ts (frecce: strato opaco sopra la scena, fuori dal bloom),
              budget.ts (conteggio dei punti, testato), shaders.ts, fallback2d.ts
@@ -78,14 +79,14 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (179 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (196 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
 - **Non verificabile qui:** mano vera, Safari (niente automazione: prove a mano, DESIGN.md §7 "Verifica su Safari"), telefoni veri.
 
-## Stato e prossimi passi (al 2026-11-25)
+## Stato e prossimi passi (al 2026-11-26)
 
 ### Fatto (commit)
 - Fasi A–D e fase E tranne il deploy (fino a `cac59d3`): intro, capitoli 01–05, laboratorio, hand tracking con calibrazione e scelta della webcam, epilogo, accessibilità, prestazioni.
@@ -97,6 +98,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - `9f4c3f4` **Correzioni**: sferetta su mobile leggibile come superficie (metallo 35%, luce 0,4, punti ×1,7); script di verifica con `b.ready()` / `b.enter()` invece di attese fisse.
   - `5b33a58` **Fase 3 iniziata**: solo la fisica, `SampledTrajectory` in `retarded.ts` (storia campionata, Hermite tra i campioni; test: coincide con lo spostamento analitico, Coulomb esatto fuori/dentro il fronte, flusso conservato).
   - **Correzioni di frecce, sferetta e titolo** (commit di questa sessione, fase 3 ancora da riprendere): frecce dalla superficie, opache sopra il campo (`arrowLayer.ts`), lunghezza minima 0,16 con la punta intera; sferetta opaca; niente punto al centro; titolo del cap. 01 su mobile sotto la sferetta (`padding-top: max(0px, calc(635px − 50svh))`, origine del 635 nel commento in `chapters.css`); lookdev cartella 7 (frecce, bordo, sferetta opaca, aspetto della sferetta per profilo) e frecce da `arrowSpans` del sito. Schermate in `.verifiche/` (fuori da git).
+  - `bc47103` **Sferetta opaca leggibile su mobile**: luce del metallo 0,6, punti ×2,2, metallo 35%.
+  - **Particelle solo sui tratti inquadrati** (commit di questa sessione): ogni linea (e ogni copia 3D) ha una finestra [u₀, u₁] = tratto nell'inquadratura +10% e già raggiunto dal fronte, larga almeno il 12% della linea; le particelle hanno una coordinata v nella finestra e avanzano con la stessa velocità fisica; bordi smorzati (τ ≈ 170 ms); ricalcolo solo quando cambiano camera, linee, sezione o fronte, e solo per le linee accese (0,2 ms di mediana, 0,6 max con la camera in moto). Linee e budget invariati. Agganci di sviluppo `__sceneFlowStats()` (particelle accese e nell'inquadratura) e `__sceneFlowWindows(on)`.
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -108,9 +111,26 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Frecce**: dalla superficie; opache, fuori dal bloom, nel colore di `theme.ts`, senza bordo; su mobile attenuate con la scena. Nessuna parte sopra un conduttore (minimo 0,16 unità, punta proporzionale sotto).
 - **Sferetta opaca** (0,985 R, solo profondità) su desktop e mobile; niente punto al centro. Su mobile metallo 35%, luce del metallo 0,6, punti ×2,2. Ritocchi dell'aspetto: solo proposti e provati nel lookdev, decide l'utente.
 - **Titolo del cap. 01 su mobile**: spazio sopra il titolo, a metà banda la sferetta tutta scoperta; l'ultima riga sotto la barra delle letture va bene.
+- **Fase 3 (onda nel laboratorio) dopo il deploy.** Prima del deploy: particelle solo sui tratti inquadrati (fatto), poi i prossimi passi qui sotto.
+- **Particelle solo sui tratti inquadrati**, margine 10%: stesse linee, stesso budget, stessa velocità fisica; con riduci movimento cambia solo la densità.
 
 ### Prossimi passi, in ordine
-1. **Fase 3, onda nel laboratorio** (la fisica c'è già). Da fare, come progettato:
+1. **Fase 4, testi e pulizia**: in un angolo, quando c'è un'onda, "luce rallentata di circa …" con il c′ della sezione (cap. 03: 4 × 10⁸; laboratorio: 9 × 10⁸); nell'epilogo, blocco «Il modello, onestamente», una riga sull'onda (Liénard–Wiechert, luce rallentata, la piega è radiazione); togliere `src/lookdev/lookFlow.ts` (la lookdev usa `FieldFlow`; la pagina resta); aggiornare DESIGN.md e CLAUDE.md.
+   - **Forze istantanee nel laboratorio:** una riga nel laboratorio («Più dettagli») e una nell'epilogo («Il modello, onestamente») che dicano che nel laboratorio le forze sono istantanee (la fase 3 è dopo il deploy). Testi: proporli all'utente, non scriverli da soli.
+2. **Sezione "Taratura dello strumento"** dopo l'epilogo (il registro di un osservatorio). **Non implementare finché l'utente non approva struttura e testi: prima proporli.** Voci richiudibili (`<details>`), chiuse di default:
+   - *Il modello fisico:* equazioni usate davvero (Coulomb, linee di campo, induzione al primo ordine, Liénard–Wiechert, luce rallentata con il fattore vero) e cosa è semplificato.
+   - *Lo strumento in numeri:* particelle, test, ms per frame (valori misurati al momento, non a memoria).
+   - *Come è costruito:* stack e 2–3 scelte di design spiegate in una riga.
+   - *Fonti e crediti:* Coulomb 1785, Purcell, licenze di font e librerie, privacy della webcam.
+   - *Firma:* nome dell'utente, link al portfolio, link al codice se il repository sarà pubblico (chiedere tutti e tre all'utente, non ricavarli).
+   Alla fine di ogni capitolo un piccolo rimando "→ come funziona" alla voce giusta.
+3. **Prove a mano** (l'utente):
+   - **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
+   - **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
+4. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
+
+### Dopo il deploy
+1. **Fase 3, onda nel laboratorio** (rimandata dall'utente a dopo il deploy; progetto com'era scritto, da riprendere così) (la fisica c'è già). Da fare, come progettato:
    - **Scena**: stato `waveFollow` (0/1) accanto a `waveC`; nel laboratorio la scena registra a ogni frame un campione (t, x, v) per carica (velocità vere passate dal laboratorio, campi facoltativi come f1/f2) e usa la storia campionata per linee e forze; onda attiva finché l'ultimo movimento è a meno di `waveReach()/c′`.
    - **Laboratorio** (`lab.ts`): trascinamento = la carica insegue il puntatore con v ≤ 0,8·c′ (e un limite di accelerazione, così la velocità resta continua); slider r e Ripristina = spostamenti smoothstep di 1,05 s (più lunghi se servono per restare sotto 0,8·c′); moto libero: velocità mostrata = v/50 (rallentamento). Se v ≥ 0,8·c′: "dissolvenza" portando c′ efficace verso un valore grande (le linee tornano con continuità al campo istantaneo), nota nel pannello; quando rallenta, di nuovo 35 cm/s.
    - **Pannello**: se |F₁ + F₂| > 0,1% di |F|, nella nota "In transito: F₁ = …, F₂ = …. La quantità di moto mancante è nel campo."
@@ -118,21 +138,10 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
    - **FieldFlow**: durante l'onda in vista Sezione il filtro dei semi deve usare la densità ×2,5 (oggi traccia solo i semi del 3D).
    - Da decidere con l'utente: la dinamica del moto libero usa ancora Coulomb istantaneo (frecce e pannello invece le forze ritardate).
    - Verifiche: test per i pezzi puri, regressione alle tre dimensioni, `labviews.mjs`, `cursor.mjs`, uno script tipo `wave03.mjs` per il laboratorio.
-2. **Fase 4, testi e pulizia**: in un angolo, quando c'è un'onda, "luce rallentata di circa …" con il c′ della sezione (cap. 03: 4 × 10⁸; laboratorio: 9 × 10⁸); nell'epilogo, blocco «Il modello, onestamente», una riga sull'onda (Liénard–Wiechert, luce rallentata, la piega è radiazione); togliere `src/lookdev/lookFlow.ts` (la lookdev usa `FieldFlow`; la pagina resta); aggiornare DESIGN.md e CLAUDE.md.
-3. **Sezione "Taratura dello strumento"** dopo l'epilogo (il registro di un osservatorio). **Non implementare finché l'utente non approva struttura e testi: prima proporli.** Voci richiudibili (`<details>`), chiuse di default:
-   - *Il modello fisico:* equazioni usate davvero (Coulomb, linee di campo, induzione al primo ordine, Liénard–Wiechert, luce rallentata con il fattore vero) e cosa è semplificato.
-   - *Lo strumento in numeri:* particelle, test, ms per frame (valori misurati al momento, non a memoria).
-   - *Come è costruito:* stack e 2–3 scelte di design spiegate in una riga.
-   - *Fonti e crediti:* Coulomb 1785, Purcell, licenze di font e librerie, privacy della webcam.
-   - *Firma:* nome dell'utente, link al portfolio, link al codice se il repository sarà pubblico (chiedere tutti e tre all'utente, non ricavarli).
-   Alla fine di ogni capitolo un piccolo rimando "→ come funziona" alla voce giusta.
-4. **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
-5. **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
-6. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
 
 ### Da valutare (osservati, non chiesti)
 - Sferetta opaca, anelli concentrici (mobile, punti ×2,2) e scalettatura del bordo: vengono dal depth test per frammento, che taglia gli sprite dei punti lungo la superficie curva della sfera di profondità (provato nel lookdev: con 0,9 R spariscono al centro, senza depth test sui punti della sferetta spariscono del tutto; il jitter del reticolo non cambia niente; i 48×32 segmenti sbagliano di 0,1–0,2 px). Correzione proposta, non applicata: sui punti della sferetta niente depth test, ma nascosti nel vertex shader se rivolti dall'altra parte (dot(normale, verso la camera) < 0, con dissolvenza al bordo); depth test resta per campo e polvere.
-- Particelle sullo schermo: nel cap. 01 cade nell'inquadratura solo il 10–17% delle particelle attive (linee lunghe ~6,5 unità, inquadratura ~1–2 unità). Proposta di distribuzione sui tratti inquadrati: da discutere.
+- Cap. 01 con le particelle sui tratti inquadrati: (1) colonna verticale luminosa sopra e sotto la sferetta: le copie 3D delle linee quasi perpendicolari all'asse (semi a 87° e 93°, 8 copie ciascuno) stanno in un piano che con camYaw 0 si vede di taglio; c'era già, ora è 5 volte più densa. (2) Campo sbilanciato a destra a +1 µC: si accendono solo i semi di rango 0–2 (2,8°, 92,8°, 47,8° e speculari), nessuno verso sinistra; c'era già, ora si vede. Proposte nel resoconto della sessione, non applicate.
 - Mobile, cap. 01, primo blocco: a metà banda l'ultima riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740): accettato dall'utente.
 
 ### Server e verifiche (lezioni di queste sessioni)

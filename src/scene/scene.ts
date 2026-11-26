@@ -272,6 +272,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
   // ── Particelle sulle linee di campo ─────────────────────────────────────
   const flow = new FieldFlow(mobile ? FLOW.mobile : FLOW.desktop);
+  /** Proiezione × vista × modello: dalle coordinate delle particelle allo spazio di clip. */
+  const flowView = new THREE.Matrix4();
   const flowGeo = new THREE.BufferGeometry();
   const flowPos = new THREE.BufferAttribute(flow.positions, 3).setUsage(THREE.DynamicDrawUsage);
   const flowAlpha = new THREE.BufferAttribute(flow.alphas, 1).setUsage(THREE.DynamicDrawUsage);
@@ -725,6 +727,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
     if (changed || dirty || !reduced) {
       apply(shown);
+      // Particelle solo sui tratti inquadrati: la camera di questo frame (flowWindow.ts).
+      camera.updateMatrixWorld();
+      rig.updateMatrixWorld();
+      flowView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(rig.matrixWorld);
+      flow.setView(flowView.elements);
       flow.advance({
         dt: reduced ? 0 : dt,
         time: uTime.value,
@@ -790,6 +797,37 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       /** Onda del campo: attiva, orologio (s), c′ (m/s), ultimo ritracciamento (ms, linee), posizioni finali. */
       __sceneWave: () => ({ active: waveActive, clock: waveClock, c: waveC, trace: { ...flow.lastTrace }, ends: trajs.map(endOf), moving: moving() }),
       __sceneGeometry: () => (lastFit && lastView ? geometryFor(shown, lastFit, lastView, uGather.value) : null),
+      /**
+       * Particelle del campo: accese (come lo shader: fuori dalle sferette) e, di
+       * queste, nell'inquadratura vera; ms e slot dell'ultimo ricalcolo delle finestre.
+       */
+      __sceneFlowStats: () => {
+        const e = flowView.elements;
+        const c1 = flowUniforms.uShellC1.value;
+        const c2 = flowUniforms.uShellC2.value;
+        const R = flowUniforms.uShellR.value;
+        let active = 0;
+        let visible = 0;
+        for (let i = 0; i < flow.count; i++) {
+          if (flow.alphas[i]! < 0.003) continue;
+          const x = flow.positions[i * 3]!;
+          const y = flow.positions[i * 3 + 1]!;
+          const z = flow.positions[i * 3 + 2]!;
+          if (Math.hypot(x - c1.x, y - c1.y, z - c1.z) < R || (flowUniforms.uShell2.value > 0.5 && Math.hypot(x - c2.x, y - c2.y, z - c2.z) < R)) continue;
+          active++;
+          const w = e[3]! * x + e[7]! * y + e[11]! * z + e[15]!;
+          if (w <= 0) continue;
+          const nx = (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) / w;
+          const ny = (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) / w;
+          if (Math.abs(nx) <= 1 && Math.abs(ny) <= 1) visible++;
+        }
+        return { active, visible, windows: flow.windows, lastWindows: { ...flow.lastWindows } };
+      },
+      /** Finestre accese o spente (spente = particelle su tutta la linea, come prima). */
+      __sceneFlowWindows: (on: boolean) => {
+        flow.setWindows(on);
+        dirty = true;
+      },
       /** Uno stato qualsiasi con l'inquadratura che avrebbe a riposo (cursore fermo al centro). */
       __sceneGeometryFor: (s: SceneState) => {
         const view: View = { yaw: s.camYaw, pitch: s.camPitch, fov: camera.fov, width, height };
