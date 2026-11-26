@@ -84,12 +84,14 @@ const METAL_FRACTION = 0.1;
 /**
  * Su mobile la sferetta è piccola e la scena attenuata (dim 0,35): con pochi
  * punti di metallo a luce 0,18 a +1 µC si vedevano solo puntini arancioni
- * sparsi, non una superficie. Lì più metallo (35%), più luce (0,4) e punti
- * più grandi (×1,7). I punti accesi restano ∝ |q| (frazione dei non-metallo).
+ * sparsi, non una superficie. Lì più metallo (35%), più luce e punti più
+ * grandi. Con la sferetta opaca (metà dei punti nascosta) luce 0,6 e ×2,2
+ * (erano 0,4 e ×1,7; provato nel lookdev). Non più metallo: i punti di carica
+ * si scelgono tra i non-metallo, e |q| si legge dalla loro densità.
  */
 const SHELL_LOOK = {
   desktop: { metalFraction: METAL_FRACTION, metalLight: 0.18, size: 1 },
-  mobile: { metalFraction: 0.35, metalLight: 0.4, size: 1.7 },
+  mobile: { metalFraction: 0.35, metalLight: 0.6, size: 2.2 },
 };
 /** Raggio del fronte del campo (unità di scena) per reach = 0 e reach = 1. */
 const REACH_MIN = 0.4;

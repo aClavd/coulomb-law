@@ -106,7 +106,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Laboratorio**: la carica trascinata segue il mouse con **velocità massima 0,8·c′**; moto libero: onda finché v < 0,8·c′, oltre si spegne in dissolvenza e il pannello scrive "troppo veloce per la luce rallentata".
 - Riduci movimento: niente scie, impulso né onda; spostamenti immediati.
 - **Frecce**: dalla superficie; opache, fuori dal bloom, nel colore di `theme.ts`, senza bordo; su mobile attenuate con la scena. Nessuna parte sopra un conduttore (minimo 0,16 unità, punta proporzionale sotto).
-- **Sferetta opaca** (0,985 R, solo profondità) su desktop e mobile; niente punto al centro. Ritocchi dell'aspetto su mobile: solo proposti e provati nel lookdev, decide l'utente.
+- **Sferetta opaca** (0,985 R, solo profondità) su desktop e mobile; niente punto al centro. Su mobile metallo 35%, luce del metallo 0,6, punti ×2,2. Ritocchi dell'aspetto: solo proposti e provati nel lookdev, decide l'utente.
 - **Titolo del cap. 01 su mobile**: spazio sopra il titolo, a metà banda la sferetta tutta scoperta; l'ultima riga sotto la barra delle letture va bene.
 
 ### Prossimi passi, in ordine
@@ -131,7 +131,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 6. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
 
 ### Da valutare (osservati, non chiesti)
-- Sferetta su mobile con la sfera opaca: metà dei punti nascosti, più scura (nel cap. 02 quasi un anello). Proposta provata nel lookdev (cartella 7, valori «mobile»), **non applicata**: metallo sempre 35%, luce 0,6, punti ×2,2 (alzare la quota di metallo toglie punti di carica: no).
+- Sferetta opaca, anelli concentrici (mobile, punti ×2,2) e scalettatura del bordo: vengono dal depth test per frammento, che taglia gli sprite dei punti lungo la superficie curva della sfera di profondità (provato nel lookdev: con 0,9 R spariscono al centro, senza depth test sui punti della sferetta spariscono del tutto; il jitter del reticolo non cambia niente; i 48×32 segmenti sbagliano di 0,1–0,2 px). Correzione proposta, non applicata: sui punti della sferetta niente depth test, ma nascosti nel vertex shader se rivolti dall'altra parte (dot(normale, verso la camera) < 0, con dissolvenza al bordo); depth test resta per campo e polvere.
 - Particelle sullo schermo: nel cap. 01 cade nell'inquadratura solo il 10–17% delle particelle attive (linee lunghe ~6,5 unità, inquadratura ~1–2 unità). Proposta di distribuzione sui tratti inquadrati: da discutere.
 - Mobile, cap. 01, primo blocco: a metà banda l'ultima riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740): accettato dall'utente.
 

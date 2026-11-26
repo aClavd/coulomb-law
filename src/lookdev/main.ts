@@ -117,10 +117,10 @@ const PROPOSAL: Config = {
   uscita: { aces: true, esposizione: 0.9, srgb: true },
   scena: { luceCariche: 2.2, luceCampo: 1, impulso: 0.7 },
   frecce: { opache: true, larghezza: 3, bordo: 0 },
-  sferetta: { opaca: true, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.4, grandezza: 1.7 } },
+  sferetta: { opaca: true, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.6, grandezza: 2.2 } },
 };
 
-const STORE = 'coulomb-lookdev-v9';
+const STORE = 'coulomb-lookdev-v10';
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** Copia i valori di `src` su `dst` (solo le chiavi che `dst` conosce). */
 function assign(dst: Record<string, unknown>, src: Record<string, unknown>): void {
