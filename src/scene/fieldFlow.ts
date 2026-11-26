@@ -76,6 +76,21 @@ export interface FlowConfig {
   copies: number;
 }
 
+/** Copie attorno all'asse del seme k (le stesse del costruttore): 1 per i semi solo della sezione. */
+const copiesOf = (k: number, copies: number): number => {
+  const rank = GROUP_ORDER.indexOf(groupOf(k) as (typeof GROUP_ORDER)[number]);
+  if (rank >= SEEDS_3D / 4) return 1;
+  const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
+  return Math.max(1, Math.round(copies * Math.abs(Math.sin(a))));
+};
+
+/** Particelle del campo per una configurazione, senza costruire FieldFlow (budget, Taratura). */
+export function flowCount(cfg: FlowConfig): number {
+  let slots = 0;
+  for (let k = 0; k < SEEDS; k++) slots += copiesOf(k, cfg.copies);
+  return 2 * slots * cfg.perLine;
+}
+
 /** Onda in corso: storie delle due cariche, tempo attuale (s) e luce rallentata c′ (m/s). */
 export interface WaveInput {
   trajs: readonly [Trajectory, Trajectory];
@@ -195,10 +210,9 @@ export class FieldFlow {
     const first: number[] = [];
     for (let c = 0; c < 2; c++) {
       for (let k = 0; k < SEEDS; k++) {
-        const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
         // Semi del 3D: copie attorno all'asse; gli altri solo la linea nel piano.
         const in3d = this.rank[k]! < SEEDS_3D / 4;
-        const n = in3d ? Math.max(1, Math.round(cfg.copies * Math.abs(Math.sin(a)))) : 1;
+        const n = copiesOf(k, cfg.copies);
         this.slotStart[c * SEEDS + k] = s;
         this.slotCopies[c * SEEDS + k] = n;
         for (let j = 0; j < n; j++) {

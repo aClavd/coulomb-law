@@ -1,7 +1,7 @@
 import { coulombScalar, formatSci, fromMicroCoulomb, K } from '../physics';
 import { LOOK } from '../scene/look';
 import { gsap, mm, MEDIA } from '../motion/motion';
-import { chapterLabel } from './common';
+import { chapterLabel, howLink } from './common';
 import { lawGraphMarkup } from './lawGraph';
 
 /**
@@ -58,6 +58,7 @@ export const chapter03Markup = `
             <h3>Metà distanza, quattro volte la forza</h3>
             <p>Da 30 a 15 cm la forza non raddoppia: diventa <strong>quattro</strong> volte più grande, perché r compare al quadrato. Dimezza ancora, a 7,5 cm, e si moltiplica di nuovo per quattro: sedici volte in tutto. Le frecce, rispetto al trattino chiaro, fanno lo stesso.</p>
             ${lawGraphMarkup}
+            ${howLink('tar-onda', "l'onda")}
           </div>
         </div>
       </div>

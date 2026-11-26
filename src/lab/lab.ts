@@ -1,6 +1,6 @@
 import { toCm } from '../physics';
 import { ScrollTrigger } from '../motion/motion';
-import { chapterLabel } from '../chapters/common';
+import { chapterLabel, howLink } from '../chapters/common';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
@@ -68,6 +68,7 @@ export const labMarkup = `
           <p>Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
           <p>Qui la forza è istantanea: spostando una carica, l'altra la sente subito. In realtà arriva con il campo, alla velocità della luce, come nel capitolo 03.</p>
         </details>
+        ${howLink('tar-semplificato', 'cosa è semplificato')}
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}

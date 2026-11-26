@@ -1,0 +1,108 @@
+import data from 'virtual:taratura';
+import { NBSP } from '../physics';
+import { ScrollTrigger, scrollToElement } from '../motion/motion';
+import { taraturaValues } from './taraturaText';
+
+/**
+ * "Taratura dello strumento" (dopo l'epilogo): il registro dell'osservatorio.
+ * Testi approvati in .verifiche/taratura-testi.md, riprodotti parola per
+ * parola; i valori tra [parentesi quadre] sono calcolati dal codice
+ * (taraturaText.ts) o letti da file al momento della build (vite.taratura.ts).
+ * Cinque voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
+ * laboratorio; nessuna animazione (si aprono di scatto, anche con riduci
+ * movimento). Titolo e sottotitolo sono un blocco della scena: lì la coppia
+ * dell'epilogo si attenua di più (dim 0,75, su mobile 0,8), perché il testo
+ * lungo le passa sopra.
+ */
+
+/**
+ * Link al codice nella Firma: pronto ma spento finché il repository è
+ * privato. Quando diventa pubblico basta mettere true (CLAUDE.md).
+ */
+export const CODE_LINK_PUBLIC = false;
+const CODE_URL = 'https://github.com/aClavd/coulomb-law';
+
+const v = taraturaValues();
+/** Valore letto alla build che manca (per esempio in sviluppo senza dist/): un trattino. */
+const or = (x: string | number | null | undefined) => (x === null || x === undefined ? '—' : String(x));
+const ms = data.perf ? data.perf.medianMs.toFixed(1).replace('.', ',') : null;
+const L = data.licenses;
+const fonts = L.newsreader === L.plexMono ? L.newsreader : `Newsreader ${L.newsreader}, IBM Plex Mono ${L.plexMono}`;
+/** Spazio che non va a capo tra numero e unità. */
+const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
+
+export const taraturaMarkup = `
+  <section class="chapter taratura" id="taratura" data-chapter="—" data-chapter-name="Taratura" aria-labelledby="tar-title">
+    <div class="chapter-col">
+      <div class="tar-head" data-scene='{"dim":0.75}' data-scene-mobile='{"dim":0.8}'>
+        <h2 id="tar-title">Taratura dello strumento</h2>
+        <p class="lead"><em>Il registro dell'osservatorio: come è fatto quello che hai visto.</em></p>
+      </div>
+
+      <details class="tar-item" id="tar-modello">
+        <summary>Il modello fisico</summary>
+        <p id="tar-forza"><strong>Forza.</strong> Legge di Coulomb tra due cariche puntiformi, F = k·|q₁q₂|/r², con k = ${v.k}. I numeri del pannello sono calcolati in unità SI e convertiti in µC e cm solo per mostrarli.</p>
+        <p id="tar-campo" class="tar-target" tabindex="-1"><strong>Campo e linee.</strong> Il campo è la somma dei campi delle due cariche. Le linee partono dalla superficie di una sferetta e vengono tracciate seguendo la direzione di E. La luce delle particelle cresce con il logaritmo di |E|, non con |E|: altrimenti, vicino alle cariche, sarebbe tutto bianco.</p>
+        <p id="tar-sferette" class="tar-target" tabindex="-1"><strong>Le sferette.</strong> Conduttori di raggio ${u(v.radiusCm, 'cm')}: la carica sta solo in superficie, e dentro E = 0. Quando c'è l'altra carica, la carica sulla superficie si sposta (induzione). La calcoliamo al primo ordine: σ ∝ 1 + a·cos θ, con a = −3(q′/q)(R/r)².</p>
+        <p id="tar-onda" class="tar-target" tabindex="-1"><strong>L'onda.</strong> Quando una carica si sposta, il campo lontano non lo sa subito. Calcoliamo il campo di Liénard–Wiechert dalla posizione ritardata: fuori dal fronte resta il campo vecchio, dentro c'è quello nuovo, e nel guscio in mezzo le linee si piegano. Quella piega è radiazione. La luce è rallentata di circa ${v.slowdown} volte (c′ = ${u(v.cPrimeCm, 'cm/s')}), altrimenti il fronte attraverserebbe lo schermo in un miliardesimo di secondo.</p>
+        <p id="tar-semplificato" class="tar-target" tabindex="-1"><strong>Cosa è semplificato.</strong> Per la forza, le sferette contano come punti: la carica indotta aggiungerebbe circa ${v.induced10} a ${u('10', 'cm')} e ${v.induced20} a ${u('20', 'cm')}, ma alla distanza minima di ${u(v.rMinCm, 'cm')} sarebbe ${v.inducedMin} (è una stima). L'induzione si ferma al primo ordine. Nel laboratorio le forze sono istantanee. Le frecce hanno lunghezza in scala logaritmica. Non ci sono gravità, aria né supporti.</p>
+      </details>
+
+      <details class="tar-item" id="tar-numeri">
+        <summary>Lo strumento in numeri</summary>
+        <p><em>Misurati all'ultima build, ${data.date}.</em></p>
+        <ul class="tar-list">
+          <li>Particelle nella scena: ${v.pointsDesktop} su computer, ${v.pointsMobile} su telefono.</li>
+          <li>Test automatici: ${or(data.tests)}.</li>
+          <li>Tempo per fotogramma: ${ms ? u(ms, 'ms') : '—'} su ${or(data.perf?.device)}.</li>
+          <li>Peso della pagina: ${data.weight ? u(data.weight.page, 'MB') : '—'}, più ${data.weight ? u(data.weight.hand, 'MB') : '—'} del modello della mano, che si scarica solo se accendi la webcam.</li>
+        </ul>
+      </details>
+
+      <details class="tar-item" id="tar-costruito">
+        <summary>Come è costruito</summary>
+        <p><strong>Stack.</strong> TypeScript senza framework, Three.js per la scena, GSAP e Lenis per lo scorrimento, MediaPipe per la mano. Gira tutto nel browser, senza server.</p>
+        <p><strong>Un osservatorio, non una presentazione.</strong> C'è una sola scena fissa, e il testo le scorre sopra. Le cariche non cambiano posto quando scorri: cambia quello che guardi.</p>
+        <p><strong>Due colori soltanto.</strong> Caldo è positivo, freddo è negativo. Tutto il resto è grigio-blu, così il colore porta sempre un'informazione.</p>
+        <p><strong>La fisica separata dalla grafica.</strong> I calcoli stanno in un modulo senza grafica, verificato dai test. La scala dello schermo può cambiare, i numeri no.</p>
+      </details>
+
+      <details class="tar-item" id="tar-fonti">
+        <summary>Fonti e crediti</summary>
+        <ul class="tar-list">
+          <li>C.-A. de Coulomb, <i>Premier mémoire sur l'électricité et le magnétisme</i>, Académie Royale des Sciences, 1785.</li>
+          <li>E. M. Purcell, D. J. Morin, <i>Electricity and Magnetism</i>, 3ª ed., 2013: induzione, e la piega delle linee di una carica che si sposta.</li>
+          <li>Costanti: CODATA 2018, con e = ${v.elementaryCharge}, esatta.</li>
+          <li>Caratteri: Newsreader e IBM Plex Mono (${fonts}).</li>
+          <li>Librerie: Three.js, GSAP, Lenis, MediaPipe Tasks Vision (${L.three}, ${L.gsap}, ${L.lenis}, ${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
+          <li id="tar-privacy" class="tar-target" tabindex="-1">Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.</li>
+        </ul>
+      </details>
+
+      <details class="tar-item" id="tar-firma">
+        <summary>Firma</summary>
+        <p class="tar-sign mono">Progettato da aclavd · costruito con l'aiuto di Claude Code · <a href="https://github.com/aClavd">github.com/aClavd</a></p>
+        ${CODE_LINK_PUBLIC ? `<p class="tar-sign mono">codice: <a href="${CODE_URL}">github.com/aClavd/coulomb-law</a></p>` : ''}
+      </details>
+    </div>
+  </section>
+`;
+
+export function initTaratura(): void {
+  // Una voce aperta o chiusa allunga o accorcia la pagina: i trigger (indicatore di capitolo) si rimisurano.
+  document.querySelectorAll('#taratura details').forEach((d) => d.addEventListener('toggle', () => ScrollTrigger.refresh()));
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element | null)?.closest<HTMLAnchorElement>('a[data-how]');
+    if (!a) return;
+    const target = document.getElementById(a.hash.slice(1));
+    if (!target) return;
+    e.preventDefault();
+    const details = target.closest('details');
+    if (details && !details.open) {
+      details.open = true;
+      ScrollTrigger.refresh();
+    }
+    scrollToElement(target);
+    target.focus({ preventScroll: true });
+  });
+}

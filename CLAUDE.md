@@ -30,7 +30,8 @@ src/
              look.ts (valori della grafica scelti nel lookdev), post.ts (bloom, ACES, sRGB, fondo),
              arrowLayer.ts (frecce: strato opaco sopra la scena, fuori dal bloom),
              budget.ts (conteggio dei punti, testato), shaders.ts, fallback2d.ts
-  chapters/  titolo, capitoli 01–03 ed epilogo (markup + reveal); data-scene='{…}' = keyframe della scena
+  chapters/  titolo, capitoli 01–03, epilogo e Taratura (markup + reveal); data-scene='{…}' = keyframe della scena;
+             taratura.ts (voci <details>, rimandi «→ come funziona»), taraturaText.ts (valori calcolati, puro e testato)
   intro/     intro con frasi, barra e pulsante Entra
   ui/        pannello letture, indicatore di capitolo, cursore, slider accessibili (range.ts),
              nota "luce rallentata" durante l'onda (slowLight.ts, fattore c/c′ da look.ts, testato)
@@ -42,6 +43,7 @@ src/
              e arrowLayer del sito), shaders.ts (shader con i parametri da provare)
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
 public/mediapipe/   modello hand_landmarker.task (+ LICENSE, README con URL e SHA-256); wasm/ copiata, non versionata
+vite.taratura.ts   plugin di Vite: valori della Taratura letti da file alla build (virtual:taratura: data, test, perf, licenze, peso)
 scripts/copy-mediapipe.mjs   copia i wasm di MediaPipe (predev, prebuild)
 scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi scripts/verify/README.md
 ```
@@ -80,8 +82,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (202 test) e `npm run typecheck`, sempre verdi prima di un commit.
-- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
+- **Unitarie:** `npm test` (215 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` la mediana va in `scripts/verify/perf-ultima.json`, che la Taratura legge alla build: rifare la misura prima del deploy).
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
@@ -103,6 +105,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - **Particelle solo sui tratti inquadrati** (commit di questa sessione): ogni linea (e ogni copia 3D) ha una finestra [u₀, u₁] = tratto nell'inquadratura +10% e già raggiunto dal fronte, larga almeno il 12% della linea; le particelle hanno una coordinata v nella finestra e avanzano con la stessa velocità fisica; bordi smorzati (τ ≈ 170 ms); ricalcolo solo quando cambiano camera, linee, sezione o fronte, e solo per le linee accese (0,2 ms di mediana, 0,6 max con la camera in moto). Linee e budget invariati. Agganci di sviluppo `__sceneFlowStats()` (particelle accese e nell'inquadratura) e `__sceneFlowWindows(on)`.
   - **Campo simmetrico per una carica, sferetta senza anelli** (commit di questa sessione): i semi si accendono a gruppi di quattro simmetrici rispetto all'asse e alla verticale (`GROUP_ORDER` in `fieldFlow.ts`; nel 3D solo gli 8 gruppi pari, niente anello a 87–93° che di lato faceva la colonna; il gruppo sull'asse per ultimo); copie 3D sfasate per gruppo con l'angolo aureo; punti della sferetta senza depth test (vedi Fisica). Budget 19.404 e 7.660.
   - **Fase 4, testi e pulizia** (commit di questa sessione): nota «luce rallentata di circa 4 × 10⁸ volte» durante l'onda del cap. 03 (`ui/slowLight.ts`, fattore da `LOOK.wave`, senza regione live); i due testi approvati sulle forze istantanee («Più dettagli» del laboratorio, epilogo) e una riga sull'onda nell'epilogo; frecce nascoste dietro l'altra sferetta (`arrowLayer.ts`); lookdev con `FieldFlow` (via `lookFlow.ts`), senza frecce di punti, interruttore della sferetta opaca e preset «come il sito oggi»; via `staggerReveal` e `initProgressBar` (mai usate).
+  - **Taratura dello strumento** (commit di questa sessione): sezione dopo l'epilogo con cinque voci `<details>` (testi approvati in `.verifiche/taratura-testi.md`); valori calcolati (`taraturaText.ts`) o letti alla build (`vite.taratura.ts`); `inducedForceFraction` in `physics/induction.ts` (ΔF/F ≈ 2(R/r)³(|q₂/q₁| + |q₁/q₂|)); rimandi «→ come funziona» alla fine dei capitoli; `formatSci` con spazi che non vanno a capo; riga sull'onda dell'epilogo accorciata (testo dell'utente); `perf.mjs … salva` → `scripts/verify/perf-ultima.json`; `wave03.mjs` aspetta che il salto iniziale sia finito.
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -118,19 +121,14 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Particelle solo sui tratti inquadrati**, margine 10%: stesse linee, stesso budget, stessa velocità fisica; con riduci movimento cambia solo la densità.
 - **Campo di una carica isolata uguale in tutte le direzioni**: i primi semi accesi simmetrici rispetto all'asse e alla verticale, in tutti i capitoli; niente yaw nel cap. 01; copie 3D sfasate per gruppo (angolo aureo, seme fisso).
 - **Sferetta senza depth test sui suoi punti** (metà posteriore nascosta nel vertex shader); campo e polvere nascosti dalla sfera come prima.
+- **Taratura**: testi approvati parola per parola; valori tra parentesi quadre sempre calcolati o letti alla build, mai a mano. **Link al codice spento finché il repository è privato: per accenderlo mettere `CODE_LINK_PUBLIC = true` in `src/chapters/taratura.ts`** (un solo valore).
+- **Numeri in notazione scientifica**: mai a capo (spazi che non vanno a capo dentro `formatSci`).
 
 ### Prossimi passi, in ordine
-1. **Sezione "Taratura dello strumento"** dopo l'epilogo (il registro di un osservatorio). **Non implementare finché l'utente non approva struttura e testi: prima proporli.** Voci richiudibili (`<details>`), chiuse di default:
-   - *Il modello fisico:* equazioni usate davvero (Coulomb, linee di campo, induzione al primo ordine, Liénard–Wiechert, luce rallentata con il fattore vero) e cosa è semplificato.
-   - *Lo strumento in numeri:* particelle, test, ms per frame (valori misurati al momento, non a memoria).
-   - *Come è costruito:* stack e 2–3 scelte di design spiegate in una riga.
-   - *Fonti e crediti:* Coulomb 1785, Purcell, licenze di font e librerie, privacy della webcam.
-   - *Firma:* nome dell'utente, link al portfolio, link al codice se il repository sarà pubblico (chiedere tutti e tre all'utente, non ricavarli).
-   Alla fine di ogni capitolo un piccolo rimando "→ come funziona" alla voce giusta.
-2. **Prove a mano** (l'utente):
+1. **Prove a mano** (l'utente):
    - **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
    - **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
-3. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
+2. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
 
 ### Dopo il deploy
 1. **Fase 3, onda nel laboratorio** (rimandata dall'utente a dopo il deploy; progetto com'era scritto, da riprendere così) (la fisica c'è già). Da fare, come progettato:
@@ -147,7 +145,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 
 ### Server e verifiche (lezioni di queste sessioni)
 - L'utente avvia il suo server con `npm run dev -- --port 5179`. **Mai un secondo Vite sulla stessa cartella di dipendenze**: due server che scrivono insieme in `node_modules/.vite` la rompono (pagina vuota, "does not provide an export named 'ScrollTrigger'"); si ripara con `npm run dev -- --port 5179 --force`.
-- Per le verifiche senza disturbare l'utente: un server proprio sulla 5189 con cache separata, `npx vite --config node_modules/.vite-verifiche/vite.config.mjs --port 5189 --strictPort` (file fuori da git: stessa configurazione di `vite.config.ts` con `cacheDir` proprio; se manca, ricrearlo), e `COULOMB_URL=http://localhost:5189/` per gli script.
+- Per le verifiche senza disturbare l'utente: un server proprio sulla 5189 con cache separata, `npx vite --config node_modules/.vite-verifiche/vite.config.mjs --port 5189 --strictPort` (file fuori da git: legge `vite.config.ts` con `loadConfigFromFile`, plugin compresi, e cambia solo `cacheDir`; se manca, ricrearlo così), e `COULOMB_URL=http://localhost:5189/` per gli script.
 - I server avviati in background si chiudono con la sessione. Chiudere sempre i Chrome di prova (`pkill -f "chrome-cdp-"`): rimasti aperti con swiftshader consumano CPU per ore.
 
 ## Modo di lavorare

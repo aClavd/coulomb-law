@@ -13,3 +13,6 @@ public/mediapipe/wasm/
 
 # Schermate delle verifiche (locali)
 .verifiche/
+
+# Resoconti di Vitest (vitest list --json)
+.vitest/

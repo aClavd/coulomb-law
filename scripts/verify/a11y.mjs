@@ -1,10 +1,12 @@
 import { open, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +process.argv[5]];
+// Con "taratura-aperta" tutte le voci della Taratura sono aperte durante le verifiche (contrasto, nomi, Tab).
+const OPEN = process.argv.includes('taratura-aperta');
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 await b.send('Page.navigate', { url: URL_DEV });
 await b.ready();
-console.log(`\n=== ${W}×${H} ===`);
+console.log(`\n=== ${W}×${H}${OPEN ? ' · Taratura aperta' : ' · Taratura chiusa'} ===`);
 // 1. Intro: Tab dentro il dialogo
 const key = async (k = 'Tab', shift = false) => {
   const code = { Tab: ['Tab', 9], Enter: ['Enter', 13] }[k];
@@ -17,6 +19,7 @@ for (let i = 0; i < 3; i++) { await key(); await b.sleep(150); order.push(await 
 console.log('intro, Tab ×3:', order.join(' → '));
 await b.enter();
 console.log('dopo Entra, focus:', await b.ev(desc));
+if (OPEN) await b.ev(`document.querySelectorAll('#taratura details').forEach(d=>d.open=true)`);
 // 2. Titoli
 console.log('titoli:', await b.ev(`[...document.querySelectorAll('h1,h2,h3')].map(h=>h.tagName+' '+h.textContent.trim().replace(/\\s+/g,' ')).join(' | ')`));
 // 3. Contrasto di ogni testo visibile (sfondo: primo antenato opaco, altrimenti --bg)
@@ -47,5 +50,13 @@ await b.ev(`document.querySelector('#site-title').focus()`);
 const seen = [];
 for (let i = 0; i < 40; i++) { await key(); await b.sleep(400); const d = await b.ev(desc); seen.push(d); if (d === 'body' || seen.length >= 16) break; }
 console.log(`Tab dal titolo (${seen.length}):`); for (const s of seen) console.log('  ' + s);
+// 6. Taratura e rimandi «→ come funziona»: nomi accessibili e giro con il Tab da "Torna all'inizio".
+const how = await b.ev(`JSON.stringify([...document.querySelectorAll('a[data-how]')].map(a=>a.getAttribute('aria-label')+' → #'+a.hash.slice(1)+(document.getElementById(a.hash.slice(1))?'':' MANCA')))`);
+console.log('rimandi:', JSON.parse(how).join(' · '));
+console.log('voci della Taratura:', await b.ev(`[...document.querySelectorAll('#taratura details')].map(d=>d.querySelector('summary').textContent+(d.open?' (aperta)':' (chiusa)')).join(' · ')`));
+await b.ev(`document.querySelector('[data-epilogue=top]').focus()`);
+const tar = [];
+for (let i = 0; i < 8; i++) { await key(); await b.sleep(250); const d = await b.ev(desc); tar.push(d); if (d === 'body') break; }
+console.log(`Tab da «Torna all'inizio» (${tar.length}):`); for (const s of tar) console.log('  ' + s);
 console.log('errori:', b.logs.length ? b.logs : 'nessuno');
 b.close(); process.exit(0);

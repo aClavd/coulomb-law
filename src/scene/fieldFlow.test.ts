@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { inFrame } from './flowWindow';
-import { FieldFlow, MAX_SPEED, WORLD, clipToSpheres, speedAt } from './fieldFlow';
+import { FieldFlow, MAX_SPEED, WORLD, clipToSpheres, flowCount, speedAt } from './fieldFlow';
 import { SPHERE_RADIUS, vec } from '../physics';
 import { BUDGET, FLOW, totalPoints } from './budget';
 
@@ -86,6 +86,10 @@ describe('FieldFlow: densità in sezione (×2,5) e budget', () => {
     for (const p of ['desktop', 'mobile'] as const) {
       expect(totalPoints(p, new FieldFlow(FLOW[p]).count)).toBeLessThanOrEqual(BUDGET[p]);
     }
+  });
+  it('flowCount conta le particelle senza costruire la scena (Taratura): uguale a FieldFlow.count', () => {
+    for (const p of ['desktop', 'mobile'] as const) expect(flowCount(FLOW[p])).toBe(new FieldFlow(FLOW[p]).count);
+    expect(flowCount({ perLine: 4, copies: 1 })).toBe(new FieldFlow({ perLine: 4, copies: 1 }).count);
   });
   it('le scie non aggiungono punti: una particella di campo per posto', () => {
     const f = new FieldFlow(FLOW.desktop);

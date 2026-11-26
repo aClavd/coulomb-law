@@ -1,5 +1,6 @@
 import { pairMaxForSingle } from '../scene/framing';
-import { chapterLabel } from './common';
+import { chapterLabel, howLink } from './common';
+import { E_CHARGE, MICRO, formatSci } from '../physics';
 
 /**
  * Inquadratura della carica sola: frameRef 0 e la sferetta al 24% della
@@ -21,7 +22,7 @@ export const chapter01Markup = `
       <div class="block" data-block ${scene(1, { reach: 1, camYaw: 0, camPitch: 12 })}>
         ${chapterLabel('01', 'La carica')}
         <h2 id="c01-title" data-title-words>Una carica riempie lo spazio</h2>
-        <p class="lead">Quella che vedi è una sferetta di metallo carica, sospesa nel vuoto: +1 µC, cioè circa 6,24 × 10¹² cariche elementari. Con piccole sfere cariche appese a una bilancia di torsione, nel 1785, Charles-Augustin de Coulomb pubblicò la prima misura precisa di questa forza.</p>
+        <p class="lead">Quella che vedi è una sferetta di metallo carica, sospesa nel vuoto: +1 µC, cioè circa ${formatSci(MICRO / E_CHARGE)} cariche elementari. Con piccole sfere cariche appese a una bilancia di torsione, nel 1785, Charles-Augustin de Coulomb pubblicò la prima misura precisa di questa forza.</p>
         <p>La sferetta è un conduttore: la carica sta tutta sulla superficie, e ogni punto acceso ne mostra un po'. Attorno, in ogni punto dello spazio, c'è un campo elettrico <i>E</i>. Le particelle che scorrono lungo le linee sono una visualizzazione del campo: nel campo, in realtà, non si muove niente.</p>
       </div>
 
@@ -35,6 +36,7 @@ export const chapter01Markup = `
         <h3>Il segno decide il verso</h3>
         <p>Il campo esce dalle cariche <strong class="pos">positive</strong> ed entra in quelle <strong class="neg">negative</strong>. Scorrendo la carica passa per lo zero (la sferetta resta lì, scarica) e torna negativa: il flusso disegnato si inverte e ora va verso il centro.</p>
         <p>Da sola, però, una carica non sente nessuna forza: nel pannello q₂, r e F sono vuoti. Serve una seconda carica.</p>
+        ${howLink('tar-sferette', 'le sferette')}
       </div>
     </div>
   </section>

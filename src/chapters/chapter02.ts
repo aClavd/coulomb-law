@@ -1,4 +1,4 @@
-import { chapterLabel } from './common';
+import { chapterLabel, howLink } from './common';
 
 /**
  * Capitolo 02 · Due segni. Entra la seconda carica a 20 cm (x = ±10 cm):
@@ -23,6 +23,7 @@ export const chapter02Markup = `
         <p>Scorrendo, q₂ attraversa lo zero e diventa <strong class="neg">negativa</strong>. Le linee non si evitano più: escono dalla carica positiva ed entrano in quella negativa, collegandole.</p>
         <p>Le forze cambiano verso e ora tirano le cariche l'una verso l'altra. Il modulo invece non cambia: dipende da |q₁ · q₂|, non dai segni.</p>
         <p class="aside mono">q₁q₂ &gt; 0 → repulsione  ·  q₁q₂ &lt; 0 → attrazione</p>
+        ${howLink('tar-campo', 'campo e linee')}
       </div>
     </div>
   </section>

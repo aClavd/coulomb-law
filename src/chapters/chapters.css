@@ -135,6 +135,52 @@
   .summary dd { font-size: 14px; line-height: 1.35; }
 }
 
+/* ── Rimandi «→ come funziona» alla Taratura (fine di ogni capitolo) ──── */
+.how { margin: 18px 0 0; }
+.how-link {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-decoration: none;
+}
+.how-link:hover { color: var(--text); }
+.how-link:focus-visible { outline: 1px solid var(--text); outline-offset: 4px; }
+
+/* ── Taratura dello strumento (dopo l'epilogo) ───────────────────────────
+   Stesso stile di «Più dettagli» del laboratorio: titolo della voce in
+   monospace maiuscolo, testo serif. Niente animazioni: si aprono di scatto. */
+.taratura { padding-bottom: 24svh; }
+/* Titolo e sottotitolo sono un blocco della scena (taratura.ts): 45svh sopra, come i blocchi,
+   così tra il testo dell'epilogo e questo c'è spazio per il cambio della scena (plateau ≥ 200 px). */
+.tar-head { padding-top: 45svh; }
+.tar-head .lead { margin-bottom: 28px; color: var(--muted); }
+.tar-item { border-top: 1px solid var(--line); }
+.tar-item:last-of-type { border-bottom: 1px solid var(--line); }
+.tar-item summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 14px 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tar-item summary::marker { color: var(--faint); }
+.tar-item summary:hover,
+.tar-item[open] summary { color: var(--text); }
+.tar-item summary:focus-visible { outline: 1px solid var(--text); outline-offset: 4px; }
+.tar-item > p,
+.tar-list { margin: 0 0 14px; font-size: 16px; line-height: 1.55; color: var(--muted); }
+.tar-item strong { color: var(--text); }
+.tar-list { padding-left: 1.1em; }
+.tar-list li + li { margin-top: 6px; }
+.tar-item > p.tar-sign { font-size: 12px; letter-spacing: 0.04em; }
+.tar-sign a { color: var(--text); }
+/* I paragrafi a cui portano i rimandi ricevono il focus (tabindex −1): contorno solo da tastiera. */
+.tar-target:focus { outline: none; }
+.tar-target:focus-visible { outline: 1px solid var(--line-strong); outline-offset: 6px; }
+
 /* ── Capitolo 03: formula, termini, grafico ───────────────────────────── */
 .formula {
   display: flex;
@@ -168,8 +214,9 @@
 
 /* La sezione del grafico resta ferma (sticky) mentre r si dimezza due volte;
    i marcatori invisibili sono i keyframe della scena. */
-/* margin-bottom: spazio per la transizione verso il laboratorio (≥ 200 px anche a 720 px di altezza). */
-.law-scrub { position: relative; height: 260svh; margin-bottom: 45svh; }
+/* margin-bottom: spazio per la transizione verso il laboratorio (≥ 200 px anche a 720 px di altezza,
+   con il rimando «→ come funziona» sotto il grafico: con 45svh erano 176 px). */
+.law-scrub { position: relative; height: 260svh; margin-bottom: 50svh; }
 .law-marker { position: absolute; left: 0; width: 1px; height: 1px; pointer-events: none; }
 .law-sticky {
   position: sticky;
@@ -220,7 +267,8 @@
      accettato. */
   #cap-01 .block:first-child h2 { padding-top: max(0px, calc(635px - 50svh)); }
   .law-sticky { padding-top: 44svh; }
-  .law-sticky-inner p { display: none; }
+  .law-sticky-inner p:not(.how) { display: none; }
+  .law-sticky-inner .how { margin-top: 10px; }
   .law-graph { margin-top: 10px; }
   .law-graph svg { max-height: 22svh; }
   .formula { font-size: 34px; margin-bottom: 18px; }

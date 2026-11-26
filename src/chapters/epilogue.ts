@@ -1,6 +1,6 @@
 import { scrollToTop } from '../motion/motion';
 import { chapterLabel } from './common';
-import { C_LIGHT, formatSci } from '../physics';
+import { C_LIGHT, K, formatSci } from '../physics';
 import { LOOK } from '../scene/look';
 
 /** Quante volte è rallentata la luce nel capitolo 03 (c / c′, da look.ts). */
@@ -16,7 +16,7 @@ const pair = { q1: 2, q2: -2, x1: -0.05, x2: 0.05, q2Visible: 1, forces: 1, reac
 
 const summary: [string, string][] = [
   ['Legge', '<i>F</i> = <i>k</i> · |<i>q</i><sub>1</sub><i>q</i><sub>2</sub>| / <i>r</i><sup>2</sup>'],
-  ['Costante', '<i>k</i> = 8,99 × 10⁹ N·m²/C²'],
+  ['Costante', `<i>k</i> = ${formatSci(K, 'N·m²/C²')}`],
   ['Verso', 'segni uguali si respingono, segni opposti si attirano'],
   ['Terza legge', 'F₁ = −F₂: stesso modulo, versi opposti'],
   ['Distanza', 'r dimezzata → F × 4'],
@@ -38,8 +38,8 @@ export const epilogueMarkup = `
 
       <div class="block" data-block data-scene='{"camYaw":38,"camPitch":22,"dim":0.5,"frameRef":0.3,"pairMax":0.36}' data-scene-mobile='{"dim":0.55}'>
         <h3>Il modello, onestamente</h3>
-        <p>Due sferette conduttrici nel vuoto, trattate come cariche puntiformi per la forza. I numeri del pannello sono calcolati in unità SI con k = 8,9875 × 10⁹ N·m²/C²; la lunghezza delle frecce, invece, è in una scala scelta per stare sullo schermo.</p>
-        <p>Quando nel capitolo 03 le cariche si spostano, il campo è quello di Liénard–Wiechert, calcolato dalla posizione che ogni carica aveva quando il segnale è partito, con la luce rallentata di circa ${slowdown} volte perché il fronte si veda. La piega che il fronte lascia nelle linee è radiazione: il campo che si stacca da una carica accelerata.</p>
+        <p>Due sferette conduttrici nel vuoto, trattate come cariche puntiformi per la forza. I numeri del pannello sono calcolati in unità SI con k = ${formatSci(K, 'N·m²/C²', 5)}; la lunghezza delle frecce, invece, è in una scala scelta per stare sullo schermo.</p>
+        <p>Nel capitolo 03, quando una carica si sposta, il campo è quello di Liénard–Wiechert, con la luce rallentata di circa ${slowdown} volte perché il fronte si veda. La piega che il fronte lascia nelle linee è radiazione.</p>
         <p>Nel laboratorio le forze sono istantanee, calcolate con le posizioni del momento; nel capitolo 03 invece la forza aspetta il fronte del campo, con la luce rallentata.</p>
         <p>Il riconoscimento della mano gira nel tuo browser: nessuna immagine lascia il computer.</p>
         <p class="aside mono">Tipografia: Newsreader, IBM Plex Mono · Scena: Three.js · Movimento: GSAP, Lenis · Mano: MediaPipe Hand Landmarker (Apache 2.0)</p>

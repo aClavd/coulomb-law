@@ -1,0 +1,10 @@
+{
+  "data": "2026-11-26",
+  "dispositivo": "Apple M1, Chrome 158, finestra 1440×900, DPR del canvas 1,5",
+  "scroll": {
+    "p50": 16.7,
+    "p95": 16.7,
+    "lenti": 0,
+    "frame": 2558
+  }
+}

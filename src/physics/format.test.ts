@@ -1,26 +1,45 @@
 import { describe, it, expect } from 'vitest';
-import { formatSci, formatFixed, toSuperscript } from './format';
+import { NBSP, formatApprox, formatSci, formatFixed, toSuperscript } from './format';
 import { logScale } from './scale';
+
+/** Le attese scritte con spazi normali: nel risultato sono spazi che non vanno a capo. */
+const nb = (t: string) => t.replaceAll(' ', NBSP);
 
 describe('formatSci', () => {
   it('formatta in notazione scientifica italiana', () => {
-    expect(formatSci(0.89875, 'N')).toBe('8,99 × 10⁻¹ N');
-    expect(formatSci(8.9875e-3, 'N')).toBe('8,99 × 10⁻³ N');
-    expect(formatSci(1.234e5, 'N/C')).toBe('1,23 × 10⁵ N/C');
+    expect(formatSci(0.89875, 'N')).toBe(nb('8,99 × 10⁻¹ N'));
+    expect(formatSci(8.9875e-3, 'N')).toBe(nb('8,99 × 10⁻³ N'));
+    expect(formatSci(1.234e5, 'N/C')).toBe(nb('1,23 × 10⁵ N/C'));
   });
 
   it('omette 10⁰ ed esprime lo zero in modo pulito', () => {
-    expect(formatSci(2.5, 'N')).toBe('2,50 N');
-    expect(formatSci(0, 'N')).toBe('0 N');
+    expect(formatSci(2.5, 'N')).toBe(nb('2,50 N'));
+    expect(formatSci(0, 'N')).toBe(nb('0 N'));
   });
 
   it('gestisce il segno e il riporto della mantissa', () => {
-    expect(formatSci(-4.2e-6, 'C')).toBe('−4,20 × 10⁻⁶ C');
-    expect(formatSci(9.996e2, 'N')).toBe('1,00 × 10³ N');
+    expect(formatSci(-4.2e-6, 'C')).toBe(nb('−4,20 × 10⁻⁶ C'));
+    expect(formatSci(9.996e2, 'N')).toBe(nb('1,00 × 10³ N'));
   });
 
   it('valori non finiti', () => {
-    expect(formatSci(Number.NaN, 'N')).toBe('— N');
+    expect(formatSci(Number.NaN, 'N')).toBe(nb('— N'));
+  });
+
+  it('un numero non va mai a capo: spazi che non vanno a capo tra cifra, ×, 10 e unità', () => {
+    for (const t of [formatSci(0.89875, 'N'), formatSci(4.28e8, '', 1), formatSci(-4.2e-6, 'C'), formatSci(2.5, 'N')]) {
+      expect(t.includes(' ')).toBe(false); // nessuno spazio normale, dove la riga potrebbe spezzarsi
+    }
+    expect(formatSci(4.28e8, '', 1)).toBe(`4${NBSP}×${NBSP}10⁸`);
+    expect(formatSci(0.89875, 'N')).toBe(`8,99${NBSP}×${NBSP}10⁻¹${NBSP}N`);
+  });
+
+  it('formatApprox: una cifra significativa, per difetto con floor', () => {
+    expect(formatApprox(2.144)).toBe('2');
+    expect(formatApprox(0.268)).toBe('0,3');
+    expect(formatApprox(33.5, true)).toBe('30');
+    expect(formatApprox(0.0951)).toBe('0,1');
+    expect(formatApprox(9.6)).toBe('10');
   });
 
   it('apici', () => {

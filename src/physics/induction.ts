@@ -42,3 +42,23 @@ export function inductionCoefficient(q: number, qOther: number, r: number, radiu
 
 /** Densità superficiale relativa σ(θ)/σ₀ = 1 + a·cos θ. */
 export const surfaceDensity = (a: number, cosTheta: number): number => 1 + a * cosTheta;
+
+/**
+ * Stima al primo ordine della forza in più dovuta all'induzione, come
+ * frazione della forza di Coulomb tra cariche puntiformi (|ΔF| / |F|).
+ *
+ * La carica q′ induce sulla sferetta di raggio R un dipolo p = R³·q′/r²
+ * (4πε₀·k = 1), e la carica q′ attira quel dipolo con 2k·q′·p/r³ =
+ * 2k·q′²·R³/r⁵. Sommando i due dipoli e dividendo per k·|q₁q₂|/r²:
+ *
+ *   ΔF/F ≈ 2·(R/r)³·(|q₂/q₁| + |q₁/q₂|)
+ *
+ * Sempre attrattiva: riduce la repulsione e aumenta l'attrazione. Con
+ * |q₁| = |q₂| vale 4·(R/r)³. Vicino a r_min il primo ordine non basta più
+ * (termini più alti e dipolo–dipolo): lì è solo una stima. Richiede q₁, q₂ ≠ 0.
+ */
+export function inducedForceFraction(q1: number, q2: number, r: number, radius = SPHERE_RADIUS): number {
+  if (q1 === 0 || q2 === 0 || !(r > 0)) return Number.NaN;
+  const ratio = Math.abs(q2 / q1);
+  return 2 * (radius / r) ** 3 * (ratio + 1 / ratio);
+}

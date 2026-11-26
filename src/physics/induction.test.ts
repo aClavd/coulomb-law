@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { INDUCTION_MAX, SPHERE_RADIUS, inductionCoefficient, surfaceDensity } from './induction';
-import { fromMicroCoulomb } from './constants';
+import { INDUCTION_MAX, SPHERE_RADIUS, inducedForceFraction, inductionCoefficient, surfaceDensity } from './induction';
+import { E_CHARGE, fromMicroCoulomb } from './constants';
 
 const uC = fromMicroCoulomb;
 
@@ -46,5 +46,33 @@ describe('inductionCoefficient', () => {
   });
   it('raggio < r_min/2 (r_min = 4 cm)', () => {
     expect(SPHERE_RADIUS).toBeLessThan(0.04 / 2);
+  });
+});
+
+describe('inducedForceFraction (forza in più dovuta ai dipoli indotti)', () => {
+  it('cariche uguali in modulo: 4·(R/r)³, indipendente dal segno', () => {
+    const r = 0.1;
+    expect(inducedForceFraction(uC(2), uC(-2), r)).toBeCloseTo(4 * (SPHERE_RADIUS / r) ** 3, 15);
+    expect(inducedForceFraction(uC(2), uC(2), r)).toBeCloseTo(inducedForceFraction(uC(2), uC(-2), r), 15);
+  });
+  it('cap. 02 (±2 µC): circa 2% a 10 cm, 0,3% a 20 cm, oltre il 30% a 4 cm', () => {
+    expect(inducedForceFraction(uC(2), uC(-2), 0.1)).toBeCloseTo(0.0214, 4);
+    expect(inducedForceFraction(uC(2), uC(-2), 0.2)).toBeCloseTo(0.00268, 5);
+    expect(inducedForceFraction(uC(2), uC(-2), 0.04)).toBeGreaterThan(0.3);
+  });
+  it('cariche diverse: |q₂/q₁| + |q₁/q₂| (simmetrica nello scambio), e ∝ 1/r³', () => {
+    const a = inducedForceFraction(uC(1), uC(4), 0.1);
+    expect(a).toBeCloseTo(2 * (SPHERE_RADIUS / 0.1) ** 3 * (4 + 0.25), 15);
+    expect(inducedForceFraction(uC(4), uC(1), 0.1)).toBeCloseTo(a, 15);
+    expect(inducedForceFraction(uC(1), uC(4), 0.2)).toBeCloseTo(a / 8, 15);
+  });
+  it('senza una delle due cariche non è definita', () => {
+    expect(inducedForceFraction(0, uC(2), 0.1)).toBeNaN();
+  });
+});
+
+describe('carica elementare', () => {
+  it('1 µC ≈ 6,24 × 10¹² cariche elementari (testo del cap. 01)', () => {
+    expect(fromMicroCoulomb(1) / E_CHARGE).toBeCloseTo(6.2415e12, -9);
   });
 });

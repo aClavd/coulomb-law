@@ -31,7 +31,13 @@ if (REDUCE) {
   console.log(`errori: ${b.logs.length ? b.logs : 'nessuno'}`);
   b.close(); process.exit(0);
 }
-await b.ev(`window.scrollTo(0, ${mid(blocks[0])})`); await b.sleep(3500);
+await b.ev(`window.scrollTo(0, ${mid(blocks[0])})`); await b.sleep(1500);
+// Lo script salta dall'inizio della pagina al cap. 03: le cariche arrivano lì da 20 cm (cap. 02) con
+// uno spostamento che fa partire un'onda. Prima di misurare si aspetta che sia finita, con r = 30 cm e
+// q = +2 µC (al massimo 15 s).
+const SETTLED = `(()=>{const s=__sceneShown(); return !__sceneWave().active && Math.abs(s.x2-s.x1-0.3)<1e-4 && Math.abs(s.q1-2)<1e-3 && Math.abs(s.q2-2)<1e-3})()`;
+for (let k = 0; k < 150 && !JSON.parse(await b.ev(SETTLED)); k++) await b.sleep(100);
+await b.sleep(300);
 let r = await read();
 console.log(`plateau 30 cm: r ${((r.s.x2 - r.s.x1) * 100).toFixed(2)} cm · F₁ ${Math.abs(r.s.f1).toFixed(4)} N (Coulomb ${coulomb(r.s.x2 - r.s.x1).toFixed(4)}) · onda ${r.w.active} · pannello ${r.F} · etichette ${r.lab}`);
 let worst = 0;

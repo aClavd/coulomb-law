@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { taratura } from './vite.taratura';
 
 /**
  * Build: Three.js e le librerie del movimento (GSAP, Lenis) in pezzi separati
@@ -9,6 +10,8 @@ import { defineConfig } from 'vite';
  * dell'avviso è alzato apposta.
  */
 export default defineConfig({
+  // Valori della Taratura letti da file al momento della build (vite.taratura.ts).
+  plugins: [taratura()],
   build: {
     chunkSizeWarningLimit: 560,
     rolldownOptions: {

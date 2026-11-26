@@ -1,6 +1,9 @@
 /** Costante di Coulomb k = 1 / (4πε₀), in N·m²/C². */
 export const K = 8.9875e9;
 
+/** Carica elementare (C), esatta dal 2019 (CODATA 2018). */
+export const E_CHARGE = 1.602176634e-19;
+
 /**
  * Distanza minima (m) usata nei calcoli per evitare la singolarità r → 0.
  * Le cariche puntiformi sono un'idealizzazione: sotto 1 cm smettiamo di

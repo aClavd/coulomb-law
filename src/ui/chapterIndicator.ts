@@ -15,8 +15,9 @@ export function initChapterIndicator(root: HTMLElement): void {
   let current = '';
 
   const show = (n: string, label: string) => {
-    if (n === current) return;
-    current = n;
+    // Numero e nome: epilogo e Taratura hanno lo stesso numero ("—").
+    if (`${n} ${label}` === current) return;
+    current = `${n} ${label}`;
     const swap = () => {
       num.textContent = n;
       name.textContent = label;

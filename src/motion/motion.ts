@@ -60,4 +60,18 @@ export function scrollToTop(): void {
   else window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+/**
+ * Salto immediato a un elemento (rimandi «→ come funziona»): come "Torna
+ * all'inizio", niente corsa animata attraverso i capitoli. 80 px di respiro
+ * sopra (indicatore di capitolo).
+ */
+export function scrollToElement(el: HTMLElement, offset = -80): void {
+  if (lenis) {
+    // La pagina può essersi appena allungata (una voce <details> aperta): Lenis rimisura prima del salto.
+    lenis.resize();
+    lenis.scrollTo(el, { immediate: true, force: true, offset });
+  }
+  else window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + offset, behavior: 'instant' });
+}
+
 export { gsap, ScrollTrigger };

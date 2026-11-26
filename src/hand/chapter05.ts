@@ -1,6 +1,6 @@
 import { formatFixed, toCm } from '../physics';
 import { ScrollTrigger } from '../motion/motion';
-import { chapterLabel } from '../chapters/common';
+import { chapterLabel, howLink } from '../chapters/common';
 import type { Rect } from '../scene/framing';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
@@ -84,6 +84,7 @@ export const chapter05Markup = `
           ${range('q2', 'q₂', -Q_MAX, Q_MAX, 0.1)}
           ${range('r', 'r', toCm(R_RANGE.min), toCm(R_RANGE.max), 0.5)}
         </div>
+        ${howLink('tar-privacy', 'la privacy')}
       </div>
     </div>
   </section>
