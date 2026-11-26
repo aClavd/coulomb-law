@@ -18,15 +18,32 @@ import { WINDOW_MARGIN, WINDOW_RATE, dampEdge, dvOf, stepV, uOf, windowFade, win
 export const WORLD = 10;
 
 /**
- * Semi (linee nel piano) per carica. SEEDS/2 deve essere una potenza di 2.
- * In 3D si usano solo i primi SEEDS_3D per rango (con le loro copie attorno
- * all'asse); gli altri hanno solo la copia nel piano e servono alla vista
- * sezione, dove la densità è ×SECTION_DENSITY: così il numero di linee resta
- * proporzionale a |q| fino a 5 µC (5 · 3,5 · 2,5 ≈ 44 ≤ 64).
+ * Semi (linee nel piano) per carica, all'angolo (k + ½)·360°/SEEDS. Si
+ * accendono a GRUPPI di quattro, simmetrici rispetto all'asse e alla verticale
+ * della carica: α, 180° − α, −α, α − 180° (GROUP_ORDER). In 3D si usano solo i
+ * primi SEEDS_3D semi per rango (con le loro copie attorno all'asse); gli
+ * altri hanno solo la copia nel piano e servono alla vista sezione, dove la
+ * densità è ×SECTION_DENSITY: così il numero di linee resta proporzionale a
+ * |q| fino a 5 µC (5 · 5 · 2,5 = 62,5 ≤ 64).
  */
 const SEEDS = 64;
 const SEEDS_3D = 32;
-const RANK_BITS = Math.log2(SEEDS / 2);
+/**
+ * Ordine in cui si accendono i gruppi (q del primo quadrante). I primi 8 sono
+ * quelli del 3D (q pari: 2,8°…81,6° e speculari, nessun anello a 87–93° che di
+ * lato si vede di taglio come una colonna), in un ordine scelto perché ogni
+ * prefisso, visto di lato con le copie, copra già tutte le direzioni: 47,8°
+ * (la X), 81,6°, 25,3°, 70,3°, 14,1°, 59,1°, 36,6° e per ultimo 2,8° (sull'asse,
+ * una copia sola). Poi i q dispari, solo in sezione, dal centro verso i bordi.
+ */
+const GROUP_ORDER = [8, 14, 4, 12, 2, 10, 6, 0, 7, 15, 3, 11, 1, 9, 5, 13] as const;
+/** Gruppo (q, 0…15) del seme k: i quattro semi speculari hanno lo stesso q. */
+export const groupOf = (k: number): number => {
+  const h = k < SEEDS / 2 ? k : SEEDS - 1 - k; // speculare rispetto all'asse
+  return Math.min(h, SEEDS / 2 - 1 - h); // speculare rispetto alla verticale
+};
+/** Sfasamento aureo delle copie attorno all'asse (frazione del passo tra due copie), seme fisso. */
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
 /** Densità delle linee in vista sezione, uguale per tutte le cariche. */
 export const SECTION_DENSITY = 2.5;
 /**
@@ -132,6 +149,8 @@ export class FieldFlow {
   private readonly slotSeed: Uint8Array;
   /** 1 = slot di un seme usato solo in vista sezione (nessuna copia attorno all'asse). */
   private readonly sectionOnly: Uint8Array;
+  /** 1 = prima copia del seme: in vista sezione si richiude sul piano e resta accesa. */
+  private readonly firstCopy: Uint8Array;
   /** Visibilità di ogni slot nell'ultimo advance() (per i test). */
   private lastVis = new Float32Array(0);
 
@@ -167,31 +186,32 @@ export class FieldFlow {
 
   constructor(private readonly cfg: FlowConfig) {
     for (let k = 0; k < SEEDS; k++) {
-      // Le linee simmetriche (k e SEEDS−1−k) si accendono insieme; l'ordine
-      // a bit invertiti fa sì che ogni sottoinsieme sia distribuito con regolarità.
-      const p = k < SEEDS / 2 ? k : SEEDS - 1 - k;
-      this.rank[k] = bitReverse(p, RANK_BITS);
+      // I quattro semi di un gruppo si accendono insieme, con lo stesso rango.
+      this.rank[k] = GROUP_ORDER.indexOf(groupOf(k) as (typeof GROUP_ORDER)[number]);
     }
     let s = 0;
     const seedOf: number[] = [];
     const planar: number[] = [];
+    const first: number[] = [];
     for (let c = 0; c < 2; c++) {
       for (let k = 0; k < SEEDS; k++) {
         const a = ((k + 0.5) / SEEDS) * Math.PI * 2;
         // Semi del 3D: copie attorno all'asse; gli altri solo la linea nel piano.
-        const in3d = this.rank[k]! < SEEDS_3D / 2;
+        const in3d = this.rank[k]! < SEEDS_3D / 4;
         const n = in3d ? Math.max(1, Math.round(cfg.copies * Math.abs(Math.sin(a)))) : 1;
         this.slotStart[c * SEEDS + k] = s;
         this.slotCopies[c * SEEDS + k] = n;
         for (let j = 0; j < n; j++) {
           seedOf.push(k);
           planar.push(in3d ? 0 : 1);
+          first.push(j === 0 ? 1 : 0);
         }
         s += n;
       }
     }
     this.slotSeed = Uint8Array.from(seedOf);
     this.sectionOnly = Uint8Array.from(planar);
+    this.firstCopy = Uint8Array.from(first);
     this.slots = s;
     const n = s * cfg.perLine;
     this.count = n;
@@ -260,7 +280,7 @@ export class FieldFlow {
         return [Math.log10(Math.max(1, e)), e > 0 ? Math.min(1, r / e) : 0];
       };
       // Solo i semi visibili in 3D (gli altri resterebbero spenti): ~14 linee invece di 128.
-      const seedFilter = (c: number, k: number) => this.rank[k]! < Math.ceil(this.lineTarget[c]! / 2);
+      const seedFilter = (c: number, k: number) => this.rank[k]! < Math.ceil(this.lineTarget[c]! / 4);
       this.rebuild(charges, { field, seedFilter }, sample);
       return;
     }
@@ -302,9 +322,15 @@ export class FieldFlow {
         logE[i] = e;
         kink[i] = k;
       });
+      // Sfasamento delle copie diverso per ogni gruppo (angolo aureo): gli anelli
+      // di semi diversi non mettono le loro copie negli stessi piani per l'asse.
+      // I quattro semi di un gruppo hanno lo stesso sfasamento: le copie dei due
+      // speculari rispetto all'asse si alternano a passo π/n su tutto il giro,
+      // e il gruppo resta simmetrico rispetto alla verticale.
+      const phase = ((((this.rank[seed.index]! + 1) * GOLDEN) % 1) * Math.PI) / n;
       for (let j = 0; j < n; j++) {
         // Rotazione attorno all'asse x: per simmetria assiale resta una linea di campo.
-        const th = (j / n) * Math.PI;
+        const th = phase + (j / n) * Math.PI;
         const s = start + j;
         sampled.points.forEach((p, i) => {
           const o = (s * K + i) * 3;
@@ -372,7 +398,7 @@ export class FieldFlow {
         continue;
       }
       if (!this.exists[s]) continue;
-      const wanted = (this.lineTarget[this.owner[s]!]! * density) / 2 - this.rank[this.slotSeed[s]!]! > 0;
+      const wanted = (this.lineTarget[this.owner[s]!]! * density) / 4 - this.rank[this.slotSeed[s]!]! > 0;
       if (!wanted && this.presence[s]! < 0.003) continue;
       n++;
       const th0 = this.slotAngle[s]!;
@@ -432,7 +458,7 @@ export class FieldFlow {
 
     for (let s = 0; s < this.slots; s++) {
       const target = this.exists[s]
-        ? clamp((this.lineTarget[this.owner[s]!]! * density) / 2 - this.rank[this.slotSeed[s]!]!, 0, 1)
+        ? clamp((this.lineTarget[this.owner[s]!]! * density) / 4 - this.rank[this.slotSeed[s]!]!, 0, 1)
         : 0;
       const before = this.presence[s]!;
       const pres = (this.presence[s]! += (target - before) * fade);
@@ -444,13 +470,15 @@ export class FieldFlow {
       const p0 = s * perLine;
       // Rotazione della copia attorno all'asse x. In vista sezione le copie si
       // richiudono sul piano (verso 0 o verso π, la linea speculare, anch'essa
-      // nel piano) e si dissolvono: resta la sola sezione z = 0.
+      // nel piano) e si dissolvono tranne la prima di ogni seme: resta la sola
+      // sezione z = 0 (con una copia sola, se va verso π, i due semi speculari
+      // si scambiano: nel piano restano comunque tutte e due le linee).
       const th0 = this.slotAngle[s]!;
       const keep = 1 - sec;
       const th = th0 <= Math.PI / 2 ? th0 * keep : Math.PI - (Math.PI - th0) * keep;
       const cs = Math.cos(th);
       const sn = Math.sin(th);
-      const vis = this.sectionOnly[s] ? pres * sec : th0 === 0 ? pres : pres * keep;
+      const vis = this.sectionOnly[s] ? pres * sec : this.firstCopy[s] ? pres : pres * keep;
       this.lastVis[s] = vis;
       if (vis < 0.003) {
         if (this.alphas[p0] !== 0) this.alphas.fill(0, p0, p0 + perLine);
@@ -523,12 +551,6 @@ export const MAX_SPEED = 0.25 + 0.22 * 4.5;
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const ramp = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-
-function bitReverse(v: number, bits: number): number {
-  let r = 0;
-  for (let i = 0; i < bits; i++) r = (r << 1) | ((v >> i) & 1);
-  return r;
-}
 
 /**
  * Toglie a una linea il tratto dentro le sferette delle cariche da cui parte e

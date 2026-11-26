@@ -243,20 +243,24 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uColorNeg: { value: cold.clone() },
         uColorMetal: { value: neutral.clone() },
         uOpacity: { value: 1 },
+        uOtherCenter: { value: new THREE.Vector3() },
+        uOtherOcc: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
-      depthTest: true, // sferetta opaca: ciò che sta dietro non si vede
+      // Niente depth test: la metà posteriore e i punti dietro l'altra sferetta
+      // si nascondono nel vertex shader (shellVertex), senza tagliare gli sprite.
+      depthTest: false,
       blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
     rig.add(pts);
     return mat.uniforms;
   };
-  // Sferetta opaca: una sfera appena più piccola del guscio (0,985 R: i punti
-  // della metà davanti restano visibili) che scrive solo la profondità e si
-  // disegna per prima. Tutti i punti usano il depth test, quindi la metà
-  // posteriore della sferetta e il campo dietro di essa non si vedono.
+  // Sferetta opaca: una sfera appena più piccola del guscio (0,985 R) che
+  // scrive solo la profondità e si disegna per prima. Campo e polvere usano il
+  // depth test, quindi dietro la sferetta non si vedono; i punti della sferetta
+  // no (tagliava gli sprite): la loro metà posteriore la nasconde shellVertex.
   const occluderGeo = new THREE.SphereGeometry(CHARGE_RADIUS * OCCLUDER_RADIUS, 48, 32);
   const occluderMat = new THREE.MeshBasicMaterial({ colorWrite: false });
   const occluders = [0, 1].map(() => {
@@ -566,6 +570,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       m.scale.setScalar(Math.max(1e-3, k));
       m.position.set((i ? s.x2 : s.x1) * WORLD, 0, 0);
     });
+    // Ogni sferetta nasconde i punti dell'altra che stanno dietro di essa.
+    shell1.uOtherCenter!.value.set(s.x2 * WORLD, 0, 0);
+    shell1.uOtherOcc!.value = occ2 > 0.001 ? CHARGE_RADIUS * OCCLUDER_RADIUS * occ2 : 0;
+    shell2.uOtherCenter!.value.set(s.x1 * WORLD, 0, 0);
+    shell2.uOtherOcc!.value = occ1 > 0.001 ? CHARGE_RADIUS * OCCLUDER_RADIUS * occ1 : 0;
     const qMax = Math.max(Math.abs(s.q1), Math.abs(s.q2 * s.q2Visible));
     flowUniforms.uOpacity.value = Math.min(1, qMax / 0.3) * Math.max(0, (uGather.value - 0.5) * 2);
     uDim.value = 1 - s.dim;

@@ -252,6 +252,14 @@ export const flowFragment = /* glsl */ `
  * carica (uOtherDir = ±1 sull'asse x, 0 se non c'è). Ogni punto si accende in
  * dissolvenza, così cambiando q niente scatta. I punti di carica hanno luce
  * ×uGain (HDR: il bloom li fa brillare nel colore del segno).
+ *
+ * Sferetta opaca senza depth test sui suoi punti: il depth test per frammento
+ * tagliava ogni sprite lungo la superficie curva della sfera di profondità
+ * (mezzelune allineate in anelli, bordo scalettato). Qui la metà rivolta
+ * dall'altra parte si nasconde punto per punto, con una dissolvenza al bordo
+ * (FACE_FADE), e i punti dietro l'altra sferetta (uOtherCenter, raggio
+ * uOtherOcc, 0 = non c'è) si nascondono con un test raggio–sfera. Campo e
+ * polvere restano nascosti dalla sfera di profondità come prima.
  */
 export const shellVertex = /* glsl */ `
   attribute vec3 aDir;
@@ -274,6 +282,8 @@ export const shellVertex = /* glsl */ `
   uniform float uMetalFrac;
   uniform float uMetalLight; // luce dei punti di metallo (superficie sempre visibile)
   uniform float uGain;
+  uniform vec3 uOtherCenter;
+  uniform float uOtherOcc;
   uniform vec3 uColorPos;
   uniform vec3 uColorNeg;
   uniform vec3 uColorMetal;
@@ -292,6 +302,21 @@ export const shellVertex = /* glsl */ `
     vec3 p = mix(uCenter + (aScatter + drift) * uScatterScale, shell, g);
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
+    // Metà posteriore: la normale (aDir) guarda lontano dalla camera. Dissolvenza
+    // attorno al bordo: la sfera di profondità (0,985 R) lascerebbe vedere i punti
+    // fino a cos = −0,17 oltre il contorno, qui sfumano tra −0,12 e +0,06.
+    vec3 nView = normalize(mat3(modelViewMatrix) * aDir);
+    float facing = dot(nView, normalize(-mv.xyz));
+    float front = smoothstep(-0.12, 0.06, facing);
+    // Dietro l'altra sferetta: il segmento dal punto alla camera passa dentro di essa?
+    if (uOtherOcc > 0.0) {
+      vec3 oc = (modelViewMatrix * vec4(uOtherCenter, 1.0)).xyz;
+      float t = clamp(dot(oc - mv.xyz, -mv.xyz) / max(1e-6, dot(mv.xyz, mv.xyz)), 0.0, 1.0);
+      float miss = length(mv.xyz * (1.0 - t) - oc);
+      front *= t > 0.0 ? smoothstep(uOtherOcc * 0.97, uOtherOcc * 1.03, miss) : 1.0;
+    }
+    // Nell'intro (nuvola sparsa) niente sferetta da nascondere.
+    front = mix(1.0, front, g);
     // La carica reagisce al cursore: i punti si accendono, con un tremolio proprio.
     ${probeChunk}
     vec2 jitter = vec2(sin(uTime * 7.0 + aRand * 40.0), cos(uTime * 6.0 + aRand * 31.0)) * 4.0 * probe * g;
@@ -306,7 +331,7 @@ export const shellVertex = /* glsl */ `
     vec3 shellColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
     vColor = mix(uColorMetal, shellColor, g);
     // Prima della raccolta (intro) la nuvola è a piena luminosità: si vede dietro le frasi.
-    float a = aAlpha * mix(1.0, shellAlpha, g) * (1.0 + 1.6 * probe * g);
+    float a = aAlpha * mix(1.0, shellAlpha, g) * (1.0 + 1.6 * probe * g) * front;
     float px = aSize * uScale / max(0.001, -mv.z);
     // Profondità e sfocatura solo sulla sferetta raccolta (g = 1), non sulla nuvola dell'intro.
     float vd = max(0.001, -mv.z);

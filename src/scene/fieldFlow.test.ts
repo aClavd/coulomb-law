@@ -205,3 +205,70 @@ describe('FieldFlow: particelle solo sui tratti inquadrati (flowWindow.ts)', () 
     expect(f.lastWindows.slots).toBe(0);
   });
 });
+
+describe('FieldFlow: semi accesi simmetrici (asse e verticale) e copie sfasate', () => {
+  /** Baricentro delle particelle accese (pesate con alpha), in frazione della loro distanza media dal centro. */
+  const centroid = (f: FieldFlow, cx = 0) => {
+    let w = 0, x = 0, y = 0, z = 0, d = 0;
+    for (let i = 0; i < f.count; i++) {
+      const a = f.alphas[i]!;
+      if (a < 1e-3) continue;
+      const px = f.positions[i * 3]! - cx, py = f.positions[i * 3 + 1]!, pz = f.positions[i * 3 + 2]!;
+      w += a;
+      x += a * px;
+      y += a * py;
+      z += a * pz;
+      d += a * Math.hypot(px, py, pz);
+    }
+    return { x: x / d, y: y / d, z: z / d, w };
+  };
+  const single = (q: number, section: number, copies = 8) => {
+    const f = new FieldFlow({ perLine: 34, copies });
+    f.setCharges(q, 0, 0, 0.25);
+    f.advance({ dt: 0, time: 0, reach: 100, ping: 0, snap: true, section });
+    return f;
+  };
+  it('una carica sola: il campo acceso non pende da nessuna parte, a ogni |q|, in 3D e in sezione', () => {
+    for (const q of [0.5, 1, 1.5, 2, 3, 4, 5, -1]) {
+      for (const section of [0, 1]) {
+        for (const copies of [8, 6]) {
+          const c = centroid(single(q, section, copies));
+          expect(c.w).toBeGreaterThan(0);
+          expect(Math.abs(c.x)).toBeLessThan(0.03);
+          expect(Math.abs(c.y)).toBeLessThan(0.03);
+          expect(Math.abs(c.z)).toBeLessThan(0.03);
+        }
+      }
+    }
+  });
+  it('due cariche uguali: il campo è simmetrico rispetto alla verticale in mezzo', () => {
+    for (const q of [1, 2, 4]) {
+      const f = new FieldFlow({ perLine: 34, copies: 8 });
+      f.setCharges(q, -0.08, q, 0.08);
+      f.advance({ dt: 0, time: 0, reach: 100, ping: 0, snap: true, section: 0 });
+      expect(Math.abs(centroid(f).x)).toBeLessThan(0.03);
+    }
+  });
+  it('in 3D ogni gruppo ha il suo sfasamento: nessun piano per l\'asse contiene le copie di due gruppi', () => {
+    // 7 µC: tutti gli 8 gruppi del 3D accesi. Copie per anello (8·|sin α|): 1, 2, 3, 5, 6, 7, 8, 8.
+    const f = single(7, 0);
+    const az = new Set<number>();
+    let inPlane = 0;
+    for (let i = 0; i < f.count; i++) {
+      if (f.alphas[i]! < 1e-3) continue;
+      const y = f.positions[i * 3 + 1]!, z = f.positions[i * 3 + 2]!;
+      if (Math.hypot(y, z) < 0.02) continue;
+      if (Math.abs(z) < 1e-9) inPlane++;
+      const a = Math.atan2(z, y);
+      az.add(Math.round(((a % Math.PI) + Math.PI) % Math.PI * 1e3));
+    }
+    expect(az.size).toBe(1 + 2 + 3 + 5 + 6 + 7 + 8 + 8);
+    expect(inPlane).toBe(0);
+  });
+  it('in sezione le copie si richiudono sul piano e le linee sono le stesse del 3D più quelle della sezione', () => {
+    const f = single(2, 1);
+    for (let i = 0; i < f.count; i++) if (f.alphas[i]! > 1e-3) expect(Math.abs(f.positions[i * 3 + 2]!)).toBeLessThan(1e-6);
+    // 2 µC · 5 · 2,5 = 25 linee nel piano.
+    expect(f.litLines()[0]).toBeCloseTo(25, 6);
+  });
+});
