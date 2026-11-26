@@ -66,6 +66,7 @@ export const labMarkup = `
           <summary>Più dettagli</summary>
           <p>Il campo è simmetrico attorno all'asse: la vista Sezione ne mostra una fetta, come la figura di un libro.</p>
           <p>Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
+          <p>Qui la forza è istantanea: spostando una carica, l'altra la sente subito. In realtà arriva con il campo, alla velocità della luce, come nel capitolo 03.</p>
         </details>
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}

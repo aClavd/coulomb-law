@@ -152,6 +152,9 @@ export const flowFragment = /* glsl */ `
 /**
  * Sferetta conduttrice (come shellVertex del sito, senza intro né sonda):
  * densità superficiale ∝ |q|·(1 + a·cos θ), punti di metallo con la loro luce.
+ * Niente depth test: la metà posteriore si nasconde qui, con la stessa
+ * dissolvenza al bordo del sito (l'altra sferetta non la copre: nella lookdev
+ * la camera resta vicina alla vista del capitolo 02).
  */
 export const shellVertex = /* glsl */ `
   attribute vec3 aDir;
@@ -166,8 +169,8 @@ export const shellVertex = /* glsl */ `
   uniform float uOtherDir;
   uniform float uDensity;
   uniform float uMetalFrac;
-  uniform float uMetalLight; // luce dei punti di metallo (come il sito: 0,18 desktop, 0,4 mobile)
-  uniform float uSizeMul;    // grandezza dei punti (come il sito: ×1 desktop, ×1,7 mobile)
+  uniform float uMetalLight; // luce dei punti di metallo (come il sito: 0,18 desktop, 0,6 mobile)
+  uniform float uSizeMul;    // grandezza dei punti (come il sito: ×1 desktop, ×2,2 mobile)
   uniform float uGain;
   uniform vec3 uColorPos;
   uniform vec3 uColorNeg;
@@ -182,7 +185,8 @@ export const shellVertex = /* glsl */ `
     float local = uDensity * abs(uCharge) * (1.0 + uInduction * aDir.x * uOtherDir);
     float lit = smoothstep(pick - 0.02, pick + 0.02, local);
     vColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
-    float a = aAlpha * (metal ? uMetalLight : lit * uGain);
+    float facing = dot(normalize(mat3(modelViewMatrix) * aDir), normalize(-mv.xyz));
+    float a = aAlpha * (metal ? uMetalLight : lit * uGain) * smoothstep(-0.12, 0.06, facing);
     float px = aSize * uSizeMul * uScale / max(0.001, -mv.z);
     ${depthChunk}
     vAlpha = a;
@@ -203,7 +207,7 @@ export const shellFragment = /* glsl */ `
   }
 `;
 
-/** Punti semplici: polvere, frecce, centri delle cariche. */
+/** Punti semplici: la polvere di fondo. */
 export const dotVertex = /* glsl */ `
   attribute float aSize;
   attribute float aAlpha;

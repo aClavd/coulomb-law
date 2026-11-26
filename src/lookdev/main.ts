@@ -26,10 +26,9 @@ import {
   type Move,
 } from '../physics';
 import { COLORS } from '../theme';
-import { WORLD } from '../scene/fieldFlow';
-import { pairMaxForSingle, CHARGE_RADIUS, HEAD_ANGLE, HEAD_LEN, arrowSpans, composition, fitCamera, type Rect, type View } from '../scene/framing';
+import { FieldFlow, MAX_SPEED, WORLD } from '../scene/fieldFlow';
+import { pairMaxForSingle, CHARGE_RADIUS, HEAD_ANGLE, arrowSpans, composition, fitCamera, type Rect, type View } from '../scene/framing';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
-import { LookFlow } from './lookFlow';
 import { arrowShape, createArrowLayer, newArrowShape } from '../scene/arrowLayer';
 import { dotFragment, dotVertex, flowFragment, flowVertex, shellFragment, shellVertex } from './shaders';
 
@@ -65,38 +64,20 @@ interface Config {
   uscita: { aces: boolean; esposizione: number; srgb: boolean };
   scena: { luceCariche: number; luceCampo: number; impulso: number };
   /**
-   * Frecce: di punti additivi dal centro (come il sito fino a oggi) oppure
-   * opache dalla superficie, strato sopra la scena fuori dal bloom (arrowLayer.ts).
-   * Larghezza del tratto e bordo del colore di fondo in px CSS.
+   * Frecce opache dalla superficie, strato sopra la scena fuori dal bloom
+   * (arrowLayer.ts, come il sito): larghezza del tratto e bordo del colore di
+   * fondo in px CSS.
    */
-  frecce: { opache: boolean; larghezza: number; bordo: number };
+  frecce: { larghezza: number; bordo: number };
   /**
-   * Sferetta opaca: una sfera che scrive solo la profondità e nasconde la metà
-   * posteriore e il campo dietro. Aspetto della sferetta per profilo (scene.ts,
+   * Aspetto della sferetta (opaca come nel sito) per profilo (scene.ts,
    * SHELL_LOOK): frazione e luce dei punti di metallo, grandezza dei punti.
    */
   sferetta: {
-    opaca: boolean;
     desktop: { metallo: number; luceMetallo: number; grandezza: number };
     mobile: { metallo: number; luceMetallo: number; grandezza: number };
   };
 }
-
-/** Il sito com'è oggi: luce del campo 0,22 → 1 tra log|E| 4 e 7,5, grandezza fissa, nessun effetto. */
-const SITE: Config = {
-  intensita: { eMin: 4, eMax: 7.5, curva: 1, luceMin: 0.22, luceMax: 1, grandMin: 0.04, grandMax: 0.04, maxPx: 7 },
-  bloom: {
-    desktop: { attivo: false, soglia: 0.85, intensita: 0.6, raggio: 0.4, risoluzione: 0.5 },
-    mobile: { attivo: false, soglia: 0.85, intensita: 0.5, raggio: 0.3, risoluzione: 0.25 },
-  },
-  profondita: { attiva: false, grandezza: 0, luce: 0, fuoco: 0, ampiezza: 3, sfocaturaPx: 0, conservaLuce: 0.6 },
-  scie: { attive: false, durata: 0.12, maxPx: 22, luce: 0.5, caduta: 1.2, larghezza: 0.5, esponente: 1 },
-  onda: { attiva: false, velocita: 35, durata: 0.5, luce: 2 },
-  uscita: { aces: false, esposizione: 1, srgb: false },
-  scena: { luceCariche: 1, luceCampo: 1, impulso: 1.5 },
-  frecce: { opache: false, larghezza: 3, bordo: 1.5 },
-  sferetta: { opaca: false, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.4, grandezza: 1.7 } },
-};
 
 /** Punto di partenza proposto: tutti gli effetti accesi, da regolare. */
 /**
@@ -116,11 +97,11 @@ const PROPOSAL: Config = {
   onda: { attiva: true, velocita: 35, durata: 1.05, luce: 2 },
   uscita: { aces: true, esposizione: 0.9, srgb: true },
   scena: { luceCariche: 2.2, luceCampo: 1, impulso: 0.7 },
-  frecce: { opache: true, larghezza: 3, bordo: 0 },
-  sferetta: { opaca: true, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.6, grandezza: 2.2 } },
+  frecce: { larghezza: 3, bordo: 0 },
+  sferetta: { desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.6, grandezza: 2.2 } },
 };
 
-const STORE = 'coulomb-lookdev-v10';
+const STORE = 'coulomb-lookdev-v11';
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** Copia i valori di `src` su `dst` (solo le chiavi che `dst` conosce). */
 function assign(dst: Record<string, unknown>, src: Record<string, unknown>): void {
@@ -207,39 +188,19 @@ const cold = new THREE.Color(COLORS.negative);
 const neutral = new THREE.Color(COLORS.neutral);
 const chargeColor = (out: THREE.Color, q: number) => out.copy(neutral).lerp(q >= 0 ? warm : cold, Math.min(1, Math.abs(q) / 0.4));
 
-const pointsMaterial = (vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
-  new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending });
+const pointsMaterial = (vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>, depthTest = false) =>
+  new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest, blending: THREE.AdditiveBlending });
 
 // ── Oggetti della scena (ricostruiti quando cambia il profilo) ──────────────
 
 interface Built {
-  flow: LookFlow;
+  flow: FieldFlow;
   flowAttrs: THREE.BufferAttribute[];
   flowU: Record<string, THREE.IUniform>;
   shells: Record<string, THREE.IUniform>[];
-  arrows: ReturnType<typeof makeArrow>[];
   /** Sfere che scrivono solo la profondità (sferetta opaca). */
   spheres: THREE.Mesh[];
-  /** I punti usano il depth test (sferetta opaca)? */
-  depthOn: boolean;
-  counts: { shells: number; flow: number; dust: number; arrows: number };
-}
-
-const SHAFT = 72;
-const HEAD = 12;
-function makeArrow(n: number, size: number) {
-  const pos = new Float32Array(n * 3);
-  const alpha = new Float32Array(n);
-  const geo = new THREE.BufferGeometry();
-  const pAttr = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage);
-  const aAttr = new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage);
-  geo.setAttribute('position', pAttr);
-  geo.setAttribute('aAlpha', aAttr);
-  geo.setAttribute('aSize', new THREE.BufferAttribute(new Float32Array(n).fill(size), 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 50);
-  const uniforms = { ...U, uMaxSize: uDotMax, uGain: { value: 1 }, uColor: { value: new THREE.Color() }, uOpacity: { value: 1 } };
-  rig.add(new THREE.Points(geo, pointsMaterial(dotVertex, dotFragment, uniforms)));
-  return { pos, alpha, pAttr, aAttr, uniforms, n };
+  counts: { shells: number; flow: number; dust: number };
 }
 
 function build(p: Profile): Built {
@@ -293,12 +254,13 @@ function build(p: Profile): Built {
       uColorMetal: { value: neutral.clone() },
       uOpacity: { value: 1 },
     };
+    // Come il sito: niente depth test sui punti della sferetta (la metà posteriore la nasconde shellVertex).
     rig.add(new THREE.Points(geo, pointsMaterial(shellVertex, shellFragment, uniforms)));
     return uniforms as Record<string, THREE.IUniform>;
   });
 
   // Particelle del campo.
-  const flow = new LookFlow(P.flow);
+  const flow = new FieldFlow(P.flow);
   const geo = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(flow.positions, 3).setUsage(THREE.DynamicDrawUsage);
   const alpha = new THREE.BufferAttribute(flow.alphas, 1).setUsage(THREE.DynamicDrawUsage);
@@ -331,18 +293,15 @@ function build(p: Profile): Built {
     uTrailFall: { value: 1.4 },
     uTrailWidth: { value: 0.5 },
     uTrailExp: { value: 1 },
-    // Velocità massima di scorrimento: 0,25 + 0,22 · 4,5 unità/s (speedAt in lookFlow.ts).
-    uTrailVRef: { value: 0.25 + 0.22 * 4.5 },
+    // Velocità massima di scorrimento (speedAt in fieldFlow.ts).
+    uTrailVRef: { value: MAX_SPEED },
     uColor: { value: new THREE.Color(COLORS.particle) },
   };
-  rig.add(new THREE.Points(geo, pointsMaterial(flowVertex, flowFragment, flowU)));
+  rig.add(new THREE.Points(geo, pointsMaterial(flowVertex, flowFragment, flowU, true)));
 
-  // Frecce delle forze e punti al centro delle cariche.
-  const arrows = [makeArrow(SHAFT + 2 * HEAD, 0.036), makeArrow(SHAFT + 2 * HEAD, 0.036)];
-
-  // Sferetta opaca (prova): sfera appena più piccola del guscio (i punti della
-  // metà davanti restano visibili) che scrive solo la profondità; disegnata
-  // per prima, nasconde ciò che sta dietro quando i punti usano il depth test.
+  // Sferetta opaca (come il sito): sfera appena più piccola del guscio che
+  // scrive solo la profondità; disegnata per prima, nasconde il campo e la
+  // polvere che stanno dietro (loro usano il depth test).
   const spheres = [0, 1].map(() => {
     const m = new THREE.Mesh(new THREE.SphereGeometry(CHARGE_RADIUS * 0.985, 48, 32), new THREE.MeshBasicMaterial({ colorWrite: false }));
     m.renderOrder = -1;
@@ -372,7 +331,7 @@ function build(p: Profile): Built {
     g.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1));
     const uniforms = { ...U, uMaxSize: uDotMax, uGain: { value: 1 }, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } };
     // Polvere fuori dal gruppo come nel sito (stesso sistema di riferimento: il gruppo è nell'origine).
-    rig.add(new THREE.Points(g, pointsMaterial(dotVertex, dotFragment, uniforms)));
+    rig.add(new THREE.Points(g, pointsMaterial(dotVertex, dotFragment, uniforms, true)));
   }
 
   return {
@@ -380,10 +339,8 @@ function build(p: Profile): Built {
     flowAttrs: [pos, alpha, logE, vel, kink],
     flowU,
     shells,
-    arrows,
     spheres,
-    depthOn: false,
-    counts: { shells: 2 * P.shell, flow: flow.count, dust: P.dust, arrows: 2 * (SHAFT + 2 * HEAD) },
+    counts: { shells: 2 * P.shell, flow: flow.count, dust: P.dust },
   };
 }
 
@@ -621,28 +578,6 @@ function applyConfig() {
   else bg.setRGB(0x05 / 255, 0x09 / 255, 0x13 / 255, THREE.LinearSRGBColorSpace);
 }
 
-function drawArrow(a: ReturnType<typeof makeArrow>, tail: number, tip: number, r: number, sy: number, sz: number) {
-  const dir = Math.sign(tip - tail) || 1;
-  for (let i = 0; i < SHAFT; i++) {
-    const t = i / (SHAFT - 1);
-    const x = tail + (tip - tail) * t;
-    a.pos.set([x, 0, 0], i * 3);
-    const glow = 0.4 + 0.35 * (0.5 + 0.5 * Math.cos((t - ((time * 0.6) % 1)) * Math.PI * 2));
-    a.alpha[i] = Math.abs(x - tail) < r ? glow * 0.3 : glow;
-  }
-  for (let h = 0; h < HEAD; h++) {
-    const back = (HEAD_LEN * (h + 1)) / HEAD;
-    for (const side of [0, 1]) {
-      const o = SHAFT + side * HEAD + h;
-      const w = (side ? 1 : -1) * back * Math.sin(HEAD_ANGLE);
-      a.pos.set([tip - dir * back * Math.cos(HEAD_ANGLE), w * sy, w * sz], o * 3);
-      a.alpha[o] = 0.85;
-    }
-  }
-  a.pAttr.needsUpdate = true;
-  a.aAttr.needsUpdate = true;
-}
-
 const fbuf = new Float64Array(6);
 /** Componente x (N/C) del campo della carica `i` (con il ritardo) nel punto x dell'asse. */
 function fieldOfOther(i: 0 | 1, x: number): number {
@@ -652,6 +587,8 @@ function fieldOfOther(i: 0 | 1, x: number): number {
 }
 const forces = { f1: 0, f2: 0 };
 const arrowLayer = createArrowLayer(2);
+/** Proiezione × vista × modello della camera: particelle solo sui tratti inquadrati (flowWindow.ts). */
+const flowView = new THREE.Matrix4();
 const arrowShapes = [newArrowShape(), newArrowShape()];
 const arrowColor = new THREE.Color();
 
@@ -714,7 +651,10 @@ function step(dt: number): number {
   if (wave) waveStats.trace.push(built.flow.lastTrace.ms), (waveStats.lines = built.flow.lastTrace.lines);
   if (waveStats.trace.length > 60) waveStats.trace.shift();
   built.flowU.uKinkGain!.value = cfg.onda.luce;
-  built.flow.advance({ dt: reduced ? 0 : dt, time, reach: 99, ping: reduced ? 0 : cfg.scena.impulso, pingT0, snap: reduced, section: 0 });
+  // Particelle solo sui tratti inquadrati, come il sito (matrice della camera del frame precedente).
+  built.flow.setView(flowView.elements);
+  // Il periodo dell'impulso si conta da pingT0: un cambio di valore lo fa partire subito.
+  built.flow.advance({ dt: reduced ? 0 : dt, time: time - pingT0, reach: 99, ping: reduced ? 0 : cfg.scena.impulso, snap: reduced, section: 0 });
   for (const a of built.flowAttrs) a.needsUpdate = true;
   const flowMs = performance.now() - t0;
 
@@ -743,6 +683,9 @@ function step(dt: number): number {
   camera.lookAt(fit.cx, 0, 0);
   camera.setViewOffset(W, H, fit.offX, fit.offY, W, H);
   camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  rig.updateMatrixWorld();
+  flowView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(rig.matrixWorld);
   built.flowU.uNear!.value = fit.dist;
   U.uFocus.value = fit.dist + cfg.profondita.fuoco;
   // Scie: dove la scena è ingrandita più del capitolo 02 (px CSS per unità di scena
@@ -768,36 +711,17 @@ function step(dt: number): number {
   const spans = arrowSpans({ ...s, f1, f2 }, 1);
   drawPanel(s, f1, f2);
   arrowLayer.setStyle(cfg.frecce.larghezza, cfg.frecce.bordo);
-  built.arrows.forEach((a, i) => {
+  [0, 1].forEach((i) => {
     const span = spans[i];
-    if (!span || s.forces <= 0) {
-      arrowLayer.set(i, null);
-      return void (a.uniforms.uOpacity.value = 0);
-    }
-    if (cfg.frecce.opache) {
-      a.uniforms.uOpacity.value = 0;
-      arrowShape(arrowShapes[i]!, span.tail, span.tip, span.head, HEAD_ANGLE, hy, hz, rig.position, span.center, span.r);
-      arrowLayer.set(i, arrowShapes[i]!, chargeColor(arrowColor, span.q), U.uDim.value);
-    } else {
-      arrowLayer.set(i, null);
-      // Come prima: punti additivi dal centro.
-      drawArrow(a, span.center, span.tip, span.r, hy, hz);
-      chargeColor(a.uniforms.uColor.value, span.q);
-      a.uniforms.uOpacity.value = 1;
-    }
+    if (!span || s.forces <= 0) return arrowLayer.set(i, null);
+    arrowShape(arrowShapes[i]!, span.tail, span.tip, span.head, HEAD_ANGLE, hy, hz, rig.position, span.center, span.r);
+    arrowLayer.set(i, arrowShapes[i]!, chargeColor(arrowColor, span.q), U.uDim.value);
   });
-  // Sferetta opaca: le sfere scrivono la profondità e tutti i punti la rispettano.
-  const opaque = cfg.sferetta.opaca;
+  // Sferetta opaca: le sfere scrivono la profondità, campo e polvere la rispettano.
   built.spheres.forEach((m, i) => {
-    m.visible = opaque && (i === 0 || s.q2Visible > 0.5);
+    m.visible = i === 0 || s.q2Visible > 0.5;
     m.position.set((i ? s.x2 : s.x1) * WORLD, 0, 0);
   });
-  if (opaque !== built.depthOn) {
-    built.depthOn = opaque;
-    rig.traverse((o) => {
-      if (o instanceof THREE.Points) (o.material as THREE.Material).depthTest = opaque;
-    });
-  }
 
   // Larghezza della scena visibile (m) all'altezza delle cariche, per "attraversa la scena in … s".
   sceneWidth = (2 * fit.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) / WORLD;
@@ -874,7 +798,7 @@ function drawHud() {
   const fr = avg(live.frames);
   hud.textContent = [
     `${profile === 'mobile' ? `TELEFONO ${PHONE.w}×${PHONE.h}` : `DESKTOP ${W}×${H}`} · DPR ${nf(dpr, 2)} · buffer ${Math.round(W * dpr)}×${Math.round(H * dpr)} · ${gpuName}`,
-    `particelle ${total.toLocaleString('it-IT')} / ${budget.toLocaleString('it-IT')} ${total <= budget ? '✓' : '✗ OLTRE IL BUDGET'} (sferette ${c.shells.toLocaleString('it-IT')} · campo ${c.flow.toLocaleString('it-IT')} · polvere ${c.dust}) + ${c.arrows} delle frecce · scie: 0 punti in più`,
+    `particelle ${total.toLocaleString('it-IT')} / ${budget.toLocaleString('it-IT')} ${total <= budget ? '✓' : '✗ OLTRE IL BUDGET'} (sferette ${c.shells.toLocaleString('it-IT')} · campo ${c.flow.toLocaleString('it-IT')} · polvere ${c.dust}) · frecce: strato opaco, 0 punti · scie: 0 punti in più`,
     `frame ${nf(fr)} ms (${nf(fr ? 1000 / fr : 0, 0)} fps) · JS ${nf(avg(live.js), 2)} ms (flusso ${nf(avg(live.flow), 2)})${ui.ridotto ? ' · RIDUCI MOVIMENTO' : ''}`,
     waveOn()
       ? `onda: c′ = ${nf(cfg.onda.velocita, 0)} cm/s, attraversa la scena (${nf(sceneWidth * 100, 0)} cm) in ${nf(sceneWidth / cPrime(), 1)} s · β max ${nf(maxSpeed(trajs[1]) / cPrime(), 2)}${waveStats.active ? ` · IN CORSO: ritraccia ${nf(avg(waveStats.trace), 2)} ms (${waveStats.lines} linee)` : ''}`
@@ -989,10 +913,8 @@ fWave.add(cfg.onda, 'durata', 0.1, 2, 0.05).name('durata spostamento (s)').onCha
 fWave.add(cfg.onda, 'luce', 0, 8, 0.05).name('luce sulla piega').onChange(onChange);
 
 const fArrow = gui.addFolder('7 · Frecce e sferetta');
-fArrow.add(cfg.frecce, 'opache').name('frecce opache sopra (dalla superficie)').onChange(onChange);
 fArrow.add(cfg.frecce, 'larghezza', 1, 8, 0.5).name('larghezza (px CSS)').onChange(onChange);
 fArrow.add(cfg.frecce, 'bordo', 0, 4, 0.5).name('bordo del colore di fondo (px)').onChange(onChange);
-fArrow.add(cfg.sferetta, 'opaca').name('sferetta opaca').onChange(onChange);
 for (const p of ['desktop', 'mobile'] as const) {
   fArrow.add(cfg.sferetta[p], 'metallo', 0, 1, 0.05).name(`${p}: punti di metallo`).onChange(onChange);
   fArrow.add(cfg.sferetta[p], 'luceMetallo', 0, 1.5, 0.05).name(`${p}: luce del metallo`).onChange(onChange);
@@ -1024,10 +946,6 @@ const actions = {
   },
   misura: () => runMeasure(),
   proposta: () => loadPreset(PROPOSAL),
-  sito: () => {
-    ui.spola = false;
-    loadPreset(SITE);
-  },
   tutto: () => {
     cfg.bloom.desktop.attivo = cfg.bloom.mobile.attivo = true;
     cfg.profondita.attiva = cfg.scie.attive = cfg.onda.attiva = true;
@@ -1040,7 +958,6 @@ gui.add(actions, 'copia').name('copia valori (JSON)');
 gui.add(actions, 'misura').name('misura ms per frame');
 gui.add(actions, 'tutto').name('tutto acceso');
 gui.add(actions, 'proposta').name('valori proposti');
-gui.add(actions, 'sito').name('come il sito oggi');
 fScene.close();
 
 document.querySelector('#out button')!.addEventListener('click', () => document.querySelector<HTMLDialogElement>('#out')!.close());
@@ -1049,7 +966,7 @@ document.querySelector('#out button')!.addEventListener('click', () => document.
 Object.assign(window, {
   __lookdev: {
     measure: runMeasure,
-    preset: (name: 'sito' | 'proposta' | 'tutto') => actions[name](),
+    preset: (name: 'proposta' | 'tutto') => actions[name](),
     setProfile: (p: Profile) => {
       ui.telefono = p === 'mobile';
       profile = p;
@@ -1080,13 +997,12 @@ Object.assign(window, {
     dist: () => lastDist,
     counts: () => ({ ...built.counts, pointMax }),
     config: () => clone(cfg),
-    setArrows: (opache: boolean, larghezza = 3, bordo = 1.5) => {
-      Object.assign(cfg.frecce, { opache, larghezza, bordo });
+    setArrows: (larghezza = 3, bordo = 0) => {
+      Object.assign(cfg.frecce, { larghezza, bordo });
       gui.controllersRecursive().forEach((c) => c.updateDisplay());
     },
-    setSphere: (opaca: boolean, mobile?: { metallo: number; luceMetallo: number; grandezza: number }) => {
-      cfg.sferetta.opaca = opaca;
-      if (mobile) Object.assign(cfg.sferetta.mobile, mobile);
+    setSphere: (mobile: { metallo: number; luceMetallo: number; grandezza: number }) => {
+      Object.assign(cfg.sferetta.mobile, mobile);
       gui.controllersRecursive().forEach((c) => c.updateDisplay());
     },
     setOrbit: (yaw: number, pitch: number) => Object.assign(orbit, { yaw, pitch }),

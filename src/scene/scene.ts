@@ -57,6 +57,8 @@ export interface SceneHandle {
   onChange(cb: (s: SceneState) => void): void;
   /** Chiamata dopo ogni frame disegnato con le etichette delle frecce da mostrare (px CSS). */
   onFrame(cb: (labels: ArrowLabel[]) => void): void;
+  /** Chiamata quando l'onda del campo comincia (c′ della sezione, m/s) e quando finisce (null). */
+  onWave(cb: (c: number | null) => void): void;
   /** Laboratorio: la camera non segue più il cursore (il mouse serve a trascinare). */
   setInteractive(on: boolean): void;
   /** Punto dell'asse delle cariche (x in metri) più vicino al cursore, o null. */
@@ -600,6 +602,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         return;
       }
       arrowShape(arrowShapes[i]!, span.tail, span.tip, span.head, HEAD_ANGLE, hy, hz, rig.position, span.center, span.r);
+      // L'altra sferetta nasconde la parte di freccia che sta dietro di essa (arrowLayer.ts).
+      const mine = Math.abs(span.center - s.x1 * WORLD) < Math.abs(span.center - s.x2 * WORLD) ? 0 : 1;
+      const occOther = mine ? occ1 : occ2;
+      arrowShapes[i]!.other.set((mine ? s.x1 : s.x2) * WORLD, 0, 0).add(rig.position);
+      arrowShapes[i]!.otherRadius = occOther > 0.001 ? CHARGE_RADIUS * OCCLUDER_RADIUS * occOther : 0;
       // Come il resto della scena, attenuata dove la scena è attenuata (dim).
       arrowLayer.set(i, arrowShapes[i]!, chargeColor(arrowColor, span.q), Math.min(1, showF) * uDim.value);
       if (span.ghostAlpha > 0.01) drawGhost(g, span.ghost, hy, hz);
@@ -636,6 +643,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   // vengono dallo stesso campo, nel punto in cui ciascuna si trova.
   let waveClock = 0;
   let waveActive = false;
+  const waveListeners: ((c: number | null) => void)[] = [];
   let waveC = LOOK.wave.ch03.c;
   const trajs: [{ x0: number; moves: Move[] }, { x0: number; moves: Move[] }] = [
     { x0: INITIAL_STATE.x1, moves: [] },
@@ -679,7 +687,9 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       if (!timed) trajs[i] = { x0: i ? s.x2 : s.x1, moves: [] };
       else if (tr.moves.length && waveClock >= waveEnd(tr, waveReach(), waveC)) trajs[i] = { x0: kinematicsAt(tr, waveClock).x, moves: [] };
     });
+    const wasActive = waveActive;
     waveActive = timed && trajs.some((tr) => tr.moves.length > 0);
+    if (waveActive !== wasActive) for (const cb of waveListeners) cb(waveActive ? waveC : null);
     // Forza su ciascuna carica dal campo dell'altra, con il ritardo (senza onda: Coulomb esatto).
     if (s.q2Visible > 0.02) {
       retardedFieldInto([{ q: fromMicroCoulomb(s.q2), traj: trajs[1] }], s.x1, 0, 0, waveClock, waveC, fieldBuf);
@@ -935,6 +945,10 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     onFrame(cb) {
       frameListeners.push(cb);
+    },
+    onWave(cb) {
+      waveListeners.push(cb);
+      cb(waveActive ? waveC : null);
     },
     onChange(cb) {
       listeners.push(cb);

@@ -50,8 +50,8 @@ raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
 | `cams.mjs` | due webcam finte: menu, cambio, webcam scollegata, riaccensione sulla stessa |
 | `a11y.mjs` | Tab nell'intro, titoli, contrasto di ogni testo, controlli senza nome, giro completo col Tab |
 | `perf.mjs <w> <h> <dpr> <cpu×> <porta>` | sulla build, con la GPU vera: caricamento, DPR del canvas, fps su tutto lo scroll, laboratorio con le cariche libere |
-| `wave03.mjs <out> <w> <h> [porta] [gpu] [reduce]` | onda nel capitolo 03: passaggi 30 → 15 → 7,5 cm a tempo fisso, picco della forza, ms del ritracciamento; sui plateau onda finita, F₁ = F₂ = Coulomb, etichette ×4 / ×16; con `reduce` spostamento immediato e niente onda |
-| `lookdev.mjs <out> <w> <h> <dpr> [porta]` | `/lookdev.html` (server di sviluppo, GPU vera): schermate di "come il sito", "valori proposti" e "tutto acceso" su desktop e telefono, ms per frame senza vsync, budget; onda (q₂ si sposta di 5 cm): schermate durante il passaggio e ms del ritracciamento; forze dal campo con il ritardo (q₂ da sola e cap. 03 30 → 15 cm); riduci movimento (spostamento immediato, niente onda) |
+| `wave03.mjs <out> <w> <h> [porta] [gpu] [reduce]` | onda nel capitolo 03: passaggi 30 → 15 → 7,5 cm a tempo fisso, picco della forza, ms del ritracciamento; sui plateau onda finita, F₁ = F₂ = Coulomb, etichette ×4 / ×16; nota «luce rallentata» accesa solo durante l'onda, senza regione live, mai sopra cariche, frecce o etichette; con `reduce` spostamento immediato, niente onda né nota |
+| `lookdev.mjs <out> <w> <h> <dpr> [porta]` | `/lookdev.html` (server di sviluppo, GPU vera): schermate di "valori proposti" e "tutto acceso" su desktop e telefono, ms per frame senza vsync, budget; onda (q₂ si sposta di 5 cm): schermate durante il passaggio e ms del ritracciamento; forze dal campo con il ritardo (q₂ da sola e cap. 03 30 → 15 cm); riduci movimento (spostamento immediato, niente onda) |
 | `prof.mjs <w> <h> <dpr> <cpu×> <porta> <id sezione>` | profilo CPU di 3 s (con `cap-04`: cariche libere) |
 
 ## Se qualcosa si blocca

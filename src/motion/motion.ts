@@ -60,29 +60,4 @@ export function scrollToTop(): void {
   else window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
-/** Reveal "a cascata" quando gli elementi entrano nel viewport. */
-export function staggerReveal(targets: Element[] | NodeListOf<Element>, opts: { y?: number; start?: string } = {}): void {
-  const items = [...targets];
-  if (!items.length) return;
-  mm.add(MEDIA.motion, () => {
-    gsap.set(items, { opacity: 0, y: opts.y ?? 24 });
-    ScrollTrigger.batch(items, {
-      start: opts.start ?? 'top 85%',
-      once: true,
-      onEnter: (batch) =>
-        gsap.to(batch, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out', stagger: STAGGER, overwrite: true }),
-    });
-  });
-}
-
-/** Barra di avanzamento in alto: scaleX legato allo scroll della pagina. */
-export function initProgressBar(bar: HTMLElement): void {
-  gsap.set(bar, { scaleX: 0, transformOrigin: '0 50%' });
-  gsap.to(bar, {
-    scaleX: 1,
-    ease: 'none',
-    scrollTrigger: { trigger: document.documentElement, start: 'top top', end: 'bottom bottom', scrub: true },
-  });
-}
-
 export { gsap, ScrollTrigger };

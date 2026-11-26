@@ -38,7 +38,7 @@ const SEEDS_3D = 32;
  */
 const GROUP_ORDER = [8, 14, 4, 12, 2, 10, 6, 0, 7, 15, 3, 11, 1, 9, 5, 13] as const;
 /** Gruppo (q, 0…15) del seme k: i quattro semi speculari hanno lo stesso q. */
-export const groupOf = (k: number): number => {
+const groupOf = (k: number): number => {
   const h = k < SEEDS / 2 ? k : SEEDS - 1 - k; // speculare rispetto all'asse
   return Math.min(h, SEEDS / 2 - 1 - h); // speculare rispetto alla verticale
 };

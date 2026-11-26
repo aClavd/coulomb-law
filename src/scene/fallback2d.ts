@@ -77,6 +77,7 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
     },
     setDustOffset() {},
     onFrame() {},
+    onWave() {},
     setFrame() {},
     axisFromScreen(clientX) {
       const { ppm, cx } = layout();

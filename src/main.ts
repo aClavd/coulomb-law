@@ -13,6 +13,7 @@ import { measureFreeArea, measureTextArea } from './scene/freeArea';
 import { INITIAL_STATE } from './scene/state';
 import { readingsMarkup, initReadings } from './ui/readings';
 import { arrowLabelsMarkup, initArrowLabels } from './ui/arrowLabels';
+import { slowLightMarkup, initSlowLight } from './ui/slowLight';
 import { chapterIndicatorMarkup, initChapterIndicator } from './ui/chapterIndicator';
 import { titleMarkup, revealTitle } from './chapters/title';
 import { chapter01Markup } from './chapters/chapter01';
@@ -31,7 +32,7 @@ const app = document.querySelector<HTMLElement>('#app')!;
 // Livelli (DESIGN.md §3): scena fissa → parole giganti → testo → interfaccia fissa.
 document.body.insertAdjacentHTML(
   'afterbegin',
-  `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${readingsMarkup}`,
+  `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${slowLightMarkup}${readingsMarkup}`,
 );
 app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${chapter05Markup}${epilogueMarkup}`;
 
@@ -45,6 +46,7 @@ mm.add(MEDIA.reduce, () => {
 
 initSmoothScroll();
 initArrowLabels(document.body, scene);
+initSlowLight(document.querySelector<HTMLElement>('.slow-light')!, scene);
 scene.onChange(initReadings(document.querySelector<HTMLElement>('.readings')!));
 initChapterIndicator(document.querySelector<HTMLElement>('.chapter-indicator')!);
 scene.onChange(initLawGraph(app.querySelector<HTMLElement>('.law-graph')!));

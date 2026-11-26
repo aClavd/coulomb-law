@@ -21,7 +21,7 @@ console.log(`conteggi: ${JSON.stringify(await L('counts()'))}`);
 for (const profile of ['desktop', 'mobile']) {
   await L(`setProfile('${profile}')`);
   await b.sleep(800);
-  for (const [name, label] of [['sito', 'come il sito'], ['proposta', 'valori proposti'], ['tutto', 'tutto acceso (con onde)']]) {
+  for (const [name, label] of [['proposta', 'valori proposti'], ['tutto', 'tutto acceso (con onde)']]) {
     await L(`preset('${name}')`);
     await b.sleep(name === 'tutto' ? 4300 : 1500); // con "tutto" aspetta un'inversione di q₂ (onda in viaggio)
     if (name === 'tutto') await b.sleep(400);

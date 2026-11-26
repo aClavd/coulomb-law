@@ -15,14 +15,19 @@ const blocks = JSON.parse(await b.ev(`JSON.stringify(__sceneBlocks())`)).filter(
 const mid = (bl) => (bl.top - 0.7 * H + bl.bottom - 0.3 * H) / 2;
 const K = 8.9875e9, q = 2e-6;
 const coulomb = (r) => (K * q * q) / (r * r);
-const read = async () => JSON.parse(await b.ev(`JSON.stringify({ s: __sceneShown(), w: __sceneWave(), F: document.querySelector('.readings [data-r=F]')?.textContent, lab: [...document.querySelectorAll('.arrow-label')].map(e => e.textContent).join(' '), g: document.querySelector('[data-lg=F]')?.textContent })`));
+// Nota "luce rallentata" (ui/slowLight.ts): accesa, testo, aria-hidden, e se tocca cariche, frecce o etichette.
+const NOTE = `(()=>{const n=document.querySelector('.slow-light'); const r=n.getBoundingClientRect();
+  const hit=(a,c)=>a.left<c.right&&a.right>c.left&&a.top<c.bottom&&a.bottom>c.top; const g=__sceneGeometry();
+  const boxes=[...g.charges,...g.arrows,...[...document.querySelectorAll('.arrow-label')].filter(e=>+getComputedStyle(e).opacity>0.01).map(e=>e.getBoundingClientRect())];
+  return {on:n.classList.contains('is-on'), aria:n.getAttribute('aria-hidden'), text:n.textContent, live:n.getAttribute('aria-live'), touch:boxes.some(x=>hit(r,x))};})()`;
+const read = async () => JSON.parse(await b.ev(`JSON.stringify({ s: __sceneShown(), w: __sceneWave(), F: document.querySelector('.readings [data-r=F]')?.textContent, lab: [...document.querySelectorAll('.arrow-label')].map(e => e.textContent).join(' '), g: document.querySelector('[data-lg=F]')?.textContent, note: ${NOTE} })`));
 console.log(`\n=== ${W}×${H} · onda nel capitolo 03${REDUCE ? ' · riduci movimento' : ''} ===`);
 if (REDUCE) {
   // Riduci movimento: niente onda, spostamento immediato.
   await b.ev(`window.scrollTo(0, ${mid(blocks[0])})`); await b.sleep(1500);
   await b.ev(`window.scrollTo(0, ${(mid(blocks[0]) + mid(blocks[1])) / 2})`); await b.sleep(150);
   const r = await read();
-  console.log(`subito dopo lo scroll: r ${((r.s.x2 - r.s.x1) * 100).toFixed(2)} cm · onda ${r.w.active} · etichette ${r.lab} (atteso: 15 cm, false, ×4)`);
+  console.log(`subito dopo lo scroll: r ${((r.s.x2 - r.s.x1) * 100).toFixed(2)} cm · onda ${r.w.active} · etichette ${r.lab} · nota accesa ${r.note.on} (atteso: 15 cm, false, ×4, false)`);
   console.log(`errori: ${b.logs.length ? b.logs : 'nessuno'}`);
   b.close(); process.exit(0);
 }
@@ -35,13 +40,16 @@ for (const [i, name] of [[1, '30 → 15'], [2, '15 → 7,5']]) {
   const y = (mid(blocks[i - 1]) + mid(blocks[i])) / 2;
   await b.ev(`window.scrollTo(0, ${y})`);
   const t0 = Date.now();
-  let peak = 0, waveMs = [], waveLines = 0, endMs = null;
+  let peak = 0, waveMs = [], waveLines = 0, endMs = null, noteOk = true, noteSeen = false, noteTouch = false, noteText = '';
   for (let k = 0; k < 40; k++) {
     await b.sleep(100);
     r = await read();
     const ratio = Math.abs(r.s.f1) / coulomb(r.s.x2 - r.s.x1);
     peak = Math.max(peak, Math.abs(r.s.f1));
     if (r.w.active) { waveMs.push(r.w.trace.ms); waveLines = Math.max(waveLines, r.w.trace.lines); }
+    // La nota segue l'onda: accesa (aria-hidden false) solo mentre c'è, mai una regione live.
+    if (r.note.on !== r.w.active || r.note.aria !== String(!r.w.active) || r.note.live) noteOk = false;
+    if (r.note.on) { noteSeen = true; noteText = r.note.text; noteTouch ||= r.note.touch; }
     if (!r.w.active && endMs === null && k > 2) endMs = Date.now() - t0;
     if (k === 6) await b.shot(`wave03-${i}-${W}`);
   }
@@ -50,6 +58,7 @@ for (const [i, name] of [[1, '30 → 15'], [2, '15 → 7,5']]) {
   const err = Math.abs(Math.abs(r.s.f1) - coulomb(rFin)) / coulomb(rFin);
   worst = Math.max(worst, err);
   const avg = waveMs.length ? waveMs.reduce((a, c) => a + c, 0) / waveMs.length : 0;
+  console.log(`  nota: «${noteText}» · vista ${noteSeen ? 'sì' : 'NO'} · accesa solo durante l'onda: ${noteOk ? 'sì' : 'NO'} · tocca cariche, frecce o etichette? ${noteTouch ? 'sì' : 'no'}`);
   console.log(`passaggio ${name}: onda finita dopo ~${endMs} ms · picco F ${peak.toFixed(3)} N = ×${(peak / coulomb(rFin)).toFixed(3)} del valore finale · ritraccia ${avg.toFixed(2)} ms (${waveLines} linee durante l'onda)`);
   console.log(`  fermo: r ${(rFin * 100).toFixed(2)} cm · F₁ ${Math.abs(r.s.f1).toFixed(4)} N, F₂ ${Math.abs(r.s.f2).toFixed(4)} N (Coulomb ${coulomb(rFin).toFixed(4)}, errore ${(err * 100).toExponential(1)}%) · pannello ${r.F} · grafico ${r.g} · etichette ${r.lab}`);
   await b.ev(`window.scrollTo(0, ${mid(blocks[i])})`); await b.sleep(1500);

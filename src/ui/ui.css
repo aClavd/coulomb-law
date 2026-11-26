@@ -41,6 +41,25 @@ html.is-entered .readings { opacity: 1; }
   background: var(--line-strong);
 }
 
+/* ── Nota "luce rallentata" (capitolo 03, solo durante l'onda) ─────────── */
+/* In alto a destra, sotto l'indicatore di capitolo. Solo opacità (slowLight.ts). */
+.slow-light {
+  position: fixed;
+  z-index: 3;
+  top: 54px;
+  right: var(--margin);
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-align: right;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+.slow-light.is-on { opacity: 1; }
+
 /* ── Pannello letture (Space Trash: etichetta piccola, valore grande) ──── */
 .readings {
   right: var(--margin);
@@ -110,6 +129,8 @@ html.is-entered .readings { opacity: 1; }
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
+  /* Sotto la fascia dell'indicatore (41 px), a destra. */
+  .slow-light { top: 49px; max-width: calc(100% - 2 * var(--margin)); }
   /* Barra in basso: 4 valori in riga. */
   .readings {
     inset: auto 0 0 0;
