@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { INITIAL_STATE, type SceneState } from './state';
 import {
+  ARROW_MIN_EXT,
+  HEAD_ANGLE,
+  HEAD_LEN,
   LINEAR_REF_EXT,
   LINEAR_REF_FORCE,
   forcesOf,
@@ -41,26 +44,55 @@ describe('frecce', () => {
     for (const s of [pairState(), pairState({ q1: 5, q2: 5, x1: -0.02, x2: 0.02 }), pairState({ q2: -5, q1: 5 })]) {
       const spans = arrowSpans(s, 1);
       [s.x1, s.x2].forEach((x, i) => {
-        const far = Math.max(Math.abs(spans[i]!.tip - x * WORLD), Math.abs(spans[i]!.tail - x * WORLD));
+        const far = Math.abs(spans[i]!.tip - x * WORLD);
         expect(far - CHARGE_RADIUS).toBeLessThanOrEqual(0.3 + 1e-9);
         expect(far - CHARGE_RADIUS).toBeLessThanOrEqual(2 * CHARGE_RADIUS + 1e-9);
       });
     }
   });
-  it('partono dal centro della carica su cui agiscono', () => {
-    for (const s of [pairState(), pairState({ q2: -2 })]) {
+  it('partono dalla superficie della carica su cui agiscono, dal lato della forza', () => {
+    for (const s of [pairState(), pairState({ q2: -2 }), pairState({ q1: -3, q2: 1, x1: -0.2, x2: 0.05 })]) {
       const [a, b] = arrowSpans(s, 1);
-      expect(a!.tail).toBeCloseTo(s.x1 * WORLD, 12);
-      expect(b!.tail).toBeCloseTo(s.x2 * WORLD, 12);
+      expect(a!.center).toBeCloseTo(s.x1 * WORLD, 12);
+      expect(b!.center).toBeCloseTo(s.x2 * WORLD, 12);
+      for (const sp of [a!, b!]) {
+        const dir = Math.sign(sp.tip - sp.center);
+        expect(sp.tail).toBeCloseTo(sp.center + dir * sp.r, 12);
+        expect(Math.sign(sp.tip - sp.tail)).toBe(dir);
+      }
     }
   });
-  it('scala logaritmica: la parte fuori dalla sferetta è tra 0,09 e 0,30 unità', () => {
+  it('scala logaritmica: la freccia è lunga tra 0,16 e 0,30 unità, con la punta intera', () => {
     for (const F of [pairState({ q1: 0.1, q2: 0.1, x1: -0.25, x2: 0.25 }), pairState(), pairState({ q1: 5, q2: 5, x1: -0.03, x2: 0.03 })]) {
       for (const a of arrowSpans(F, 1)) {
-        const ext = Math.abs(a.tip - a.tail) - a.r;
-        expect(ext).toBeGreaterThanOrEqual(0.09 - 1e-9);
+        const ext = Math.abs(a.tip - a.tail);
+        expect(ext).toBeGreaterThanOrEqual(ARROW_MIN_EXT - 1e-9);
         expect(ext).toBeLessThanOrEqual(0.3 + 1e-9);
+        expect(a.head).toBe(HEAD_LEN);
         expect(a.ghostAlpha).toBe(0);
+      }
+    }
+  });
+  it('nessuna parte della freccia sopra un conduttore: la punta a V parte oltre la superficie', () => {
+    const states = [
+      pairState(),
+      pairState({ q2: -2 }),
+      pairState({ q1: 0.1, q2: 0.1, x1: -0.25, x2: 0.25 }),
+      pairState({ q2: 2, x1: -0.15, x2: 0.15, arrowLinear: 1 }), // ×1 del cap. 03: 0,08 unità
+      ...[0.2, 0.08, 0.06, 0.045, 0.04].map((r) => pairState({ q1: 3, q2: -3, x1: -r / 2, x2: r / 2 })), // attrazione fino a r_min
+      { ...pairState({ x1: -0.15, x2: 0.15, arrowLinear: 1 }), f1: -2 * LINEAR_REF_FORCE, f2: 0.01 * LINEAR_REF_FORCE }, // onda: F₂ quasi nulla
+    ];
+    for (const s of states) {
+      for (const vis of [0.01, 0.3, 1]) {
+        for (const a of arrowSpans(s, vis)) {
+          const dir = Math.sign(a.tip - a.center);
+          // Fondo della punta, misurato dal centro lungo il verso della freccia.
+          const back = (a.tip - a.center) * dir - a.head * Math.cos(HEAD_ANGLE);
+          expect(back).toBeGreaterThanOrEqual(a.r - 1e-9);
+          expect(a.head).toBeLessThanOrEqual(HEAD_LEN);
+          // Con la punta intera resta un pezzo d'asta visibile (≥ 0,04 unità).
+          if (a.head === HEAD_LEN) expect(back - a.r).toBeGreaterThanOrEqual(0.04);
+        }
       }
     }
   });
@@ -77,18 +109,18 @@ describe('frecce', () => {
     const ext = (cm: number) => {
       const s = pairState({ q2: 2, x1: -cm / 200, x2: cm / 200, arrowLinear: 1 });
       const [a, b] = arrowSpans(s, 1);
-      expect(Math.abs(a!.ghost - a!.tail)).toBeCloseTo(a!.r + LINEAR_REF_EXT, 12);
+      expect(Math.abs(a!.ghost - a!.tail)).toBeCloseTo(LINEAR_REF_EXT, 12);
       expect(a!.ghostAlpha).toBe(1);
       expect(b!.tip - b!.tail).toBeCloseTo(a!.tail - a!.tip, 12); // terza legge: stessa lunghezza
-      return Math.abs(a!.tip - a!.tail) - a!.r;
+      return Math.abs(a!.tip - a!.tail);
     };
     expect(ext(30)).toBeCloseTo(LINEAR_REF_EXT, 9);
     expect(ext(15) / ext(30)).toBeCloseTo(4, 9);
     expect(ext(7.5) / ext(30)).toBeCloseTo(16, 9);
   });
-  it('compaiono crescendo dal guscio (vis), senza salti', () => {
+  it('compaiono crescendo dalla superficie (vis), senza salti', () => {
     const [a] = arrowSpans(pairState(), 0.002);
-    expect(Math.abs(a!.tip - a!.tail)).toBeCloseTo(a!.r, 2);
+    expect(Math.abs(a!.tip - a!.tail)).toBeCloseTo(0, 2);
   });
   it('nessuna freccia senza seconda carica o con forze spente', () => {
     expect(arrowSpans(pairState(), 0)).toEqual([]);
@@ -217,7 +249,7 @@ describe('arrowSpans e forceMultiple con le forze scritte dalla scena (campo con
   it('con f1 ≠ −f2 (onda in transito) ogni freccia ha la sua lunghezza e il suo verso', () => {
     const F = LINEAR_REF_FORCE;
     const spans = arrowSpans({ ...s, f1: -2 * F, f2: F }, 1);
-    const ext = spans.map((a) => Math.abs(a.tip - a.tail) - a.r);
+    const ext = spans.map((a) => Math.abs(a.tip - a.tail));
     expect(ext[0]! / ext[1]!).toBeCloseTo(2, 6);
     expect(Math.sign(spans[0]!.tip - spans[0]!.tail)).toBe(-1);
     expect(Math.sign(spans[1]!.tip - spans[1]!.tail)).toBe(1);

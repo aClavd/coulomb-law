@@ -19,7 +19,6 @@ import {
   fromMicroCoulomb,
   inductionCoefficient,
   kinematicsAt,
-  logScale,
   maxSpeed,
   minMoveDuration,
   retardedFieldInto,
@@ -28,9 +27,10 @@ import {
 } from '../physics';
 import { COLORS } from '../theme';
 import { WORLD } from '../scene/fieldFlow';
-import { pairMaxForSingle, CHARGE_RADIUS, LINEAR_REF_EXT, LINEAR_REF_FORCE, chargeRadii, HEAD_ANGLE, HEAD_LEN, composition, fitCamera, type Rect, type View } from '../scene/framing';
+import { pairMaxForSingle, CHARGE_RADIUS, HEAD_ANGLE, HEAD_LEN, arrowSpans, composition, fitCamera, type Rect, type View } from '../scene/framing';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import { LookFlow } from './lookFlow';
+import { arrowShape, createArrowLayer, newArrowShape } from '../scene/arrowLayer';
 import { dotFragment, dotVertex, flowFragment, flowVertex, shellFragment, shellVertex } from './shaders';
 
 // ── Configurazione ──────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ type Profile = 'desktop' | 'mobile';
 /** Budget e conteggi del sito (src/scene/scene.ts): le scie non aggiungono punti. */
 const PROFILES = {
   desktop: { shell: 3000, flow: { perLine: 34, copies: 8 }, dust: 320, dim: 0, budget: 20000 },
-  mobile: { shell: 1100, flow: { perLine: 18, copies: 6 }, dust: 160, dim: 0.35, budget: 8000 },
+  mobile: { shell: 1000, flow: { perLine: 18, copies: 6 }, dust: 160, dim: 0.35, budget: 8000 },
 } as const;
 /** Telefono simulato: 390×844 px CSS, DPR 1,5 (il tetto del sito). */
 const PHONE = { w: 390, h: 844 };
@@ -64,6 +64,22 @@ interface Config {
   onda: { attiva: boolean; velocita: number; durata: number; luce: number };
   uscita: { aces: boolean; esposizione: number; srgb: boolean };
   scena: { luceCariche: number; luceCampo: number; impulso: number };
+  /**
+   * Frecce: di punti additivi dal centro (come il sito fino a oggi) oppure
+   * opache dalla superficie, strato sopra la scena fuori dal bloom (arrowLayer.ts).
+   * Larghezza del tratto e bordo del colore di fondo in px CSS.
+   */
+  frecce: { opache: boolean; larghezza: number; bordo: number };
+  /**
+   * Sferetta opaca: una sfera che scrive solo la profondità e nasconde la metà
+   * posteriore e il campo dietro. Aspetto della sferetta per profilo (scene.ts,
+   * SHELL_LOOK): frazione e luce dei punti di metallo, grandezza dei punti.
+   */
+  sferetta: {
+    opaca: boolean;
+    desktop: { metallo: number; luceMetallo: number; grandezza: number };
+    mobile: { metallo: number; luceMetallo: number; grandezza: number };
+  };
 }
 
 /** Il sito com'è oggi: luce del campo 0,22 → 1 tra log|E| 4 e 7,5, grandezza fissa, nessun effetto. */
@@ -78,6 +94,8 @@ const SITE: Config = {
   onda: { attiva: false, velocita: 35, durata: 0.5, luce: 2 },
   uscita: { aces: false, esposizione: 1, srgb: false },
   scena: { luceCariche: 1, luceCampo: 1, impulso: 1.5 },
+  frecce: { opache: false, larghezza: 3, bordo: 1.5 },
+  sferetta: { opaca: false, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.4, grandezza: 1.7 } },
 };
 
 /** Punto di partenza proposto: tutti gli effetti accesi, da regolare. */
@@ -98,9 +116,11 @@ const PROPOSAL: Config = {
   onda: { attiva: true, velocita: 35, durata: 1.05, luce: 2 },
   uscita: { aces: true, esposizione: 0.9, srgb: true },
   scena: { luceCariche: 2.2, luceCampo: 1, impulso: 0.7 },
+  frecce: { opache: true, larghezza: 3, bordo: 0 },
+  sferetta: { opaca: true, desktop: { metallo: 0.1, luceMetallo: 0.18, grandezza: 1 }, mobile: { metallo: 0.35, luceMetallo: 0.4, grandezza: 1.7 } },
 };
 
-const STORE = 'coulomb-lookdev-v6';
+const STORE = 'coulomb-lookdev-v9';
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 /** Copia i valori di `src` su `dst` (solo le chiavi che `dst` conosce). */
 function assign(dst: Record<string, unknown>, src: Record<string, unknown>): void {
@@ -198,7 +218,10 @@ interface Built {
   flowU: Record<string, THREE.IUniform>;
   shells: Record<string, THREE.IUniform>[];
   arrows: ReturnType<typeof makeArrow>[];
-  centers: ReturnType<typeof makeArrow>[];
+  /** Sfere che scrivono solo la profondità (sferetta opaca). */
+  spheres: THREE.Mesh[];
+  /** I punti usano il depth test (sferetta opaca)? */
+  depthOn: boolean;
   counts: { shells: number; flow: number; dust: number; arrows: number };
 }
 
@@ -262,6 +285,8 @@ function build(p: Profile): Built {
       uOtherDir: { value: 0 },
       uDensity: { value: 0.12 },
       uMetalFrac: { value: 0.1 },
+      uMetalLight: { value: 0.18 },
+      uSizeMul: { value: 1 },
       uGain: { value: 1 },
       uColorPos: { value: warm.clone() },
       uColorNeg: { value: cold.clone() },
@@ -314,7 +339,17 @@ function build(p: Profile): Built {
 
   // Frecce delle forze e punti al centro delle cariche.
   const arrows = [makeArrow(SHAFT + 2 * HEAD, 0.036), makeArrow(SHAFT + 2 * HEAD, 0.036)];
-  const centers = [makeArrow(1, 0.032), makeArrow(1, 0.032)];
+
+  // Sferetta opaca (prova): sfera appena più piccola del guscio (i punti della
+  // metà davanti restano visibili) che scrive solo la profondità; disegnata
+  // per prima, nasconde ciò che sta dietro quando i punti usano il depth test.
+  const spheres = [0, 1].map(() => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(CHARGE_RADIUS * 0.985, 48, 32), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    m.renderOrder = -1;
+    m.visible = false;
+    rig.add(m);
+    return m;
+  });
 
   // Polvere di fondo (lontana, ferma).
   {
@@ -346,8 +381,9 @@ function build(p: Profile): Built {
     flowU,
     shells,
     arrows,
-    centers,
-    counts: { shells: 2 * P.shell, flow: flow.count, dust: P.dust, arrows: 2 * (SHAFT + 2 * HEAD) + 2 },
+    spheres,
+    depthOn: false,
+    counts: { shells: 2 * P.shell, flow: flow.count, dust: P.dust, arrows: 2 * (SHAFT + 2 * HEAD) },
   };
 }
 
@@ -542,7 +578,13 @@ function applyConfig() {
   b.uGain!.value = c.scena.luceCampo;
   uFlowMax.value = c.intensita.maxPx * dpr;
   uDotMax.value = 14 * dpr;
-  for (const s of built.shells) s.uGain!.value = c.scena.luceCariche;
+  const sl = c.sferetta[profile];
+  for (const s of built.shells) {
+    s.uGain!.value = c.scena.luceCariche;
+    s.uMetalFrac!.value = sl.metallo;
+    s.uMetalLight!.value = sl.luceMetallo;
+    s.uSizeMul!.value = sl.grandezza;
+  }
 
   const d = c.profondita;
   U.uDepthSize.value = d.attiva ? d.grandezza : 0;
@@ -609,35 +651,9 @@ function fieldOfOther(i: 0 | 1, x: number): number {
   return fbuf[0]!;
 }
 const forces = { f1: 0, f2: 0 };
-
-/**
- * Come arrowSpans (scene/framing.ts) ma con una forza per carica: durante
- * l'onda F₁ ≠ −F₂. Stesse costanti (copiate qui: nel sito sono private).
- */
-const ARROW_LOG = { vMin: 0.01, vMax: 30, minLen: 0, maxLen: 1 };
-const LOG_MIN = 0.09;
-const LOG_SPAN = 0.21;
-const CLEARANCE = 0.04;
-function arrowSpansFrom(s: SceneState, f1: number, f2: number) {
-  const lin = Math.min(1, Math.max(0, s.arrowLinear));
-  const d = Math.abs(s.x2 - s.x1) * WORLD;
-  const [ra, rb] = chargeRadii(s);
-  const sides = [
-    { x: s.x1, q: s.q1, fx: f1, r: ra, rOther: rb, other: s.x2 },
-    { x: s.x2, q: s.q2, fx: f2, r: rb, rOther: ra, other: s.x1 },
-  ];
-  return sides.map((c) => {
-    const F = Math.abs(c.fx);
-    if (F === 0) return null;
-    const dir = Math.sign(c.fx);
-    const extLog = LOG_MIN + LOG_SPAN * logScale(F, ARROW_LOG);
-    const extLin = (LINEAR_REF_EXT * F) / LINEAR_REF_FORCE;
-    let len = c.r + extLog + (extLin - extLog) * lin;
-    if (Math.sign(c.other - c.x) === dir) len = Math.min(len, Math.max(0, d - c.rOther - CLEARANCE));
-    const cx = c.x * WORLD;
-    return { tail: cx, tip: cx + dir * len, r: c.r, q: c.q };
-  });
-}
+const arrowLayer = createArrowLayer(2);
+const arrowShapes = [newArrowShape(), newArrowShape()];
+const arrowColor = new THREE.Color();
 
 /** Pannello letture: valori veri dell'istante (non animati). F₁ e F₂ dal campo con il ritardo. */
 const panel = document.querySelector<HTMLElement>('#panel')!;
@@ -748,28 +764,46 @@ function step(dt: number): number {
   const f2 = fromMicroCoulomb(s.q2) * fieldOfOther(0, s.x2) * (s.q2Visible > 0.5 ? 1 : 0);
   forces.f1 = f1;
   forces.f2 = f2;
-  const spans = arrowSpansFrom(s, f1, f2);
+  // Come il sito (framing.ts): una forza per carica, durante l'onda F₁ ≠ −F₂.
+  const spans = arrowSpans({ ...s, f1, f2 }, 1);
   drawPanel(s, f1, f2);
+  arrowLayer.setStyle(cfg.frecce.larghezza, cfg.frecce.bordo);
   built.arrows.forEach((a, i) => {
     const span = spans[i];
-    if (!span || s.forces <= 0) return void (a.uniforms.uOpacity.value = 0);
-    drawArrow(a, span.tail, span.tip, span.r, hy, hz);
-    chargeColor(a.uniforms.uColor.value, span.q);
-    a.uniforms.uOpacity.value = 1;
+    if (!span || s.forces <= 0) {
+      arrowLayer.set(i, null);
+      return void (a.uniforms.uOpacity.value = 0);
+    }
+    if (cfg.frecce.opache) {
+      a.uniforms.uOpacity.value = 0;
+      arrowShape(arrowShapes[i]!, span.tail, span.tip, span.head, HEAD_ANGLE, hy, hz, rig.position, span.center, span.r);
+      arrowLayer.set(i, arrowShapes[i]!, chargeColor(arrowColor, span.q), U.uDim.value);
+    } else {
+      arrowLayer.set(i, null);
+      // Come prima: punti additivi dal centro.
+      drawArrow(a, span.center, span.tip, span.r, hy, hz);
+      chargeColor(a.uniforms.uColor.value, span.q);
+      a.uniforms.uOpacity.value = 1;
+    }
   });
-  built.centers.forEach((c, i) => {
-    c.pos.set([(i ? s.x2 : s.x1) * WORLD, 0, 0]);
-    c.alpha[0] = 0.9;
-    c.pAttr.needsUpdate = true;
-    c.aAttr.needsUpdate = true;
-    chargeColor(c.uniforms.uColor.value, i ? s.q2 : s.q1);
-    c.uniforms.uOpacity.value = i ? s.q2Visible : 1;
+  // Sferetta opaca: le sfere scrivono la profondità e tutti i punti la rispettano.
+  const opaque = cfg.sferetta.opaca;
+  built.spheres.forEach((m, i) => {
+    m.visible = opaque && (i === 0 || s.q2Visible > 0.5);
+    m.position.set((i ? s.x2 : s.x1) * WORLD, 0, 0);
   });
+  if (opaque !== built.depthOn) {
+    built.depthOn = opaque;
+    rig.traverse((o) => {
+      if (o instanceof THREE.Points) (o.material as THREE.Material).depthTest = opaque;
+    });
+  }
 
   // Larghezza della scena visibile (m) all'altezza delle cariche, per "attraversa la scena in … s".
   sceneWidth = (2 * fit.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) / WORLD;
 
   composer.render(dt);
+  arrowLayer.render(renderer, camera, dpr);
   return flowMs;
 }
 
@@ -954,6 +988,18 @@ fWave.add(cfg.onda, 'velocita', 5, 150, 1).name('c′, luce rallentata (cm/s)').
 fWave.add(cfg.onda, 'durata', 0.1, 2, 0.05).name('durata spostamento (s)').onChange(onChange);
 fWave.add(cfg.onda, 'luce', 0, 8, 0.05).name('luce sulla piega').onChange(onChange);
 
+const fArrow = gui.addFolder('7 · Frecce e sferetta');
+fArrow.add(cfg.frecce, 'opache').name('frecce opache sopra (dalla superficie)').onChange(onChange);
+fArrow.add(cfg.frecce, 'larghezza', 1, 8, 0.5).name('larghezza (px CSS)').onChange(onChange);
+fArrow.add(cfg.frecce, 'bordo', 0, 4, 0.5).name('bordo del colore di fondo (px)').onChange(onChange);
+fArrow.add(cfg.sferetta, 'opaca').name('sferetta opaca').onChange(onChange);
+for (const p of ['desktop', 'mobile'] as const) {
+  fArrow.add(cfg.sferetta[p], 'metallo', 0, 1, 0.05).name(`${p}: punti di metallo`).onChange(onChange);
+  fArrow.add(cfg.sferetta[p], 'luceMetallo', 0, 1.5, 0.05).name(`${p}: luce del metallo`).onChange(onChange);
+  fArrow.add(cfg.sferetta[p], 'grandezza', 0.5, 3, 0.1).name(`${p}: grandezza dei punti`).onChange(onChange);
+}
+fArrow.add({ giro: () => ((orbit.yaw = 50), (orbit.pitch = 10)) }, 'giro').name('guarda di lato (50°)');
+
 const fOut = gui.addFolder('6 · Uscita');
 fOut.add(cfg.uscita, 'aces').name('tone mapping ACES').onChange(onChange);
 fOut.add(cfg.uscita, 'esposizione', 0.2, 3, 0.01).onChange(onChange);
@@ -1034,6 +1080,16 @@ Object.assign(window, {
     dist: () => lastDist,
     counts: () => ({ ...built.counts, pointMax }),
     config: () => clone(cfg),
+    setArrows: (opache: boolean, larghezza = 3, bordo = 1.5) => {
+      Object.assign(cfg.frecce, { opache, larghezza, bordo });
+      gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    },
+    setSphere: (opaca: boolean, mobile?: { metallo: number; luceMetallo: number; grandezza: number }) => {
+      cfg.sferetta.opaca = opaca;
+      if (mobile) Object.assign(cfg.sferetta.mobile, mobile);
+      gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    },
+    setOrbit: (yaw: number, pitch: number) => Object.assign(orbit, { yaw, pitch }),
   },
 });
 

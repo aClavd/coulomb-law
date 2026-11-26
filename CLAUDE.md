@@ -27,6 +27,7 @@ src/
   scene/     scena fissa: state.ts (stato + keyframe, puro e testato), scene.ts (Three.js),
              fieldFlow.ts (particelle lungo le linee, log|E| e velocità per particella), director.ts (scroll → stato),
              look.ts (valori della grafica scelti nel lookdev), post.ts (bloom, ACES, sRGB, fondo),
+             arrowLayer.ts (frecce: strato opaco sopra la scena, fuori dal bloom),
              budget.ts (conteggio dei punti, testato), shaders.ts, fallback2d.ts
   chapters/  titolo, capitoli 01–03 ed epilogo (markup + reveal); data-scene='{…}' = keyframe della scena
   intro/     intro con frasi, barra e pulsante Entra
@@ -50,6 +51,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Separare scala fisica e scala visiva: la lunghezza delle frecce usa scala logaritmica/clamp, ma i numeri mostrati sono sempre quelli reali.
 - Numeri mostrati in notazione scientifica leggibile (es. `8,99 × 10⁻¹ N`), formato italiano.
 - Le cariche sono **sferette conduttrici nel vuoto** di raggio fisso 1,75 cm (< r_min/2, r_min = 4 cm): carica solo in superficie, |q| letto dalla densità dei punti, induzione σ ∝ 1 + a·cos θ con a = −3(q′/q)(R/r)² (`src/physics/induction.ts`). Le forze restano quelle di Coulomb tra cariche puntiformi.
+- **Sferetta opaca**: una sfera di raggio 0,985 R che scrive solo la profondità; tutti i punti usano il depth test, quindi metà posteriore e campo dietro non si vedono. Nessun punto al centro.
+- **Frecce** (`arrowSpans` in `framing.ts`, disegno in `arrowLayer.ts`): partono dalla superficie (centro + R·verso della forza); strato opaco dopo il post-processing, nel colore esatto di `theme.ts`, 3 px, senza bordo; attenuate con la scena (dim) su mobile. Nessuna parte sopra un conduttore: lunghezza minima 0,16 unità con la punta intera, sotto la punta si rimpicciolisce.
 - **Onda del campo** (`src/physics/retarded.ts`, testato): solo quando una carica SI SPOSTA. Campo di Liénard–Wiechert dalla posizione ritardata (storia degli spostamenti, luce rallentata c′): fuori dal fronte Coulomb esatto della posizione vecchia, dentro di quella nuova, nel guscio la piega (radiazione); flusso conservato. Non "Coulomb dalla posizione ritardata": con v/c′ ≈ 0,4 sbaglia il flusso (~1%). Per i cambi di VALORE niente onda (violerebbe Gauss): cambio immediato + impulso.
 - Ogni modifica a `src/physics/` va coperta da test Vitest.
 
@@ -62,7 +65,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Animare solo `transform` e `opacity` (unica eccezione: `filter: blur` della comparsa parola per parola dei titoli, meno di un secondo, poi tolto).
 - Regole del movimento (DESIGN.md §6): un movimento non inverte mai direzione; titoli dei capitoli parola per parola (da sfocata a nitida, salita 8–12 px, 60–90 ms tra le parole); nei passaggi ease-out e mai un momento del tutto fermo tra due movimenti grandi.
 - `prefers-reduced-motion`: niente parallax né smooth scroll, reveal istantanei, intro statica, scena senza flusso/respiro/scie/impulso che salta allo stato del capitolo; niente onda e spostamenti immediati.
-- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k punti desktop, ≤ 8k mobile, frecce comprese (`budget.ts`), DPR ≤ 1,5.
+- 60 fps: `requestAnimationFrame`, niente lavoro pesante nel thread principale durante lo scroll. Le linee di campo si ricalcolano solo quando cambiano cariche o posizioni. Budget: ≤ 20k punti desktop, ≤ 8k mobile (`budget.ts`; oggi 19.676 e 7.804, le frecce non sono punti), DPR ≤ 1,5.
 - L'hand tracking gira SOLO quando la sua sezione è visibile; la webcam si attiva SOLO con un pulsante esplicito, mai in automatico, e si spegne (track.stop()) quando si esce dalla sezione.
 - Fallback mouse/slider se la webcam è negata o non disponibile; su mobile hand tracking disattivato con messaggio.
 - Cursore "carica di prova" (`src/ui/cursor.ts`, misura in `src/scene/probe.ts`): solo con `(hover: hover) and (pointer: fine)`, su touch niente. Misura E con `fieldAt` sul piano delle cariche; "E ≈ 0" con il rapporto di cancellazione |E_tot|/Σ|E_i| < 0,03; dentro una sferetta "E = 0 · dentro il conduttore". Il punto centrale segue il mouse senza ritardo (solo l'anello insegue, mai con riduci movimento). Mai sopra testo o pannello: lì cursore di sistema. È lo stesso strumento della sonda luminosa.
@@ -75,7 +78,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (178 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (179 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera).
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
@@ -92,7 +95,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - `1772bc4` **Correzioni**: niente campo dentro le sferette (`clipToSpheres`, le linee partono e finiscono sulla superficie; via la stella bianca), testo del laboratorio in 2 righe serif + `<details>` «Più dettagli».
   - `d946fcb` **Fase 2, onda nel cap. 03**: passaggi 30 → 15 → 7,5 cm come spostamenti a tempo fisso con onda; forze ritardate su frecce, etichette ×N, pannello e grafico; verifica `scripts/verify/wave03.mjs`.
   - `9f4c3f4` **Correzioni**: sferetta su mobile leggibile come superficie (metallo 35%, luce 0,4, punti ×1,7); script di verifica con `b.ready()` / `b.enter()` invece di attese fisse.
-  - **Fase 3 iniziata** (commit di questa sessione): solo la fisica, `SampledTrajectory` in `retarded.ts` (storia campionata, Hermite tra i campioni; test: coincide con lo spostamento analitico, Coulomb esatto fuori/dentro il fronte, flusso conservato).
+  - `5b33a58` **Fase 3 iniziata**: solo la fisica, `SampledTrajectory` in `retarded.ts` (storia campionata, Hermite tra i campioni; test: coincide con lo spostamento analitico, Coulomb esatto fuori/dentro il fronte, flusso conservato).
+  - **Correzioni di frecce, sferetta e titolo** (commit di questa sessione, fase 3 ancora da riprendere): frecce dalla superficie, opache sopra il campo (`arrowLayer.ts`), lunghezza minima 0,16 con la punta intera; sferetta opaca; niente punto al centro; titolo del cap. 01 su mobile sotto la sferetta (`padding-top: max(0px, calc(635px − 50svh))`, origine del 635 nel commento in `chapters.css`); lookdev cartella 7 (frecce, bordo, sferetta opaca, aspetto della sferetta per profilo) e frecce da `arrowSpans` del sito. Schermate in `.verifiche/` (fuori da git).
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -101,6 +105,9 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **c′ per sezione** (`LOOK.wave` in `look.ts`): cap. 03 **70 cm/s, 1,2 s** (picco della forza ×1,08); laboratorio **35 cm/s, 1,05 s**. Forze sempre dal campo con il ritardo (f1, f2 nello stato mostrato, `forcesOf`).
 - **Laboratorio**: la carica trascinata segue il mouse con **velocità massima 0,8·c′**; moto libero: onda finché v < 0,8·c′, oltre si spegne in dissolvenza e il pannello scrive "troppo veloce per la luce rallentata".
 - Riduci movimento: niente scie, impulso né onda; spostamenti immediati.
+- **Frecce**: dalla superficie; opache, fuori dal bloom, nel colore di `theme.ts`, senza bordo; su mobile attenuate con la scena. Nessuna parte sopra un conduttore (minimo 0,16 unità, punta proporzionale sotto).
+- **Sferetta opaca** (0,985 R, solo profondità) su desktop e mobile; niente punto al centro. Ritocchi dell'aspetto su mobile: solo proposti e provati nel lookdev, decide l'utente.
+- **Titolo del cap. 01 su mobile**: spazio sopra il titolo, a metà banda la sferetta tutta scoperta; l'ultima riga sotto la barra delle letture va bene.
 
 ### Prossimi passi, in ordine
 1. **Fase 3, onda nel laboratorio** (la fisica c'è già). Da fare, come progettato:
@@ -124,8 +131,9 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 6. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
 
 ### Da valutare (osservati, non chiesti)
-- Mobile, cap. 01, primo blocco («Una carica riempie lo spazio»): a metà della banda di lettura il titolo passa sopra la sferetta.
-- Laboratorio in 3D: lungo l'asse tra le cariche le linee si sommano in un fascio bianco (campo più intenso lì): fisicamente giusto, forse troppo luminoso.
+- Sferetta su mobile con la sfera opaca: metà dei punti nascosti, più scura (nel cap. 02 quasi un anello). Proposta provata nel lookdev (cartella 7, valori «mobile»), **non applicata**: metallo sempre 35%, luce 0,6, punti ×2,2 (alzare la quota di metallo toglie punti di carica: no).
+- Particelle sullo schermo: nel cap. 01 cade nell'inquadratura solo il 10–17% delle particelle attive (linee lunghe ~6,5 unità, inquadratura ~1–2 unità). Proposta di distribuzione sui tratti inquadrati: da discutere.
+- Mobile, cap. 01, primo blocco: a metà banda l'ultima riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740): accettato dall'utente.
 
 ### Server e verifiche (lezioni di queste sessioni)
 - L'utente avvia il suo server con `npm run dev -- --port 5179`. **Mai un secondo Vite sulla stessa cartella di dipendenze**: due server che scrivono insieme in `node_modules/.vite` la rompono (pagina vuota, "does not provide an export named 'ScrollTrigger'"); si ripara con `npm run dev -- --port 5179 --force`.

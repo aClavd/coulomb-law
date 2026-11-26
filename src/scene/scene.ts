@@ -5,7 +5,6 @@ import { FieldFlow, MAX_SPEED, WORLD } from './fieldFlow';
 import {
   GHOST_HALF,
   HEAD_ANGLE,
-  HEAD_LEN,
   arrowPoints,
   arrowSpans,
   arrowVisibility,
@@ -25,6 +24,7 @@ import { DAMP_RATES, INITIAL_STATE, dampState, stateDelta, type SceneState } fro
 import { probeAt as probeMeasure, type ProbeResult } from './probe';
 import { flowFragment, flowVertex, pointFragment, pointVertex, shellFragment, shellVertex } from './shaders';
 import { createPost } from './post';
+import { arrowShape, createArrowLayer, newArrowShape } from './arrowLayer';
 import { LOOK } from './look';
 import { ARROW, DUST_POINTS, FLOW, SHELL_POINTS } from './budget';
 import { mountFallback2D } from './fallback2d';
@@ -103,6 +103,8 @@ const ORBIT_YAW = 25; // gradi
 const ORBIT_PITCH = 15; // gradi
 const PROBE_RADIUS = 110;
 const SHELL_PROBE = 1.5;
+/** Sferetta opaca: raggio della sfera che scrive la profondità, in frazione del guscio. */
+const OCCLUDER_RADIUS = 0.985;
 
 const neutral = new THREE.Color(COLORS.neutral);
 const warm = new THREE.Color(COLORS.positive);
@@ -242,13 +244,26 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       },
       transparent: true,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true, // sferetta opaca: ciò che sta dietro non si vede
       blending: THREE.AdditiveBlending,
     });
     const pts = new THREE.Points(geo, mat);
     rig.add(pts);
     return mat.uniforms;
   };
+  // Sferetta opaca: una sfera appena più piccola del guscio (0,985 R: i punti
+  // della metà davanti restano visibili) che scrive solo la profondità e si
+  // disegna per prima. Tutti i punti usano il depth test, quindi la metà
+  // posteriore della sferetta e il campo dietro di essa non si vedono.
+  const occluderGeo = new THREE.SphereGeometry(CHARGE_RADIUS * OCCLUDER_RADIUS, 48, 32);
+  const occluderMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+  const occluders = [0, 1].map(() => {
+    const m = new THREE.Mesh(occluderGeo, occluderMat);
+    m.renderOrder = -1;
+    m.visible = false;
+    rig.add(m);
+    return m;
+  });
   const nShell = mobile ? SHELL_POINTS.mobile : SHELL_POINTS.desktop;
   const shell1 = makeShell(nShell);
   const shell2 = makeShell(nShell);
@@ -311,21 +326,24 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
         uniforms: flowUniforms,
         transparent: true,
         depthWrite: false,
-        depthTest: false,
+        depthTest: true, // sferetta opaca: ciò che sta dietro non si vede
         blending: THREE.AdditiveBlending,
       }),
     ),
   );
 
   // ── Frecce delle forze (dal capitolo 02) ────────────────────────────────
-  // Fatte di punti come il resto della scena. Partono dal centro della carica
-  // su cui agiscono e puntano nel verso della forza (geometria in framing.ts);
-  // il tratto dentro il guscio è attenuato.
-  const SHAFT = ARROW.shaft;
-  const HEAD = ARROW.head;
-  const ARROW_N = SHAFT + 2 * HEAD;
+  // Partono dalla superficie della carica su cui agiscono e puntano nel verso
+  // della forza (geometria in framing.ts). Sono uno strato a parte, opaco,
+  // disegnato dopo il post-processing (arrowLayer.ts): fuori dal bloom, sopra
+  // il campo, nel colore esatto di theme.ts. Di punti restano solo il segno
+  // fantasma e il punto al centro della carica.
   const GHOST_N = ARROW.ghost;
-  const makeArrow = (n = ARROW_N, size = 0.036) => {
+  const arrowLayer = createArrowLayer(2);
+  arrowLayer.setStyle(LOOK.arrows.widthPx, LOOK.arrows.borderPx);
+  const arrowShapes = [newArrowShape(), newArrowShape()];
+  const arrowColor = new THREE.Color();
+  const makeArrow = (n: number, size: number) => {
     const pos = new Float32Array(n * 3);
     const alpha = new Float32Array(n);
     const geo = new THREE.BufferGeometry();
@@ -345,46 +363,16 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
           uniforms,
           transparent: true,
           depthWrite: false,
-          depthTest: false,
+          depthTest: true, // sferetta opaca: ciò che sta dietro non si vede
           blending: THREE.AdditiveBlending,
         }),
       ),
     );
     return { pos, alpha, pAttr, aAttr, uniforms };
   };
-  const arrows = [makeArrow(), makeArrow()] as const;
-  // Punto che segna il centro di ciascuna sferetta.
-  const centers = [makeArrow(1, 0.032), makeArrow(1, 0.032)] as const;
   // Segni fantasma (scala lineare, cap. 03): lunghezza della freccia a 30 cm, in grigio.
   const ghosts = [makeArrow(GHOST_N, 0.03), makeArrow(GHOST_N, 0.03)] as const;
   for (const g of ghosts) g.uniforms.uColor.value.set(COLORS.particle);
-
-  /** Freccia da `tail` (centro della carica, raggio r) a `tip` (x in unità di scena, sull'asse). */
-  const drawArrow = (a: ReturnType<typeof makeArrow>, tail: number, tip: number, r: number, time: number, sy: number, sz: number) => {
-    const dir = Math.sign(tip - tail) || 1;
-    for (let i = 0; i < SHAFT; i++) {
-      const t = i / (SHAFT - 1);
-      const x = tail + (tip - tail) * t;
-      a.pos.set([x, 0, 0], i * 3);
-      // Una luce che scorre verso la punta: mostra il verso anche da lontano.
-      const glow = 0.4 + 0.35 * (0.5 + 0.5 * Math.cos((t - ((time * 0.6) % 1)) * Math.PI * 2));
-      // Dentro il guscio la freccia c'è (parte dal centro) ma resta in secondo piano.
-      a.alpha[i] = Math.abs(x - tail) < r ? glow * 0.3 : glow;
-    }
-    for (let h = 0; h < HEAD; h++) {
-      const back = (HEAD_LEN * (h + 1)) / HEAD;
-      for (const side of [0, 1]) {
-        const o = SHAFT + side * HEAD + h;
-        // La punta sta nel piano che contiene l'asse ed è rivolto alla camera
-        // (sy, sz): così si vede sempre aperta, anche dall'alto.
-        const w = (side ? 1 : -1) * back * Math.sin(HEAD_ANGLE);
-        a.pos.set([tip - dir * back * Math.cos(HEAD_ANGLE), w * sy, w * sz], o * 3);
-        a.alpha[o] = 0.85;
-      }
-    }
-    a.pAttr.needsUpdate = true;
-    a.aAttr.needsUpdate = true;
-  };
 
   /** Segno fantasma: trattino perpendicolare all'asse in x, rivolto alla camera (sy, sz). */
   const drawGhost = (g: ReturnType<typeof makeArrow>, x: number, sy: number, sz: number) => {
@@ -425,7 +413,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
           uniforms: { uScale, uMinSize, uDim, uViewport, uTextRect, uTextFade, uShiftY: uDustShift, ...depthU, uColor: { value: new THREE.Color(COLORS.particle) }, uOpacity: { value: 1 } },
           transparent: true,
           depthWrite: false,
-          depthTest: false,
+          depthTest: true, // sferetta opaca: ciò che sta dietro non si vede
           blending: THREE.AdditiveBlending,
         }),
       ),
@@ -503,11 +491,11 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const text = formatMultiple(forceMultiple(s));
     return spans.map((a) => {
       const tip = toScreen([a.tip, 0, 0], lastFit!, lastView!) ?? [0, 0];
-      const tail = toScreen([a.tail, 0, 0], lastFit!, lastView!) ?? [0, 0];
+      const center = toScreen([a.center, 0, 0], lastFit!, lastView!) ?? [0, 0];
       // Bordo superiore della sferetta: il punto più alto tra quelli della sfera proiettata.
-      const up = lastFit && lastView ? screenBox([[a.tail, a.r, 0], [a.tail, 0, a.r], [a.tail, 0, -a.r]], lastFit, lastView) : null;
-      const top = Math.min(up?.top ?? tail[1], tip[1]);
-      return { x: tip[0], y: tip[1], top, dir: Math.sign(tip[0] - tail[0]) || 1, text, q: a.q, alpha: a.ghostAlpha };
+      const up = lastFit && lastView ? screenBox([[a.center, a.r, 0], [a.center, 0, a.r], [a.center, 0, -a.r]], lastFit, lastView) : null;
+      const top = Math.min(up?.top ?? center[1], tip[1]);
+      return { x: tip[0], y: tip[1], top, dir: Math.sign(tip[0] - center[0]) || 1, text, q: a.q, alpha: a.ghostAlpha };
     });
   };
 
@@ -559,18 +547,20 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     flowUniforms.uShellC2.value.set(s.x2 * WORLD, 0, 0);
     flowUniforms.uShell2.value = q2eff !== 0 ? 1 : 0;
     shell2.uOpacity!.value = s.q2Visible;
-    // Punto al centro di ogni carica: da qui partono le frecce.
-    const gatherVis = Math.max(0, (uGather.value - 0.5) * 2);
-    [
-      { c: centers[0], x: s.x1, q: s.q1, vis: 1 },
-      { c: centers[1], x: s.x2, q: s.q2, vis: s.q2Visible },
-    ].forEach(({ c, x, q, vis }) => {
-      c.pos.set([x * WORLD, 0, 0]);
-      c.alpha[0] = 0.9;
-      c.pAttr.needsUpdate = true;
-      c.aAttr.needsUpdate = true;
-      chargeColor(c.uniforms.uColor.value, q);
-      c.uniforms.uOpacity.value = vis * gatherVis;
+    // Sferette opache: la sfera che scrive la profondità cresce alla fine della
+    // raccolta dell'intro e con la comparsa della seconda carica (niente scatti,
+    // e nessun buco nel campo dove la seconda carica non c'è ancora).
+    const smooth = (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const occ1 = smooth(0.9, 1, uGather.value);
+    const occ2 = occ1 * smooth(0.3, 1, s.q2Visible);
+    [occ1, occ2].forEach((k, i) => {
+      const m = occluders[i]!;
+      m.visible = k > 0.001;
+      m.scale.setScalar(Math.max(1e-3, k));
+      m.position.set((i ? s.x2 : s.x1) * WORLD, 0, 0);
     });
     const qMax = Math.max(Math.abs(s.q1), Math.abs(s.q2 * s.q2Visible));
     flowUniforms.uOpacity.value = Math.min(1, qMax / 0.3) * Math.max(0, (uGather.value - 0.5) * 2);
@@ -589,17 +579,16 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     const hn = Math.hypot(hy, hz) || 1;
     hy /= hn;
     hz /= hn;
-    arrows.forEach((a, i) => {
+    ghosts.forEach((g, i) => {
       const span = spans[i];
-      const g = ghosts[i]!;
-      if (!span) {
-        a.uniforms.uOpacity.value = 0;
+      if (!span || Math.abs(span.tip - span.tail) < 1e-4) {
+        arrowLayer.set(i, null);
         g.uniforms.uOpacity.value = 0;
         return;
       }
-      drawArrow(a, span.tail, span.tip, span.r, uTime.value, hy, hz);
-      chargeColor(a.uniforms.uColor.value, span.q);
-      a.uniforms.uOpacity.value = Math.min(1, showF);
+      arrowShape(arrowShapes[i]!, span.tail, span.tip, span.head, HEAD_ANGLE, hy, hz, rig.position, span.center, span.r);
+      // Come il resto della scena, attenuata dove la scena è attenuata (dim).
+      arrowLayer.set(i, arrowShapes[i]!, chargeColor(arrowColor, span.q), Math.min(1, showF) * uDim.value);
       if (span.ghostAlpha > 0.01) drawGhost(g, span.ghost, hy, hz);
       g.uniforms.uOpacity.value = span.ghostAlpha > 0.01 ? span.ghostAlpha : 0;
     });
@@ -748,6 +737,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       flowVel.needsUpdate = true;
       flowKink.needsUpdate = true;
       post.render();
+      arrowLayer.render(renderer, camera, bufferDpr);
       if (frameListeners.length) {
         const labels = arrowLabels(shown);
         for (const cb of frameListeners) cb(labels);
@@ -773,14 +763,17 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       const spans = arrowSpans(s, Math.min(1, arrowVisibility(s, gather)));
       const arrowBoxes = spans.map((a) => screenBox(arrowPoints(a), fit, view)!);
       const pairW = Math.max(...charges.map((c) => c.right)) - Math.min(...charges.map((c) => c.left));
-      // Per le verifiche delle frecce: centro della carica, punta e fantasma sullo schermo.
+      // Per le verifiche delle frecce: centro della carica, coda, punta e fantasma sullo schermo.
       const arrowScreen = spans.map((a) => ({
-        center: toScreen([a.tail, 0, 0], fit, view),
+        center: toScreen([a.center, 0, 0], fit, view),
+        tail: toScreen([a.tail, 0, 0], fit, view),
         tip: toScreen([a.tip, 0, 0], fit, view),
         ghost: a.ghostAlpha > 0.01 ? toScreen([a.ghost, 0, 0], fit, view) : null,
         tipX: a.tip,
         tailX: a.tail,
+        centerX: a.center,
         r: a.r,
+        head: a.head,
       }));
       return { charges, arrows: arrowBoxes, arrowScreen, frame: freeArea, pairFraction: pairW / view.width, dist: fit.dist, offX: fit.offX };
     };

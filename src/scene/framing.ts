@@ -60,36 +60,49 @@ export interface Fit {
 export type P3 = readonly [number, number, number];
 
 // ── Frecce delle forze ─────────────────────────────────────────────────────
-// Ogni freccia parte dal centro della carica su cui agisce e punta nel verso
-// della forza. Conta la parte che sporge oltre il guscio ("est.", in unità di
-// scena): è quella che si vede. Due scale, mescolate da `arrowLinear` (0–1):
-// - logaritmica (racconto e laboratorio): est. tra 0,09 e 0,30 unità (< 2 raggi);
+// Ogni freccia parte dalla superficie della carica su cui agisce (centro +
+// R · verso della forza) e punta nel verso della forza. La sua lunghezza
+// ("est.", in unità di scena) si misura da lì. Due scale, mescolate da `arrowLinear` (0–1):
+// - logaritmica (racconto e laboratorio): est. tra 0,16 e 0,30 unità (< 2 raggi);
 // - lineare (capitolo 03): est. proporzionale a F, con un segno fantasma alla
 //   lunghezza che la freccia ha a 30 cm (×1, poi ×4 e ×16 dimezzando r).
 // I numeri del pannello restano quelli veri: questa è solo scala visiva.
+// Nessuna parte della freccia sta sopra un conduttore: la punta a V parte oltre
+// la superficie. Con est. ≥ ARROW_MIN_EXT la punta è intera e resta un pezzo
+// d'asta visibile; dove la freccia è più corta (mentre compare, ×1 del cap. 03,
+// attrazione a pochi cm) la punta si rimpicciolisce in proporzione (`head`).
 
 /** Mappa logaritmica del modulo della forza in [0, 1] (solo per il disegno). */
 const ARROW_LOG = { vMin: 0.01, vMax: 30, minLen: 0, maxLen: 1 };
-/** Scala logaritmica: sporgenza (unità di scena) da 0,09 (forze minime) a 0,30 (massime), cioè < 2 raggi. */
-const LOG_MIN = 0.09;
-const LOG_SPAN = 0.21;
+/** Punta della freccia (unità di scena): lunghezza dei due tratti e semiapertura (rad). */
+export const HEAD_LEN = 0.13;
+export const HEAD_ANGLE = 0.46;
+/**
+ * Lunghezza minima con la punta intera: la punta lungo l'asse (0,13 · cos 0,46 ≈ 0,117)
+ * più 0,043 di asta visibile (≈ R/4, ~12 px nel cap. 02 a 1440×900).
+ */
+export const ARROW_MIN_EXT = 0.16;
+/** Scala logaritmica: lunghezza (unità di scena) da 0,16 (forze minime) a 0,30 (massime), cioè < 2 raggi. */
+const LOG_MIN = ARROW_MIN_EXT;
+const LOG_SPAN = 0.3 - ARROW_MIN_EXT;
 /** Scala lineare: forza di riferimento (±2 µC a 30 cm, N) e sua sporgenza (unità di scena). */
 export const LINEAR_REF_FORCE = (8.9875e9 * 2e-6 * 2e-6) / (0.3 * 0.3);
 export const LINEAR_REF_EXT = 0.08;
 /** Con l'attrazione la punta si ferma prima del guscio dell'altra carica (unità di scena). */
 const CLEARANCE = 0.04;
-/** Punta della freccia (unità di scena). */
-export const HEAD_LEN = 0.13;
-export const HEAD_ANGLE = 0.46;
 /** Mezza lunghezza del segno fantasma (unità di scena). */
 export const GHOST_HALF = 0.1;
 
 export interface ArrowSpan {
-  /** Coda (centro della carica) e punta sull'asse x (unità di scena). */
+  /** Coda (sulla superficie della carica, dal lato della forza) e punta sull'asse x (unità di scena). */
   tail: number;
   tip: number;
-  /** Raggio del guscio (unità di scena): la parte di freccia dentro il guscio è attenuata. */
+  /** Centro della carica su cui agisce (x, unità di scena). */
+  center: number;
+  /** Raggio del guscio (unità di scena). */
   r: number;
+  /** Lunghezza dei tratti della punta (unità di scena): HEAD_LEN, o meno se la freccia è corta. */
+  head: number;
   /** Carica su cui agisce (µC), per il colore. */
   q: number;
   /** Segno fantasma: x della lunghezza a 30 cm (solo scala lineare), e sua opacità (0–1). */
@@ -99,7 +112,7 @@ export interface ArrowSpan {
 
 /**
  * Frecce delle forze per lo stato `s` (vuoto se non visibili).
- * `vis` (0–1) le fa crescere dal guscio mentre compaiono, così l'inquadratura non salta.
+ * `vis` (0–1) le fa crescere dalla superficie mentre compaiono, così l'inquadratura non salta.
  */
 export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
   if (vis <= 0.001) return [];
@@ -119,15 +132,20 @@ export function arrowSpans(s: SceneState, vis: number): ArrowSpan[] {
     const F = Math.abs(c.fx);
     const extLog = LOG_MIN + LOG_SPAN * logScale(F, ARROW_LOG);
     const extLin = (LINEAR_REF_EXT * F) / LINEAR_REF_FORCE;
+    // Distanza della punta dal centro: raggio + lunghezza della freccia.
     let len = r + (extLog + (extLin - extLog) * lin) * vis;
     // Attrazione: la freccia punta verso l'altra carica e non deve entrarci.
     const towardOther = Math.sign((sides[0] === c ? s.x2 - s.x1 : s.x1 - s.x2) || 0) === dir;
-    if (towardOther) len = Math.min(len, Math.max(0, d - c.rOther - CLEARANCE));
+    if (towardOther) len = Math.max(r, Math.min(len, d - c.rOther - CLEARANCE));
     const cx = c.x * WORLD;
+    // Freccia corta: la punta si rimpicciolisce, così resta oltre la superficie.
+    const head = HEAD_LEN * Math.min(1, (len - r) / ARROW_MIN_EXT);
     return {
-      tail: cx,
+      tail: cx + dir * r,
       tip: cx + dir * len,
+      center: cx,
       r,
+      head,
       q: c.q,
       ghost: cx + dir * (r + LINEAR_REF_EXT),
       ghostAlpha: lin * vis,
@@ -168,9 +186,9 @@ export function formatMultiple(v: number): string {
 
 /** Punti da inquadrare per una freccia: coda, punta, ali della punta e segno fantasma. */
 export function arrowPoints(a: ArrowSpan): P3[] {
-  const dir = Math.sign(a.tip - a.tail) || 1;
-  const back = a.tip - dir * HEAD_LEN * Math.cos(HEAD_ANGLE);
-  const w = HEAD_LEN * Math.sin(HEAD_ANGLE);
+  const dir = Math.sign(a.tip - a.center) || 1;
+  const back = a.tip - dir * a.head * Math.cos(HEAD_ANGLE);
+  const w = a.head * Math.sin(HEAD_ANGLE);
   const pts: P3[] = [[a.tail, 0, 0], [a.tip, 0, 0], [back, w, 0], [back, -w, 0], [back, 0, w], [back, 0, -w]];
   if (a.ghostAlpha > 0.01) pts.push([a.ghost, GHOST_HALF, 0], [a.ghost, -GHOST_HALF, 0], [a.ghost, 0, GHOST_HALF], [a.ghost, 0, -GHOST_HALF]);
   return pts;

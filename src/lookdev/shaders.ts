@@ -151,7 +151,7 @@ export const flowFragment = /* glsl */ `
 
 /**
  * Sferetta conduttrice (come shellVertex del sito, senza intro né sonda):
- * densità superficiale ∝ |q|·(1 + a·cos θ), 10% di punti di metallo.
+ * densità superficiale ∝ |q|·(1 + a·cos θ), punti di metallo con la loro luce.
  */
 export const shellVertex = /* glsl */ `
   attribute vec3 aDir;
@@ -166,6 +166,8 @@ export const shellVertex = /* glsl */ `
   uniform float uOtherDir;
   uniform float uDensity;
   uniform float uMetalFrac;
+  uniform float uMetalLight; // luce dei punti di metallo (come il sito: 0,18 desktop, 0,4 mobile)
+  uniform float uSizeMul;    // grandezza dei punti (come il sito: ×1 desktop, ×1,7 mobile)
   uniform float uGain;
   uniform vec3 uColorPos;
   uniform vec3 uColorNeg;
@@ -180,8 +182,8 @@ export const shellVertex = /* glsl */ `
     float local = uDensity * abs(uCharge) * (1.0 + uInduction * aDir.x * uOtherDir);
     float lit = smoothstep(pick - 0.02, pick + 0.02, local);
     vColor = metal ? uColorMetal : (uCharge >= 0.0 ? uColorPos : uColorNeg);
-    float a = aAlpha * (metal ? 0.18 : lit * uGain);
-    float px = aSize * uScale / max(0.001, -mv.z);
+    float a = aAlpha * (metal ? uMetalLight : lit * uGain);
+    float px = aSize * uSizeMul * uScale / max(0.001, -mv.z);
     ${depthChunk}
     vAlpha = a;
     gl_PointSize = width;

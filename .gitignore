@@ -10,3 +10,6 @@ references/*.png
 
 # wasm di MediaPipe: copiati da node_modules (npm run copy-mediapipe)
 public/mediapipe/wasm/
+
+# Schermate delle verifiche (locali)
+.verifiche/

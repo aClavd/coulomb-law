@@ -15,10 +15,14 @@ export const FLOW = {
 /** Punti della polvere di fondo. */
 export const DUST_POINTS = { desktop: 320, mobile: 160 } as const;
 
-/** Frecce delle forze: asta, due tratti della punta, segno fantasma (cap. 03), punto al centro della carica. */
-export const ARROW = { shaft: 72, head: 12, ghost: 14 } as const;
-/** Punti di frecce, fantasmi e centri, per le due cariche. */
-export const ARROW_POINTS = 2 * (ARROW.shaft + 2 * ARROW.head) + 2 * ARROW.ghost + 2;
+/**
+ * Frecce delle forze: non sono punti ma uno strato a parte sopra la scena
+ * (arrowLayer.ts, un quadrilatero per freccia). Resta di punti solo il segno
+ * fantasma (cap. 03).
+ */
+export const ARROW = { ghost: 14 } as const;
+/** Punti dei segni fantasma, per le due cariche. */
+export const ARROW_POINTS = 2 * ARROW.ghost;
 
 /** Totale dei punti con `flowCount` particelle di campo. */
 export const totalPoints = (profile: 'desktop' | 'mobile', flowCount: number): number =>

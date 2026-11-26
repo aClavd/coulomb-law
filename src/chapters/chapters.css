@@ -204,6 +204,21 @@
   /* L'etichetta di capitolo nel testo ripete la fascia fissa in alto e, scorrendo,
      passerebbe sopra le cariche: su mobile resta solo la fascia. */
   .block .chapter-label { display: none; }
+  /* Cap. 01, primo blocco ("Quella che vedi è una sferetta…"): a metà banda il
+     testo sta tutto sotto la sferetta. Lo spazio è DENTRO il contenuto che il
+     director misura (il titolo è il primo elemento visibile), così a metà banda
+     il testo scende di metà dello spazio.
+     Da dove viene 635: spazio minimo misurato perché nessuna riga copra la
+     sferetta, più 16 px (8 px di margine sotto la sferetta, ×2 perché il testo
+     scende di metà): 375×812 → 213 + 16 = 229 px, 360×740 → 249 + 16 = 265 px.
+     La retta per questi due punti ha pendenza −0,5 (−36 px per +72 px di
+     altezza): 229 + 0,5 · 812 = 635. In teoria lo spazio è ≈ T − 0,36·H + 16 px
+     (T ≈ 500 px, altezza del testo a 360–375 px; sferetta fino a ≈ 0,32·H): la
+     retta lo approssima dove serve. Sui telefoni più grandi (390×844: minimo
+     146 px, 412×915: 112 px) dà un po' più del minimo. A metà banda l'ultima
+     riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740):
+     accettato. */
+  #cap-01 .block:first-child h2 { padding-top: max(0px, calc(635px - 50svh)); }
   .law-sticky { padding-top: 44svh; }
   .law-sticky-inner p { display: none; }
   .law-graph { margin-top: 10px; }

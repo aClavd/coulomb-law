@@ -31,6 +31,12 @@ export const LOOK = {
   trails: { duration: 0.12, maxPx: 22, tailLight: 0.5, falloff: 1.2, width: 0.5, speedExp: 3, pxPerUnitRef: 277, zoomExp: 1.5 },
   /** Uscita: ACES con questa esposizione, poi conversione sRGB (colori come theme.ts). */
   output: { exposure: 0.9 },
+  /**
+   * Frecce delle forze: strato opaco sopra la scena (arrowLayer.ts), fuori dal
+   * bloom, nel colore di theme.ts. Larghezza del tratto e bordo del colore di
+   * fondo che le stacca dal fascio del campo (px CSS).
+   */
+  arrows: { widthPx: 3, borderPx: 0 },
   /** Luce dei punti di carica delle sferette, del campo, e impulso ogni 6 s. */
   scene: { chargeLight: 2.2, fieldLight: 1, pulse: 0.7 },
   /**

@@ -9,5 +9,5 @@ node rhythm.mjs "$OUT" $1 $2 935$3 > "$OUT/v-r-$1.txt" 2>&1   # plateau tra i bl
 node fit.mjs "$OUT" $1 $2 937$3 > "$OUT/v-f-$1.txt" 2>&1      # cariche e frecce nello spazio libero (mai su testo/pannello)
 node labels.mjs "$OUT" $1 $2 939$3 > "$OUT/v-l-$1.txt" 2>&1   # etichette ×1 / ×4 / ×16 del capitolo 03
 node cam01.mjs "$OUT" $1 $2 938$3 > "$OUT/v-c-$1.txt" 2>&1    # camera del capitolo 01
-node arrows.mjs "$OUT" $1 $2 936$3 > "$OUT/v-a-$1.txt" 2>&1   # frecce: dal centro, verso giusto, scala log/lineare
+node arrows.mjs "$OUT" $1 $2 936$3 > "$OUT/v-a-$1.txt" 2>&1   # frecce: dalla superficie, verso giusto, scala log/lineare
 echo "risultati in $OUT"

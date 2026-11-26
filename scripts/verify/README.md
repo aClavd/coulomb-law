@@ -39,7 +39,7 @@ raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
 | `fit.mjs` | cariche e frecce sempre nello spazio libero, mai su testo o pannello (tabella `tocca?`) |
 | `labels.mjs` | etichette ×1 / ×4 / ×16 del capitolo 03 (12 px, colore della carica) |
 | `cam01.mjs` | camera del capitolo 01 (si allontana solo nel vuoto prima del 02) |
-| `arrows.mjs` | frecce dal centro, verso giusto, scala log/lineare, rapporti 1 : 4 : 16 |
+| `arrows.mjs` | frecce dalla superficie (coda a R dal centro, dal lato della forza), verso giusto, niente sopra il conduttore (punta oltre la superficie), scala log ≥ 0,16 unità, lineare 1 : 4 : 16 |
 | `cursor.mjs` | cursore "carica di prova": stati a/b/c/d, E confrontato con fieldAt, E ≈ 0 al punto neutro |
 | `labviews.mjs` | laboratorio, viste 3D e Sezione: inquadratura e spazio libero |
 | `titles.mjs` | titoli parola per parola (A20) |
