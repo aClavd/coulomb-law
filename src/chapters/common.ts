@@ -10,8 +10,8 @@ export const chapterLabel = (n: string, name: string) => `
  * lettore di schermo si continua a leggere da lì). Senza JavaScript è un
  * normale link all'ancora.
  */
-export const howLink = (target: string, what: string) =>
-  `<p class="how"><a class="how-link mono" href="#${target}" data-how aria-label="Come funziona: ${what}, nella Taratura dello strumento"><span aria-hidden="true">→ </span>come funziona</a></p>`;
+export const howLink = (target: string, what: string, text = 'come funziona', name = `Come funziona: ${what}`) =>
+  `<p class="how"><a class="how-link mono" href="#${target}" data-how aria-label="${name}, nella Taratura dello strumento"><span aria-hidden="true">→ </span>${text}</a></p>`;
 
 /** Titoli dei capitoli: comparsa parola per parola (DESIGN.md §6, regola 2; A20). */
 const TITLE_WORD = { y: 10, blur: 6, duration: 0.7, stagger: 0.075 } as const;

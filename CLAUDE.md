@@ -43,7 +43,7 @@ src/
              e arrowLayer del sito), shaders.ts (shader con i parametri da provare)
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
 public/mediapipe/   modello hand_landmarker.task (+ LICENSE, README con URL e SHA-256); wasm/ copiata, non versionata
-vite.taratura.ts   plugin di Vite: valori della Taratura letti da file alla build (virtual:taratura: data, test, perf, licenze, peso)
+vite.taratura.ts   plugin di Vite: valori della Taratura letti da file alla build (virtual:taratura: data, test, perf, licenze, peso della mano; test in vite.taratura.test.ts)
 scripts/copy-mediapipe.mjs   copia i wasm di MediaPipe (predev, prebuild)
 scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi scripts/verify/README.md
 ```
@@ -82,8 +82,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (215 test) e `npm run typecheck`, sempre verdi prima di un commit.
-- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` la mediana va in `scripts/verify/perf-ultima.json`, che la Taratura legge alla build: rifare la misura prima del deploy).
+- **Unitarie:** `npm test` (219 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` vanno in `scripts/verify/perf-ultima.json`, con data e dispositivo, fps, lavoro per fotogramma senza vsync e byte della prima visita, che la Taratura legge alla build: **prima del deploy rifare build, `perf.mjs 1440 900 2 1 <porta> salva` e di nuovo build**, così le date coincidono). Scena dietro la Taratura aperta su mobile: `tarDim.mjs`.
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
@@ -106,6 +106,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - **Campo simmetrico per una carica, sferetta senza anelli** (commit di questa sessione): i semi si accendono a gruppi di quattro simmetrici rispetto all'asse e alla verticale (`GROUP_ORDER` in `fieldFlow.ts`; nel 3D solo gli 8 gruppi pari, niente anello a 87–93° che di lato faceva la colonna; il gruppo sull'asse per ultimo); copie 3D sfasate per gruppo con l'angolo aureo; punti della sferetta senza depth test (vedi Fisica). Budget 19.404 e 7.660.
   - **Fase 4, testi e pulizia** (commit di questa sessione): nota «luce rallentata di circa 4 × 10⁸ volte» durante l'onda del cap. 03 (`ui/slowLight.ts`, fattore da `LOOK.wave`, senza regione live); i due testi approvati sulle forze istantanee («Più dettagli» del laboratorio, epilogo) e una riga sull'onda nell'epilogo; frecce nascoste dietro l'altra sferetta (`arrowLayer.ts`); lookdev con `FieldFlow` (via `lookFlow.ts`), senza frecce di punti, interruttore della sferetta opaca e preset «come il sito oggi»; via `staggerReveal` e `initProgressBar` (mai usate).
   - **Taratura dello strumento** (commit di questa sessione): sezione dopo l'epilogo con cinque voci `<details>` (testi approvati in `.verifiche/taratura-testi.md`); valori calcolati (`taraturaText.ts`) o letti alla build (`vite.taratura.ts`); `inducedForceFraction` in `physics/induction.ts` (ΔF/F ≈ 2(R/r)³(|q₂/q₁| + |q₁/q₂|)); rimandi «→ come funziona» alla fine dei capitoli; `formatSci` con spazi che non vanno a capo; riga sull'onda dell'epilogo accorciata (testo dell'utente); `perf.mjs … salva` → `scripts/verify/perf-ultima.json`; `wave03.mjs` aspetta che il salto iniziale sia finito.
+  - **Taratura: numeri misurati e ritocchi** (commit di questa sessione): `perf.mjs … salva` misura anche il lavoro per fotogramma senza vsync (secondo Chrome con `--disable-gpu-vsync --disable-frame-rate-limit`) e i byte scaricati alla prima visita (cache spenta, gzip dell'anteprima, solo i file caricati); mano = modello + motore in MB decimali; licenze accanto al nome; su mobile la Taratura attenua la scena a dim 0,96 (minimo misurato con `tarDim.mjs`); nell'epilogo la riga dei crediti è diventata il rimando «→ fonti e crediti».
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -122,6 +123,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Campo di una carica isolata uguale in tutte le direzioni**: i primi semi accesi simmetrici rispetto all'asse e alla verticale, in tutti i capitoli; niente yaw nel cap. 01; copie 3D sfasate per gruppo (angolo aureo, seme fisso).
 - **Sferetta senza depth test sui suoi punti** (metà posteriore nascosta nel vertex shader); campo e polvere nascosti dalla sfera come prima.
 - **Taratura**: testi approvati parola per parola; valori tra parentesi quadre sempre calcolati o letti alla build, mai a mano. **Link al codice spento finché il repository è privato: per accenderlo mettere `CODE_LINK_PUBLIC = true` in `src/chapters/taratura.ts`** (un solo valore).
+- **Taratura, numeri**: «60 fotogrammi al secondo» (fps veri se il sito non li tiene) con i ms di lavoro senza vsync; peso = byte scaricati davvero alla prima visita; mano «modello + motore», MB decimali (10⁶ byte). Su mobile scena a dim 0,96 dietro la Taratura.
+- **Epilogo**: niente riga dei crediti, al suo posto «→ fonti e crediti» (apre la voce della Taratura).
 - **Numeri in notazione scientifica**: mai a capo (spazi che non vanno a capo dentro `formatSci`).
 
 ### Prossimi passi, in ordine

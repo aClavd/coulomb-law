@@ -29,8 +29,9 @@ export async function open(S, w, h, port = 9334) {
   for (let i = 0; i < 40; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(250); } }
   const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r));
-  let id = 0; const pending = new Map(); const logs = [];
+  let id = 0; const pending = new Map(); const logs = []; const listeners = [];
   ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.method) for (const [name, cb] of listeners) if (name === m.method) cb(m.params);
     if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) logs.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' ')); });
   const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
@@ -63,5 +64,7 @@ export async function open(S, w, h, port = 9334) {
     if (!ok) throw new Error("intro non finita dopo il clic su Entra");
     await sleep(300);
   };
-  return { send, ev, shot, sleep, logs, waitFor, ready, enter, close: () => { ws.close(); chrome.kill(); } };
+  /** Eventi CDP (per esempio 'Network.loadingFinished'): cb(params) a ogni evento. */
+  const on = (method, cb) => listeners.push([method, cb]);
+  return { send, ev, shot, sleep, logs, waitFor, ready, enter, on, close: () => { ws.close(); chrome.kill(); } };
 }

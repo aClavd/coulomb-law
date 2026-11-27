@@ -6,15 +6,16 @@
  * - data: giorno della build;
  * - test: Vitest, eseguito qui (`vitest run --reporter=json`): il numero di
  *   test e il fatto che passino tutti (se uno fallisce la build si ferma);
- * - tempo per fotogramma: l'ultima misura di scripts/verify/perf.mjs, salvata
- *   da quello script in scripts/verify/perf-ultima.json (versionato);
+ * - fotogrammi al secondo, lavoro per fotogramma senza vsync e byte scaricati
+ *   alla prima visita: l'ultima misura di scripts/verify/perf.mjs, salvata da
+ *   quello script, con data e dispositivo, in scripts/verify/perf-ultima.json
+ *   (versionato);
  * - licenze: lette dai file LICENSE in node_modules (GSAP e MediaPipe Tasks
  *   Vision non ne hanno uno: dal campo "license" del loro package.json);
- * - peso: dai file della build (generateBundle, quando il bundle è finito):
- *   pagina = tutto ciò che si scarica senza webcam, contando i font solo in
- *   woff2 (i .woff sono la riserva per browser vecchi); mano = modello, wasm
- *   e codice di MediaPipe, che si scaricano solo con il pulsante. In sviluppo
- *   il peso è quello dell'ultima build in dist/ (se c'è).
+ * - peso della mano: dai file della build (generateBundle, quando il bundle è
+ *   finito): modello (hand_landmarker.task) e motore (wasm di MediaPipe con il
+ *   suo codice JS), che si scaricano solo con il pulsante. In sviluppo è
+ *   quello dell'ultima build in dist/ (se c'è). MB decimali (10⁶ byte).
  */
 import type { Plugin } from 'vite';
 import { execFile } from 'node:child_process';
@@ -26,18 +27,21 @@ import { promisify } from 'node:util';
 const ID = 'virtual:taratura';
 const RESOLVED = '\0' + ID;
 /** Segnaposto nel codice, sostituiti in generateBundle con il peso vero (MB). */
-const PAGE_TOKEN = '__TARATURA_PESO_PAGINA__';
-const HAND_TOKEN = '__TARATURA_PESO_MANO__';
+const TOKENS = { model: '__TARATURA_PESO_MODELLO__', engine: '__TARATURA_PESO_MOTORE__', hand: '__TARATURA_PESO_MANO__' } as const;
 
 export interface TaraturaData {
   /** Giorno della build, in italiano ("26 novembre 2026"). */
   date: string;
   /** Test di Vitest (tutti passati), o null se non si sono potuti contare. */
   tests: number | null;
-  /** Ultima misura di perf.mjs: mediana dei ms per fotogramma, dispositivo, data. */
-  perf: { date: string; device: string; medianMs: number } | null;
-  /** MB (stringhe in formato italiano): pagina senza webcam e parte della mano. */
-  weight: { page: string; hand: string } | null;
+  /**
+   * Ultima misura di perf.mjs (data e dispositivo): fotogrammi al secondo
+   * durante lo scroll, ms di lavoro per fotogramma senza vsync (mediana) e
+   * byte scaricati alla prima visita (compressi, solo i file caricati).
+   */
+  perf: { date: string; device: string; fps: number; workMs: number; firstVisitBytes: number } | null;
+  /** MB (stringhe in formato italiano): riconoscimento della mano = modello + motore. */
+  weight: { hand: string; model: string; engine: string } | null;
   /** Licenze lette dai file. */
   licenses: Record<'three' | 'gsap' | 'lenis' | 'mediapipe' | 'newsreader' | 'plexMono', string>;
 }
@@ -61,22 +65,31 @@ function readLicense(root: string, pkg: string): string {
   return licenseName(field, `${pkg}/package.json`);
 }
 
-const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
+/** MB decimali (10⁶ byte), una cifra dopo la virgola. */
+export const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
 
-/** File che si scaricano solo con la webcam (capitolo 05). */
-const isHand = (path: string) => /(^|\/)mediapipe\//.test(path) || /vision_bundle/.test(path);
-
-/** Peso di pagina e mano da una lista di file della build (percorsi relativi alla cartella della build). */
-export function weighFiles(files: { path: string; size: number }[]): { page: number; hand: number } {
-  let page = 0;
-  let hand = 0;
+/**
+ * Peso del riconoscimento della mano da una lista di file della build
+ * (percorsi relativi alla cartella della build): modello = hand_landmarker.task;
+ * motore = wasm di MediaPipe, il suo codice JS e il pezzo vision_bundle.
+ */
+export function weighHand(files: { path: string; size: number }[]): { model: number; engine: number } {
+  let model = 0;
+  let engine = 0;
   for (const f of files) {
-    if (/\.(map)$/.test(f.path) || /(^|\/)(LICENSE|README\.md)$/.test(f.path)) continue;
-    if (isHand(f.path)) {
-      if (/\.(task|wasm|js)$/.test(f.path)) hand += f.size;
-    } else if (!/\.woff$/.test(f.path)) page += f.size;
+    if (/(^|\/)mediapipe\/.*\.task$/.test(f.path)) model += f.size;
+    else if (/(^|\/)mediapipe\/.*\.(wasm|js)$/.test(f.path) || /vision_bundle[^/]*\.js$/.test(f.path)) engine += f.size;
   }
-  return { page, hand };
+  return { model, engine };
+}
+
+/**
+ * Le tre cifre del testo: modello e motore arrotondati, e il totale come loro
+ * somma, così «23,0 (modello 7,8, motore 15,2)» torna sempre a chi la rifà.
+ */
+export function handWeight(w: { model: number; engine: number }): { hand: string; model: string; engine: string } {
+  const r = (b: number) => Math.round(b / 1e5);
+  return { hand: mb((r(w.model) + r(w.engine)) * 1e5), model: mb(w.model), engine: mb(w.engine) };
 }
 
 function walk(dir: string, base = dir): { path: string; size: number }[] {
@@ -122,18 +135,18 @@ export function taratura(): Plugin {
       const perfFile = join(root, 'scripts/verify/perf-ultima.json');
       const perf = existsSync(perfFile) ? JSON.parse(readFileSync(perfFile, 'utf8')) : null;
       let weight: TaraturaData['weight'] = null;
-      if (build) weight = { page: PAGE_TOKEN, hand: HAND_TOKEN };
+      if (build) weight = { ...TOKENS };
       else {
         const files = walk(join(root, 'dist'));
-        if (files.length) {
-          const w = weighFiles(files);
-          weight = { page: mb(w.page), hand: mb(w.hand) };
-        }
+        if (files.length) weight = handWeight(weighHand(files));
       }
       const data: TaraturaData = {
         date: new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }),
         tests: await countTests(root),
-        perf: perf && { date: perf.data, device: perf.dispositivo, medianMs: perf.scroll.p50 },
+        // Una misura di una versione vecchia di perf.mjs (senza fps, lavoro o prima visita) non vale: «—».
+        perf: perf?.scroll?.fps && perf.lavoro?.p50 && perf.primaVisita?.byte
+          ? { date: perf.data, device: perf.dispositivo, fps: perf.scroll.fps, workMs: perf.lavoro.p50, firstVisitBytes: perf.primaVisita.byte }
+          : null,
         weight,
         licenses: {
           three: readLicense(root, 'three'),
@@ -153,11 +166,12 @@ export function taratura(): Plugin {
         size: f.type === 'chunk' ? Buffer.byteLength(f.code) : typeof f.source === 'string' ? Buffer.byteLength(f.source) : f.source.byteLength,
       }));
       files.push(...walk(publicDir));
-      const w = weighFiles(files);
+      const w = handWeight(weighHand(files));
       for (const f of Object.values(bundle)) {
-        if (f.type === 'chunk' && f.code.includes(PAGE_TOKEN)) f.code = f.code.replace(PAGE_TOKEN, mb(w.page)).replace(HAND_TOKEN, mb(w.hand));
+        if (f.type !== 'chunk' || !f.code.includes(TOKENS.hand)) continue;
+        for (const k of Object.keys(TOKENS) as (keyof typeof TOKENS)[]) f.code = f.code.replace(TOKENS[k], w[k]);
       }
-      this.info(`taratura: pagina ${mb(w.page)} MB, mano ${mb(w.hand)} MB`);
+      this.info(`taratura: mano ${w.hand} MB (modello ${w.model}, motore ${w.engine})`);
     },
   };
 }

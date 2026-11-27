@@ -10,9 +10,13 @@ import { taraturaValues } from './taraturaText';
  * (taraturaText.ts) o letti da file al momento della build (vite.taratura.ts).
  * Cinque voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
  * laboratorio; nessuna animazione (si aprono di scatto, anche con riduci
- * movimento). Titolo e sottotitolo sono un blocco della scena: lì la coppia
- * dell'epilogo si attenua di più (dim 0,75, su mobile 0,8), perché il testo
- * lungo le passa sopra.
+ * movimento). Titolo e sottotitolo sono un blocco della scena (l'ultimo: il
+ * suo stato vale fino in fondo alla pagina): lì la coppia dell'epilogo si
+ * attenua di più (dim 0,75), perché il testo lungo le passa sopra. Su mobile
+ * la colonna copre tutta la scena: dim 0,96, il valore minimo per cui, con
+ * tutte le voci aperte, nessuna riga ha più del 2% dei suoi pixel sopra una
+ * parte della scena su cui il suo colore scende sotto 4,5:1 di contrasto
+ * (scripts/verify/tarDim.mjs; misurato a 375×812 e 360×740: 0,94 ne lascia 1–2).
  */
 
 /**
@@ -25,7 +29,10 @@ const CODE_URL = 'https://github.com/aClavd/coulomb-law';
 const v = taraturaValues();
 /** Valore letto alla build che manca (per esempio in sviluppo senza dist/): un trattino. */
 const or = (x: string | number | null | undefined) => (x === null || x === undefined ? '—' : String(x));
-const ms = data.perf ? data.perf.medianMs.toFixed(1).replace('.', ',') : null;
+const P = data.perf;
+/** MB decimali (10⁶ byte), come nel README della cartella mediapipe. */
+const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
+const W = data.weight;
 const L = data.licenses;
 const fonts = L.newsreader === L.plexMono ? L.newsreader : `Newsreader ${L.newsreader}, IBM Plex Mono ${L.plexMono}`;
 /** Spazio che non va a capo tra numero e unità. */
@@ -34,7 +41,7 @@ const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
 export const taraturaMarkup = `
   <section class="chapter taratura" id="taratura" data-chapter="—" data-chapter-name="Taratura" aria-labelledby="tar-title">
     <div class="chapter-col">
-      <div class="tar-head" data-scene='{"dim":0.75}' data-scene-mobile='{"dim":0.8}'>
+      <div class="tar-head" data-scene='{"dim":0.75}' data-scene-mobile='{"dim":0.96}'>
         <h2 id="tar-title">Taratura dello strumento</h2>
         <p class="lead"><em>Il registro dell'osservatorio: come è fatto quello che hai visto.</em></p>
       </div>
@@ -54,8 +61,8 @@ export const taraturaMarkup = `
         <ul class="tar-list">
           <li>Particelle nella scena: ${v.pointsDesktop} su computer, ${v.pointsMobile} su telefono.</li>
           <li>Test automatici: ${or(data.tests)}.</li>
-          <li>Tempo per fotogramma: ${ms ? u(ms, 'ms') : '—'} su ${or(data.perf?.device)}.</li>
-          <li>Peso della pagina: ${data.weight ? u(data.weight.page, 'MB') : '—'}, più ${data.weight ? u(data.weight.hand, 'MB') : '—'} del modello della mano, che si scarica solo se accendi la webcam.</li>
+          <li>Tempo per fotogramma: ${P ? `${u(String(P.fps), 'fotogrammi')} al secondo, con circa ${u(P.workMs.toFixed(1).replace('.', ','), 'ms')} di lavoro per fotogramma su ${P.device}` : '—'}.</li>
+          <li>Peso della pagina: circa ${P ? u(mb(P.firstVisitBytes), 'MB') : '—'} scaricati alla prima visita, più ${W ? u(W.hand, 'MB') : '—'} per il riconoscimento della mano (modello ${W ? u(W.model, 'MB') : '—'}, motore ${W ? u(W.engine, 'MB') : '—'}), che si scarica solo se accendi la webcam.</li>
         </ul>
       </details>
 
@@ -74,7 +81,7 @@ export const taraturaMarkup = `
           <li>E. M. Purcell, D. J. Morin, <i>Electricity and Magnetism</i>, 3ª ed., 2013: induzione, e la piega delle linee di una carica che si sposta.</li>
           <li>Costanti: CODATA 2018, con e = ${v.elementaryCharge}, esatta.</li>
           <li>Caratteri: Newsreader e IBM Plex Mono (${fonts}).</li>
-          <li>Librerie: Three.js, GSAP, Lenis, MediaPipe Tasks Vision (${L.three}, ${L.gsap}, ${L.lenis}, ${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
+          <li>Librerie: Three.js (${L.three}), GSAP (${L.gsap}), Lenis (${L.lenis}), MediaPipe Tasks Vision (${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
           <li id="tar-privacy" class="tar-target" tabindex="-1">Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.</li>
         </ul>
       </details>
@@ -103,6 +110,8 @@ export function initTaratura(): void {
       ScrollTrigger.refresh();
     }
     scrollToElement(target);
-    target.focus({ preventScroll: true });
+    // Una voce intera (rimando «→ fonti e crediti» dell'epilogo): il focus va sul suo titolo.
+    const focus = target instanceof HTMLDetailsElement ? target.querySelector('summary') : target;
+    focus?.focus({ preventScroll: true });
   });
 }

@@ -150,9 +150,9 @@
    Stesso stile di «Più dettagli» del laboratorio: titolo della voce in
    monospace maiuscolo, testo serif. Niente animazioni: si aprono di scatto. */
 .taratura { padding-bottom: 24svh; }
-/* Titolo e sottotitolo sono un blocco della scena (taratura.ts): 45svh sopra, come i blocchi,
+/* Titolo e sottotitolo sono un blocco della scena (taratura.ts): 50svh sopra (45 lasciava 200 px a 360×740),
    così tra il testo dell'epilogo e questo c'è spazio per il cambio della scena (plateau ≥ 200 px). */
-.tar-head { padding-top: 45svh; }
+.tar-head { padding-top: 50svh; }
 .tar-head .lead { margin-bottom: 28px; color: var(--muted); }
 .tar-item { border-top: 1px solid var(--line); }
 .tar-item:last-of-type { border-bottom: 1px solid var(--line); }

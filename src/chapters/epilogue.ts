@@ -1,5 +1,5 @@
 import { scrollToTop } from '../motion/motion';
-import { chapterLabel } from './common';
+import { chapterLabel, howLink } from './common';
 import { C_LIGHT, K, formatSci } from '../physics';
 import { LOOK } from '../scene/look';
 
@@ -42,7 +42,7 @@ export const epilogueMarkup = `
         <p>Nel capitolo 03, quando una carica si sposta, il campo è quello di Liénard–Wiechert, con la luce rallentata di circa ${slowdown} volte perché il fronte si veda. La piega che il fronte lascia nelle linee è radiazione.</p>
         <p>Nel laboratorio le forze sono istantanee, calcolate con le posizioni del momento; nel capitolo 03 invece la forza aspetta il fronte del campo, con la luce rallentata.</p>
         <p>Il riconoscimento della mano gira nel tuo browser: nessuna immagine lascia il computer.</p>
-        <p class="aside mono">Tipografia: Newsreader, IBM Plex Mono · Scena: Three.js · Movimento: GSAP, Lenis · Mano: MediaPipe Hand Landmarker (Apache 2.0)</p>
+        ${howLink('tar-fonti', '', 'fonti e crediti', 'Fonti e crediti')}
         <div class="epilogue-actions">
           <button type="button" class="btn-bracket" data-epilogue="top"><span class="br"></span>Torna all'inizio</button>
         </div>
