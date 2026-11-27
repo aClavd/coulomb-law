@@ -23,6 +23,19 @@ export const readingsMarkup = `
 const signClass = (uC: number) => (Math.abs(uC) < 0.005 ? '' : uC > 0 ? 'pos' : 'neg');
 const microC = (uC: number) => `${formatFixed(uC, 2, true)} µC`;
 
+/**
+ * Nota sotto le letture. Con l'onda (capitolo 03, laboratorio) le forze
+ * vengono dal campo con il ritardo: finché il fronte è in viaggio F₁ e F₂ non
+ * sono uguali e opposte (oltre lo 0,1%), e la nota lo dice.
+ */
+export function noteFor(f1: number, f2: number, repulsive: boolean): string {
+  const F = Math.max(Math.abs(f1), Math.abs(f2));
+  if (F === 0) return 'Nessuna forza.';
+  if (Math.abs(f1 + f2) > 1e-3 * F)
+    return `In transito: F₁ = ${formatSci(Math.abs(f1), 'N')}, F₂ = ${formatSci(Math.abs(f2), 'N')}. La quantità di moto mancante è nel campo.`;
+  return repulsive ? 'Repulsione: F₁ = −F₂.' : 'Attrazione: F₁ = −F₂.';
+}
+
 export function initReadings(root: HTMLElement): (s: SceneState) => void {
   const el = (k: string) => root.querySelector<HTMLElement>(`[data-r="${k}"]`)!;
   const out = { q1: el('q1'), q2: el('q2'), r: el('r'), F: el('F'), note: el('note') };
@@ -47,6 +60,6 @@ export function initReadings(root: HTMLElement): (s: SceneState) => void {
     set(out.q2, microC(s.q2), signClass(s.q2));
     set(out.r, `${formatFixed(toCm(Math.abs(s.x2 - s.x1)), 1)} cm`);
     set(out.F, formatSci(F, 'N'));
-    set(out.note, F === 0 ? 'Nessuna forza.' : repulsive ? 'Repulsione: F₁ = −F₂.' : 'Attrazione: F₁ = −F₂.', null);
+    set(out.note, noteFor(f1, f2, repulsive), null);
   };
 }

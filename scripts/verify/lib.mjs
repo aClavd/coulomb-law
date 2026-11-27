@@ -34,7 +34,13 @@ export async function open(S, w, h, port = 9334) {
     if (m.method) for (const [name, cb] of listeners) if (name === m.method) cb(m.params);
     if (m.method === 'Runtime.exceptionThrown') logs.push('EXC ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) logs.push(m.params.type + ' ' + m.params.args.map((a) => a.value ?? a.description).join(' ')); });
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  // Una chiamata senza risposta (pagina ricaricata o bloccata) non blocca lo script per sempre: dopo 60 s errore.
+  const send = (method, params = {}) => new Promise((r, reject) => {
+    const i = ++id;
+    const timer = setTimeout(() => { pending.delete(i); reject(new Error(`CDP ${method}: nessuna risposta in 60 s`)); }, 60000);
+    pending.set(i, (m) => { clearTimeout(timer); r(m); });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
   const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description; };
   const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${S}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
   await send('Runtime.enable'); await send('Page.enable');

@@ -45,9 +45,11 @@ export function taraturaValues() {
   return {
     k: formatSci(K, 'N·m²/C²', 5),
     radiusCm: formatFixed(toCm(SPHERE_RADIUS), 2),
-    /** c / c′ del capitolo 03, nello stesso formato della nota "luce rallentata". */
+    /** c / c′ del capitolo 03 e del laboratorio, nello stesso formato della nota "luce rallentata". */
     slowdown: formatSci(C_LIGHT / c, '', 1),
     cPrimeCm: formatFixed(c * 100, 0),
+    slowdownLab: formatSci(C_LIGHT / LOOK.wave.lab.c, '', 1),
+    cPrimeLabCm: formatFixed(LOOK.wave.lab.c * 100, 0),
     /** "circa il 2% a 10 cm e lo 0,3% a 20 cm"; a r_min "oltre il 30%". */
     induced10: `${articleFor(p10)}${p10}%`,
     induced20: `${articleFor(p20)}${p20}%`,

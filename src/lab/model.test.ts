@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { LAB, LAB_DEFAULT, clampCharge, distanceOf, moveCharge, setDistance, stepFree } from './model';
+import { LAB, LAB_DEFAULT, chase, clampCharge, coulombForceFn, distanceOf, moveAt, moveCharge, planMove, setDistance, stepFree, type LabState } from './model';
+
+const step = (s: LabState, dt: number, hold: 0 | 1 | 2 = 0, w = undefined as typeof walls | undefined) => stepFree(s, dt, coulombForceFn(s), 0, hold, w);
 
 const walls = { min: -0.12, max: 0.1 };
 
@@ -31,7 +33,7 @@ describe('laboratorio: vincoli', () => {
 describe('laboratorio: moto libero', () => {
   it('stesso segno: si allontanano, quantità di moto conservata (senza pareti)', () => {
     let s = { ...LAB_DEFAULT, q1: 2, q2: 2, x1: -0.05, x2: 0.05 };
-    for (let i = 0; i < 10; i++) s = stepFree(s, 1 / 60).state;
+    for (let i = 0; i < 10; i++) s = step(s, 1 / 60).state;
     expect(distanceOf(s)).toBeGreaterThan(0.1);
     expect(s.v1).toBeLessThan(0);
     expect(s.v2).toBeGreaterThan(0);
@@ -40,20 +42,20 @@ describe('laboratorio: moto libero', () => {
   it('segni opposti: si avvicinano fino al contatto e il moto si ferma', () => {
     let s = { ...LAB_DEFAULT };
     let event = null;
-    for (let i = 0; i < 600 && !event; i++) ({ state: s, event } = stepFree(s, 1 / 60));
+    for (let i = 0; i < 600 && !event; i++) ({ state: s, event } = step(s, 1 / 60));
     expect(event).toBe('contact');
     expect(distanceOf(s)).toBeCloseTo(LAB.rMin, 9);
     expect(s.v1).toBe(0);
   });
   it('una carica tenuta ferma non si muove', () => {
     let s = { ...LAB_DEFAULT, q2: 3 };
-    for (let i = 0; i < 5; i++) s = stepFree(s, 1 / 60, 1).state;
+    for (let i = 0; i < 5; i++) s = step(s, 1 / 60, 1).state;
     expect(s.x1).toBe(LAB_DEFAULT.x1);
     expect(s.x2).toBeGreaterThan(LAB_DEFAULT.x2);
   });
   it('rimbalzo sulle pareti', () => {
-    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.29, v2: 50 };
-    s = stepFree(s, 1 / 30).state;
+    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.24, v2: 1 };
+    s = step(s, 1 / 30).state;
     expect(s.x2).toBeLessThanOrEqual(LAB.xMax);
     expect(s.v2).toBeLessThan(0);
   });
@@ -70,9 +72,64 @@ describe('laboratorio: pareti dallo spazio libero', () => {
     expect(moveCharge(out, 2, 0.05, walls).x2).toBe(0.05);
   });
   it('nel moto libero si rimbalza sulle pareti date', () => {
-    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.09, v2: 50 };
-    s = stepFree(s, 1 / 30, 0, walls).state;
+    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.09, v2: 1 };
+    s = step(s, 1 / 30, 0, walls).state;
     expect(s.x2).toBeLessThanOrEqual(walls.max);
     expect(s.v2).toBeLessThan(0);
+  });
+});
+
+describe('laboratorio: moto libero in tempo mostrato', () => {
+  it('rallentato di LAB.slowdown: la stessa fisica di un moto vero 50 volte più veloce', () => {
+    // ±2 µC a 10 cm: F = 3,6 N, a vera = F/m = 360 m/s²; in tempo mostrato a / 50².
+    const s = { ...LAB_DEFAULT, q1: 2, q2: 2, x1: -0.05, x2: 0.05 };
+    const n = step(s, 1 / 60).state;
+    const F = (8.9875e9 * 4e-12) / 0.01;
+    const aShown = F / LAB.mass / LAB.slowdown ** 2;
+    expect(n.v2).toBeCloseTo(aShown / 60, 3);
+  });
+  it('le forze possono dipendere dal tempo (campo con il ritardo): si usano quelle date', () => {
+    const s = { ...LAB_DEFAULT, q1: 1, q2: 1, x1: -0.1, x2: 0.1 };
+    const times: number[] = [];
+    stepFree(s, 1 / 60, (_a, _b, t) => (times.push(t), [0, 0]), 5);
+    expect(times[0]).toBe(5);
+    expect(times.at(-1)).toBeCloseTo(5 + 1 / 60, 9);
+  });
+});
+
+describe('laboratorio: trascinamento e slider con l\'onda', () => {
+  it('chase: velocità ≤ vMax, accelerazione ≤ aMax, arriva ferma sul punto', () => {
+    let p = { x: 0, v: 0 };
+    let maxV = 0;
+    let maxA = 0;
+    for (let i = 0; i < 600; i++) {
+      const n = chase(p.x, p.v, 0.2, 1 / 60, 0.28, 1.5);
+      maxV = Math.max(maxV, Math.abs(n.v));
+      maxA = Math.max(maxA, Math.abs(n.v - p.v) * 60);
+      p = n;
+    }
+    expect(maxV).toBeLessThanOrEqual(0.28 + 1e-12);
+    expect(maxA).toBeLessThanOrEqual(1.5 + 1e-9);
+    expect(p.x).toBe(0.2);
+    expect(p.v).toBe(0);
+  });
+  it('planMove: da ferma è lo smoothstep di 1,05 s; più lungo se servirebbe v > vMax', () => {
+    const m = planMove(0, 0, 0.1, 0, 1.05, 0.28);
+    expect(m.T).toBe(1.05);
+    expect(moveAt(m, 0.525).x).toBeCloseTo(0.05, 12);
+    expect(moveAt(m, 0.525).v).toBeCloseTo((1.5 * 0.1) / 1.05, 9);
+    expect(moveAt(m, 2)).toEqual({ x: 0.1, v: 0 });
+    const long = planMove(0, 0, 0.4, 0, 1.05, 0.28);
+    expect(long.T).toBeGreaterThan(1.05);
+    for (let k = 0; k <= 100; k++) expect(Math.abs(moveAt(long, (k / 100) * long.T).v)).toBeLessThanOrEqual(0.28 + 1e-9);
+  });
+  it('planMove: una carica già più veloce di vMax non allunga lo spostamento senza fine', () => {
+    const m = planMove(0, 0.5, 0.1, 0, 1.05, 0.28);
+    expect(m.T).toBeLessThan(5);
+  });
+  it('planMove: parte con la velocità che la carica ha già (niente salti)', () => {
+    const m = planMove(0, 0.1, 0.05, 3, 1.05, 0.28);
+    expect(moveAt(m, 3).v).toBeCloseTo(0.1, 12);
+    expect(moveAt(m, 3).x).toBe(0);
   });
 });

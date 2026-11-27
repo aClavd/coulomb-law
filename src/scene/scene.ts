@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fromMicroCoulomb, inductionCoefficient, kinematicsAt, minMoveDuration, retardedFieldInto, waveEnd, type Move } from '../physics';
+import { fromMicroCoulomb, inductionCoefficient, kinematicsAt, minMoveDuration, retardedFieldInto, waveEnd, type History, type Move } from '../physics';
 import { COLORS } from '../theme';
 import { FieldFlow, MAX_SPEED, WORLD } from './fieldFlow';
 import {
@@ -44,6 +44,20 @@ export interface ArrowLabel {
   alpha: number;
 }
 
+/** Onda del laboratorio, come la passa lab.ts a ogni frame. */
+export interface LabWaveInput {
+  trajs: readonly [History, History];
+  /** Orologio del laboratorio (s di tempo mostrato). */
+  t: number;
+  /** c′ efficace (m/s) e c′ del laboratorio. */
+  c: number;
+  c0: number;
+  /** Onda visibile (movimenti nella storia, c′ efficace non troppo grande). */
+  active: boolean;
+  /** Forze sulle due cariche (N, componente x): quelle che muovono le cariche. */
+  f: readonly [number, number];
+}
+
 export interface SceneHandle {
   /** Stato verso cui la scena si muove; con `snap` lo applica subito (trascinamento, moto libero). */
   setTarget(s: SceneState, snap?: boolean): void;
@@ -59,6 +73,13 @@ export interface SceneHandle {
   onFrame(cb: (labels: ArrowLabel[]) => void): void;
   /** Chiamata quando l'onda del campo comincia (c′ della sezione, m/s) e quando finisce (null). */
   onWave(cb: (c: number | null) => void): void;
+  /**
+   * Laboratorio: onda del campo dalle storie del laboratorio (lab/wave.ts), che
+   * tiene anche orologio, c′ efficace e forze (quelle della dinamica); null fuori.
+   */
+  setLabWave(w: LabWaveInput | null): void;
+  /** Fin dove (m) il fronte dell'onda si vede ancora nell'inquadratura attuale. */
+  waveReach(): number;
   /** Laboratorio: la camera non segue più il cursore (il mouse serve a trascinare). */
   setInteractive(on: boolean): void;
   /** Punto dell'asse delle cariche (x in metri) più vicino al cursore, o null. */
@@ -540,7 +561,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
 
   const apply = (s: SceneState) => {
     // La seconda carica conta con il suo peso di presenza (0 = assente).
-    flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2, waveActive ? { trajs, t: waveClock, c: waveC } : undefined);
+    flow.setCharges(s.q1, s.x1, s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0, s.x2, waveActive ? { trajs: waveTrajs, t: waveT, c: waveC } : undefined);
     shell1.uCenter!.value.set(s.x1 * WORLD, 0, 0);
     // Sferette: raggio fisso, densità di superficie ∝ |q| con l'induzione.
     const q2eff = s.q2Visible > 0.02 ? s.q2 * s.q2Visible : 0;
@@ -650,6 +671,17 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     { x0: INITIAL_STATE.x2, moves: [] },
   ];
   const fieldBuf = new Float64Array(6);
+  /** Storie, orologio (s) usati per linee e forze: quelle del cap. 03 o quelle del laboratorio. */
+  let waveTrajs: readonly [History, History] = trajs;
+  let waveT = 0;
+  let labWave: LabWaveInput | null = null;
+  /** c′ annunciato alla nota "luce rallentata" (null = nota spenta). */
+  let noteC: number | null = null;
+  const announce = (c: number | null) => {
+    if (c === noteC) return;
+    noteC = c;
+    for (const cb of waveListeners) cb(c);
+  };
   const endOf = (tr: { x0: number; moves: Move[] }) => tr.moves.at(-1)?.to ?? tr.x0;
   const moving = () => trajs.some((tr) => waveClock < (tr.moves.at(-1)?.t1 ?? -Infinity));
   /**
@@ -663,6 +695,20 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     return Math.min(LOOK.wave.reach, (1.5 * Math.hypot(halfH, halfH * camera.aspect)) / WORLD);
   };
   const updateWave = (s: SceneState) => {
+    if (labWave) {
+      // Laboratorio: storie, orologio, c′ efficace e forze li tiene lab.ts (lab/wave.ts).
+      waveActive = !reduced && labWave.active;
+      waveC = labWave.c;
+      waveTrajs = labWave.trajs;
+      waveT = labWave.t;
+      s.f1 = labWave.f[0];
+      s.f2 = labWave.f[1];
+      // La nota dice il c′ del laboratorio; durante la dissolvenza (troppo veloce) si spegne.
+      announce(waveActive && labWave.c < 1.5 * labWave.c0 ? labWave.c0 : null);
+      return;
+    }
+    waveTrajs = trajs;
+    waveT = waveClock;
     // Spostamenti a tempo fisso solo se le cariche non stanno cambiando valore
     // (un'onda per un cambio di valore non si può disegnare: violerebbe Gauss).
     const timed =
@@ -687,9 +733,8 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       if (!timed) trajs[i] = { x0: i ? s.x2 : s.x1, moves: [] };
       else if (tr.moves.length && waveClock >= waveEnd(tr, waveReach(), waveC)) trajs[i] = { x0: kinematicsAt(tr, waveClock).x, moves: [] };
     });
-    const wasActive = waveActive;
     waveActive = timed && trajs.some((tr) => tr.moves.length > 0);
-    if (waveActive !== wasActive) for (const cb of waveListeners) cb(waveActive ? waveC : null);
+    announce(waveActive ? waveC : null);
     // Forza su ciascuna carica dal campo dell'altra, con il ritardo (senza onda: Coulomb esatto).
     if (s.q2Visible > 0.02) {
       retardedFieldInto([{ q: fromMicroCoulomb(s.q2), traj: trajs[1] }], s.x1, 0, 0, waveClock, waveC, fieldBuf);
@@ -948,8 +993,15 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
     },
     onWave(cb) {
       waveListeners.push(cb);
-      cb(waveActive ? waveC : null);
+      cb(noteC);
     },
+    setLabWave(w) {
+      // Uscendo dal laboratorio la storia del cap. 03 riparte dalle posizioni attuali.
+      if (!w && labWave) trajs.forEach((_, i) => (trajs[i] = { x0: i ? shown.x2 : shown.x1, moves: [] }));
+      labWave = w;
+      dirty = true;
+    },
+    waveReach: () => waveReach(),
     onChange(cb) {
       listeners.push(cb);
       cb(shown);

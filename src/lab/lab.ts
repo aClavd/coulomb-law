@@ -1,10 +1,27 @@
 import { toCm } from '../physics';
-import { ScrollTrigger } from '../motion/motion';
+import { MEDIA, ScrollTrigger } from '../motion/motion';
 import { chapterLabel, howLink } from '../chapters/common';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
 import type { SceneHandle } from '../scene/scene';
 import type { Director } from '../scene/director';
-import { LAB, LAB_DEFAULT, clampCharge, distanceOf, moveCharge, setDistance, stepFree, type LabState } from './model';
+import {
+  LAB,
+  LAB_DEFAULT,
+  chase,
+  clampCharge,
+  coulombForceFn,
+  distanceOf,
+  moveAt,
+  moveCharge,
+  planMove,
+  setDistance,
+  stepFree,
+  type ForceFn,
+  type LabState,
+  type PlannedMove,
+} from './model';
+import { LabWave } from './wave';
+import { LOOK } from '../scene/look';
 import { rangeMarkup, showRange, type RangeKey } from '../ui/range';
 import './lab.css';
 
@@ -66,7 +83,7 @@ export const labMarkup = `
           <summary>Più dettagli</summary>
           <p>Il campo è simmetrico attorno all'asse: la vista Sezione ne mostra una fetta, come la figura di un libro.</p>
           <p>Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
-          <p>Qui la forza è istantanea: spostando una carica, l'altra la sente subito. In realtà arriva con il campo, alla velocità della luce, come nel capitolo 03.</p>
+          <p>La forza non arriva subito: spostando una carica, l'altra la sente solo quando la raggiunge il fronte del campo, con la luce rallentata come nel capitolo 03. Nel frattempo le due forze non sono uguali e opposte: la quantità di moto che manca è nel campo.</p>
         </details>
         ${howLink('tar-semplificato', 'cosa è semplificato')}
         <div class="lab-controls">
@@ -115,10 +132,39 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   let free = false;
   let drag: { kind: 'charge'; which: 1 | 2 } | { kind: 'orbit'; x: number; y: number } | null = null;
 
+  // ── Onda (lab/wave.ts) ──────────────────────────────────────────────────
+  // Tempo mostrato: il moto libero è rallentato di LAB.slowdown e anche la luce
+  // (c′ del laboratorio, LOOK.wave.lab). Con riduci movimento niente onda:
+  // spostamenti immediati e forze di Coulomb istantanee.
+  const WAVE = LOOK.wave.lab;
+  /** Velocità massima di trascinamento e spostamenti: 0,8·c′, così l'onda si vede. */
+  const V_MAX = WAVE.maxSpeed * WAVE.c;
+  /** Accelerazione massima del trascinamento (m/s²): da ferma a V_MAX in ~0,2 s. */
+  const A_MAX = 1.5;
+  const reducedMQ = window.matchMedia(MEDIA.reduce);
+  const wave = new LabWave(WAVE.c, WAVE.maxSpeed);
+  let clock = 0;
+  /** Spostamenti pianificati (slider r, Ripristina), uno per carica. */
+  const plans: [PlannedMove | null, PlannedMove | null] = [null, null];
+  /** Dove il puntatore vuole la carica trascinata (m). */
+  let dragGoal = 0;
+  let waveOn = false;
+  let fast = false;
+  let forcesNow: [number, number] = [0, 0];
+
+  /** Forze per la dinamica: dal campo con il ritardo; con riduci movimento Coulomb istantaneo. */
+  const forceFn = (): ForceFn => (reducedMQ.matches ? coulombForceFn(state) : (x1, x2, t) => wave.forces(state.q1, state.q2, x1, x2, t));
+
   /** Aggiorna slider e scena. `snap`: cariche e posizioni subito (niente animazione nei valori). */
   const push = (snap = true) => {
     syncControls();
-    if (active) scene.setTarget(toScene(state, cam, view), snap);
+    if (!active) return;
+    const f = forceFn()(state.x1, state.x2, clock);
+    forcesNow = [f[0], f[1]];
+    scene.setLabWave(
+      reducedMQ.matches ? null : { trajs: wave.trajs, t: clock, c: wave.c, c0: WAVE.c, active: waveOn, f: forcesNow },
+    );
+    scene.setTarget(toScene(state, cam, view), snap);
   };
 
   const syncControls = () => {
@@ -132,21 +178,37 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   };
 
   const say = (msg: string) => {
-    status.textContent = msg;
+    if (status.textContent !== msg) status.textContent = msg;
+  };
+
+  /** Porta le cariche in x1, x2: subito con riduci movimento, altrimenti con uno spostamento (onda). */
+  const moveTo = (x1: number, x2: number) => {
+    if (reducedMQ.matches) {
+      state = { ...state, x1, x2, v1: 0, v2: 0 };
+      plans[0] = plans[1] = null;
+      push();
+      return;
+    }
+    plans[0] = Math.abs(x1 - state.x1) > 1e-9 || state.v1 ? planMove(state.x1, state.v1, x1, clock, WAVE.duration, V_MAX) : null;
+    plans[1] = Math.abs(x2 - state.x2) > 1e-9 || state.v2 ? planMove(state.x2, state.v2, x2, clock, WAVE.duration, V_MAX) : null;
+    loop();
   };
 
   // ── Controlli ───────────────────────────────────────────────────────────
+  // Cambi di valore: subito (niente onda, violerebbe Gauss), con l'impulso della scena.
   inputs.q1.addEventListener('input', () => {
     state = { ...state, q1: clampCharge(Number(inputs.q1.value)) };
     push();
+    loop();
   });
   inputs.q2.addEventListener('input', () => {
     state = { ...state, q2: clampCharge(Number(inputs.q2.value)) };
     push();
+    loop();
   });
   inputs.r.addEventListener('input', () => {
-    state = setDistance(state, Number(inputs.r.value) / 100);
-    push();
+    const t = setDistance(state, Number(inputs.r.value) / 100);
+    moveTo(t.x1, t.x2);
   });
 
   const setView = (v: View) => {
@@ -167,7 +229,9 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
 
   const setFree = (on: boolean) => {
     free = on;
-    state = { ...state, v1: 0, v2: 0 };
+    fast = false;
+    if (!plans[0]) state = { ...state, v1: 0 };
+    if (!plans[1]) state = { ...state, v2: 0 };
     freeBtn.setAttribute('aria-pressed', String(on));
     if (on) {
       say(
@@ -175,7 +239,6 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
           ? 'Una carica è nulla: nessuna forza, nessun moto.'
           : `Cariche libere: massa 10 g ciascuna, moto rallentato ${LAB.slowdown}×.`,
       );
-      last = 0;
       loop();
     }
   };
@@ -183,31 +246,80 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
 
   $('reset').addEventListener('click', () => {
     setFree(false);
-    state = { ...LAB_DEFAULT };
+    state = { ...state, q1: LAB_DEFAULT.q1, q2: LAB_DEFAULT.q2 };
+    moveTo(LAB_DEFAULT.x1, LAB_DEFAULT.x2);
     setView('3d');
     say('');
   });
 
-  // ── Moto libero ─────────────────────────────────────────────────────────
-  let raf = 0;
-  let last = 0;
-  const loop = () => {
-    if (raf) return;
-    raf = requestAnimationFrame((t) => {
-      raf = 0;
-      if (!free || !active) return;
-      const dt = last ? (t - last) / 1000 : 1 / 60;
-      last = t;
-      const hold = drag?.kind === 'charge' ? drag.which : 0;
-      const { state: next, event } = stepFree(state, dt, hold);
+  // ── Un frame del laboratorio ────────────────────────────────────────────
+  // Muove le cariche (trascinamento, spostamenti, moto libero), registra la
+  // storia per l'onda e passa alla scena posizioni, onda e forze.
+  const tick = (dt: number): boolean => {
+    const reduced = reducedMQ.matches;
+    clock += dt;
+    let hold: 0 | 1 | 2 = 0;
+    const dragged = drag?.kind === 'charge' ? drag.which : 0;
+    for (const which of [1, 2] as const) {
+      const i = which - 1;
+      const key = which === 1 ? 'x1' : 'x2';
+      const vkey = which === 1 ? 'v1' : 'v2';
+      if (dragged === which) {
+        plans[i] = null;
+        if (!reduced) {
+          // Il punto voluto, mai oltre la distanza minima dall'altra carica.
+          const g = which === 1 ? Math.min(dragGoal, state.x2 - LAB.rMin) : Math.max(dragGoal, state.x1 + LAB.rMin);
+          const n = chase(state[key], state[vkey], g, dt, V_MAX, A_MAX);
+          state = { ...state, [key]: n.x, [vkey]: n.v };
+        }
+        hold = which;
+      } else if (plans[i]) {
+        const n = moveAt(plans[i]!, clock);
+        state = { ...state, [key]: n.x, [vkey]: n.v };
+        if (clock >= plans[i]!.t0 + plans[i]!.T) plans[i] = null;
+        hold = hold ? hold : which;
+      }
+    }
+    const driven = (dragged ? 1 : 0) + plans.filter(Boolean).length;
+    if (free && driven < 2 && state.q1 !== 0 && state.q2 !== 0) {
+      const { state: next, event } = stepFree(state, dt, forceFn(), clock - dt, hold);
       state = next;
-      push();
       if (event === 'contact') {
         setFree(false);
         say('Le sferette sono arrivate a 4 cm: a questa distanza non sono più piccole rispetto a r, e la legge per cariche puntiformi non basta più. Premi Ripristina.');
-        return;
       }
-      loop();
+    } else if (!free) {
+      if (dragged !== 1 && !plans[0]) state = { ...state, v1: 0 };
+      if (dragged !== 2 && !plans[1]) state = { ...state, v2: 0 };
+    }
+    // Storia per l'onda.
+    if (reduced) {
+      wave.reset(clock, state.x1, state.x2);
+      waveOn = false;
+      fast = false;
+    } else {
+      wave.record(clock, state.x1, state.v1, state.x2, state.v2);
+      const r = wave.update(clock, dt, scene.waveReach());
+      waveOn = r.active;
+      if (free && r.fast && !fast) say('Troppo veloce per la luce rallentata: l\'onda si dissolve e il campo torna istantaneo.');
+      fast = free && r.fast;
+    }
+    push();
+    // Si continua finché qualcosa si muove o un'onda è ancora in viaggio.
+    return free || dragged !== 0 || plans.some(Boolean) || waveOn || wave.c > WAVE.c * 1.0001;
+  };
+
+  let raf = 0;
+  let last = 0;
+  const loop = () => {
+    if (raf || !active) return;
+    raf = requestAnimationFrame(function frame(t) {
+      const dt = last ? Math.min(0.05, Math.max(0, (t - last) / 1000)) : 1 / 60;
+      last = t;
+      raf = 0;
+      if (!active) return;
+      if (tick(dt)) raf = requestAnimationFrame(frame);
+      else last = 0;
     });
   };
 
@@ -229,7 +341,11 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   stage.addEventListener('pointerdown', (e) => {
     if (!active || e.button !== 0) return;
     const which = hit(e);
-    if (which) drag = { kind: 'charge', which };
+    if (which) {
+      drag = { kind: 'charge', which };
+      dragGoal = which === 1 ? state.x1 : state.x2;
+      loop();
+    }
     else if (view === '3d') drag = { kind: 'orbit', x: e.clientX, y: e.clientY };
     else return;
     stage.setPointerCapture(e.pointerId);
@@ -246,8 +362,14 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     if (drag.kind === 'charge') {
       const x = scene.axisFromScreen(e.clientX, e.clientY);
       if (x === null) return;
-      state = moveCharge(state, drag.which, x);
-      push();
+      // Entro il banco e non oltre l'altra carica; con l'onda la carica insegue il punto (tick).
+      const m = moveCharge(state, drag.which, x);
+      dragGoal = drag.which === 1 ? m.x1 : m.x2;
+      if (reducedMQ.matches) {
+        state = m;
+        push();
+      }
+      loop();
     } else {
       cam.yaw -= (e.clientX - drag.x) * 0.3;
       cam.pitch = Math.max(-60, Math.min(80, cam.pitch + (e.clientY - drag.y) * 0.3));
@@ -275,10 +397,21 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     director.pause(on);
     scene.setInteractive(on);
     if (mode) mode.textContent = on ? 'laboratorio' : 'tempo reale';
-    if (on) push(false);
-    else {
+    if (on) {
+      // La storia riparte: cariche ferme dove sono (campo di Coulomb).
+      plans[0] = plans[1] = null;
+      state = { ...state, v1: 0, v2: 0 };
+      wave.reset(clock, state.x1, state.x2);
+      waveOn = false;
+      push(false);
+    } else {
       drag = null;
       if (free) setFree(false);
+      plans[0] = plans[1] = null;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+      scene.setLabWave(null);
     }
   };
 
@@ -302,6 +435,21 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
       const b = scene.screenOf(2);
       return { c1: [a.x, a.y], c2: [b.x, b.y], r: [a.radius, b.radius] };
     };
+    // Stato del laboratorio e dell'onda: posizioni, velocità, orologio, c′ efficace, forze, messaggio.
+    (window as unknown as { __labWave: () => unknown }).__labWave = () => ({
+      ...state,
+      clock,
+      c: wave.c,
+      c0: WAVE.c,
+      waveOn,
+      fast,
+      free,
+      f: forcesNow,
+      plans: plans.map(Boolean),
+      samples: wave.size,
+      status: status.textContent,
+      running: raf !== 0,
+    });
   }
 
   return {

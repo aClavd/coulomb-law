@@ -40,7 +40,7 @@ export const epilogueMarkup = `
         <h3>Il modello, onestamente</h3>
         <p>Due sferette conduttrici nel vuoto, trattate come cariche puntiformi per la forza. I numeri del pannello sono calcolati in unità SI con k = ${formatSci(K, 'N·m²/C²', 5)}; la lunghezza delle frecce, invece, è in una scala scelta per stare sullo schermo.</p>
         <p>Nel capitolo 03, quando una carica si sposta, il campo è quello di Liénard–Wiechert, con la luce rallentata di circa ${slowdown} volte perché il fronte si veda. La piega che il fronte lascia nelle linee è radiazione.</p>
-        <p>Nel laboratorio le forze sono istantanee, calcolate con le posizioni del momento; nel capitolo 03 invece la forza aspetta il fronte del campo, con la luce rallentata.</p>
+        <p>Anche nel laboratorio la forza aspetta il fronte del campo: finché è in viaggio le due forze non sono uguali e opposte, e la quantità di moto che manca è nel campo.</p>
         <p>Il riconoscimento della mano gira nel tuo browser: nessuna immagine lascia il computer.</p>
         ${howLink('tar-fonti', '', 'fonti e crediti', 'Fonti e crediti')}
         <div class="epilogue-actions">

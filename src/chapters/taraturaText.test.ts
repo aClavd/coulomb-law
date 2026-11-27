@@ -15,6 +15,8 @@ describe('Taratura: valori calcolati', () => {
   it('luce rallentata: stesso formato della nota (4 × 10⁸), c′ = 70 cm/s', () => {
     expect(v.slowdown).toBe(nb('4 × 10⁸'));
     expect(v.cPrimeCm).toBe('70');
+    expect(v.slowdownLab).toBe(nb('9 × 10⁸'));
+    expect(v.cPrimeLabCm).toBe('35');
   });
   it('costanti e raggio come nel testo approvato', () => {
     expect(v.k).toBe(nb('8,9875 × 10⁹ N·m²/C²'));

@@ -78,6 +78,9 @@ export function mountFallback2D(webglCanvas: HTMLCanvasElement): SceneHandle {
     setDustOffset() {},
     onFrame() {},
     onWave() {},
+    // Senza WebGL niente onda: le forze del pannello sono quelle di Coulomb dello stato.
+    setLabWave() {},
+    waveReach: () => 1.2,
     setFrame() {},
     axisFromScreen(clientX) {
       const { ppm, cx } = layout();

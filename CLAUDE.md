@@ -35,7 +35,8 @@ src/
   intro/     intro con frasi, barra e pulsante Entra
   ui/        pannello letture, indicatore di capitolo, cursore, slider accessibili (range.ts),
              nota "luce rallentata" durante l'onda (slowLight.ts, fattore c/c′ da look.ts, testato)
-  lab/       capitolo 04 laboratorio: model.ts (vincoli e moto libero, puro e testato), lab.ts (controlli, trascinamento)
+  lab/       capitolo 04 laboratorio: model.ts (vincoli, moto libero, inseguimento e spostamenti; puro e testato),
+             wave.ts (storie campionate, c′ efficace, forze ritardate; puro e testato), lab.ts (controlli, trascinamento, ciclo per frame)
   hand/      capitolo 05: gesture.ts + oneEuro.ts (apertura normalizzata, calibrazione, filtro; puri e testati),
              tracker.ts (webcam + HandLandmarker, caricati solo al pulsante), chapter05.ts (markup, HUD, slider)
   motion/    setup Lenis/ScrollTrigger, lockScroll, gestione prefers-reduced-motion
@@ -82,14 +83,14 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (219 test) e `npm run typecheck`, sempre verdi prima di un commit.
-- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` vanno in `scripts/verify/perf-ultima.json`, con data e dispositivo, fps, lavoro per fotogramma senza vsync e byte della prima visita, che la Taratura legge alla build: **prima del deploy rifare build, `perf.mjs 1440 900 2 1 <porta> salva` e di nuovo build**, così le date coincidono). Scena dietro la Taratura aperta su mobile: `tarDim.mjs`.
+- **Unitarie:** `npm test` (233 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'onda nel laboratorio: `labwave.mjs` (anche con `reduce`). Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` vanno in `scripts/verify/perf-ultima.json`, con data e dispositivo, fps, lavoro per fotogramma senza vsync e byte della prima visita, che la Taratura legge alla build: **prima del deploy rifare build, `perf.mjs 1440 900 2 1 <porta> salva` e di nuovo build**, così le date coincidono). Scena dietro la Taratura aperta su mobile: `tarDim.mjs`.
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
 - **Chrome di prova:** chiuderli sempre a fine verifica (`pkill -f "coulomb-verify/chrome-cdp-"`). Uno rimasto aperto blocca lo script successivo sulla stessa porta e, con swiftshader, consuma molta CPU/GPU.
 - **Non verificabile qui:** mano vera, Safari (niente automazione: prove a mano, DESIGN.md §7 "Verifica su Safari"), telefoni veri.
 
-## Stato e prossimi passi (al 2026-11-26)
+## Stato e prossimi passi (al 2026-11-27)
 
 ### Fatto (commit)
 - Fasi A–D e fase E tranne il deploy (fino a `cac59d3`): intro, capitoli 01–05, laboratorio, hand tracking con calibrazione e scelta della webcam, epilogo, accessibilità, prestazioni.
@@ -107,6 +108,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - **Fase 4, testi e pulizia** (commit di questa sessione): nota «luce rallentata di circa 4 × 10⁸ volte» durante l'onda del cap. 03 (`ui/slowLight.ts`, fattore da `LOOK.wave`, senza regione live); i due testi approvati sulle forze istantanee («Più dettagli» del laboratorio, epilogo) e una riga sull'onda nell'epilogo; frecce nascoste dietro l'altra sferetta (`arrowLayer.ts`); lookdev con `FieldFlow` (via `lookFlow.ts`), senza frecce di punti, interruttore della sferetta opaca e preset «come il sito oggi»; via `staggerReveal` e `initProgressBar` (mai usate).
   - **Taratura dello strumento** (commit di questa sessione): sezione dopo l'epilogo con cinque voci `<details>` (testi approvati in `.verifiche/taratura-testi.md`); valori calcolati (`taraturaText.ts`) o letti alla build (`vite.taratura.ts`); `inducedForceFraction` in `physics/induction.ts` (ΔF/F ≈ 2(R/r)³(|q₂/q₁| + |q₁/q₂|)); rimandi «→ come funziona» alla fine dei capitoli; `formatSci` con spazi che non vanno a capo; riga sull'onda dell'epilogo accorciata (testo dell'utente); `perf.mjs … salva` → `scripts/verify/perf-ultima.json`; `wave03.mjs` aspetta che il salto iniziale sia finito.
   - **Taratura: numeri misurati e ritocchi** (commit di questa sessione): `perf.mjs … salva` misura anche il lavoro per fotogramma senza vsync (secondo Chrome con `--disable-gpu-vsync --disable-frame-rate-limit`) e i byte scaricati alla prima visita (cache spenta, gzip dell'anteprima, solo i file caricati); mano = modello + motore in MB decimali; licenze accanto al nome; su mobile la Taratura attenua la scena a dim 0,96 (minimo misurato con `tarDim.mjs`); nell'epilogo la riga dei crediti è diventata il rimando «→ fonti e crediti».
+  - **Fase 3, onda nel laboratorio** (commit di questa sessione): `src/lab/wave.ts` (`LabWave`, puro e testato) tiene le storie campionate delle due cariche in tempo mostrato (anche c′ è in tempo mostrato: β uguale nei due tempi), c′ efficace e le forze dal campo ritardato; **anche la dinamica del moto libero usa le forze ritardate** (`stepFree` con una funzione di forza, Verlet in tempo mostrato, a = F/(m·50²)); trascinamento = `chase` (v ≤ 0,8·c′, a ≤ 1,5 m/s²); slider r e Ripristina = `planMove` (Hermite da (x, v) a (x′, 0), ≥ 1,05 s, allungato per restare sotto 0,8·c′); troppo veloce: c′ efficace sale in scala logaritmica (τ 0,3 s) verso 1000·c′, sopra 500·c′ linee e forze istantanee, torna giù solo quando la storia veloce è uscita dalla scena; la scena riceve storie, orologio, c′ e forze con `setLabWave` (forze = quelle della dinamica); nota «luce rallentata» con il c′ del laboratorio (spenta durante la dissolvenza); nel pannello «In transito: F₁ = …, F₂ = ….» (anche nel cap. 03); FieldFlow in Sezione traccia i semi della densità ×2,5; testi di «Più dettagli», epilogo, Taratura aggiornati; `scripts/verify/labwave.mjs`; `lib.mjs` con un limite di 60 s per le chiamate CDP.
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -118,7 +120,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Frecce**: dalla superficie; opache, fuori dal bloom, nel colore di `theme.ts`, senza bordo; su mobile attenuate con la scena. Nessuna parte sopra un conduttore (minimo 0,16 unità, punta proporzionale sotto).
 - **Sferetta opaca** (0,985 R, solo profondità) su desktop e mobile; niente punto al centro. Su mobile metallo 35%, luce del metallo 0,6, punti ×2,2. Ritocchi dell'aspetto: solo proposti e provati nel lookdev, decide l'utente.
 - **Titolo del cap. 01 su mobile**: spazio sopra il titolo, a metà banda la sferetta tutta scoperta; l'ultima riga sotto la barra delle letture va bene.
-- **Fase 3 (onda nel laboratorio) dopo il deploy.** Prima del deploy: particelle solo sui tratti inquadrati e fase 4 (fatte), poi i prossimi passi qui sotto. `LOOK.wave.lab` (35 cm/s, 1,05 s, 0,8·c′) resta in `look.ts` per la fase 3: oggi il sito non lo usa.
+- **Fase 3 (onda nel laboratorio) prima del deploy** (decisione nuova): fatta. Moto libero con forze ritardate anche nella dinamica; in transito F₁ + F₂ ≠ 0 (quantità di moto nel campo, nota nel pannello); sopra 0,8·c′ la dinamica torna con continuità a quella istantanea.
 - **Particelle solo sui tratti inquadrati**, margine 10%: stesse linee, stesso budget, stessa velocità fisica; con riduci movimento cambia solo la densità.
 - **Campo di una carica isolata uguale in tutte le direzioni**: i primi semi accesi simmetrici rispetto all'asse e alla verticale, in tutti i capitoli; niente yaw nel cap. 01; copie 3D sfasate per gruppo (angolo aureo, seme fisso).
 - **Sferetta senza depth test sui suoi punti** (metà posteriore nascosta nel vertex shader); campo e polvere nascosti dalla sfera come prima.
@@ -128,20 +130,14 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Numeri in notazione scientifica**: mai a capo (spazi che non vanno a capo dentro `formatSci`).
 
 ### Prossimi passi, in ordine
-1. **Prove a mano** (l'utente):
+1. **Laboratorio: cariche libere senza pareti, contatto** (blocco B della richiesta del 2026-11-27): niente pareti nel moto libero; cariche fuori dall'inquadratura → simulazione ferma, messaggio, Ripristina in evidenza; a r = r_min le sferette si dividono la carica (src/physics, con test).
+2. **Firma in fondo, niente lineette** (blocco C).
+3. **Carattere: Inter** al posto di Newsreader (blocco D, commit a parte, per ultimo; fermarsi dopo: l'utente decide guardando le schermate).
+4. **Prove a mano** (l'utente):
    - **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
    - **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
-2. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
-
-### Dopo il deploy
-1. **Fase 3, onda nel laboratorio** (rimandata dall'utente a dopo il deploy; progetto com'era scritto, da riprendere così) (la fisica c'è già). Da fare, come progettato:
-   - **Scena**: stato `waveFollow` (0/1) accanto a `waveC`; nel laboratorio la scena registra a ogni frame un campione (t, x, v) per carica (velocità vere passate dal laboratorio, campi facoltativi come f1/f2) e usa la storia campionata per linee e forze; onda attiva finché l'ultimo movimento è a meno di `waveReach()/c′`.
-   - **Laboratorio** (`lab.ts`): trascinamento = la carica insegue il puntatore con v ≤ 0,8·c′ (e un limite di accelerazione, così la velocità resta continua); slider r e Ripristina = spostamenti smoothstep di 1,05 s (più lunghi se servono per restare sotto 0,8·c′); moto libero: velocità mostrata = v/50 (rallentamento). Se v ≥ 0,8·c′: "dissolvenza" portando c′ efficace verso un valore grande (le linee tornano con continuità al campo istantaneo), nota nel pannello; quando rallenta, di nuovo 35 cm/s.
-   - **Pannello**: se |F₁ + F₂| > 0,1% di |F|, nella nota "In transito: F₁ = …, F₂ = …. La quantità di moto mancante è nel campo."
-   - **«Più dettagli»** del laboratorio: aggiungere "La forza non arriva subito: aspetta che la raggiunga il fronte."
-   - **FieldFlow**: durante l'onda in vista Sezione il filtro dei semi deve usare la densità ×2,5 (oggi traccia solo i semi del 3D).
-   - Da decidere con l'utente: la dinamica del moto libero usa ancora Coulomb istantaneo (frecce e pannello invece le forze ritardate).
-   - Verifiche: test per i pezzi puri, regressione alle tre dimensioni, `labviews.mjs`, `cursor.mjs`, uno script tipo `wave03.mjs` per il laboratorio.
+5. **Deploy** (DESIGN.md §7 "Deploy"): **fermarsi prima e chiedere** host e dominio all'utente. Ogni passo che pubblica qualcosa va confermato.
+6. **Traduzione in inglese**, per ultima: selettore IT · EN nell'intro e nella fascia in alto, italiano di partenza, scelta ricordata, `?lang=en`. Prima si raccolgono tutti i testi in un unico file, poi la traduzione.
 
 ### Da valutare (osservati, non chiesti)
 - Mobile, cap. 01, primo blocco: a metà banda l'ultima riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740): accettato dall'utente.

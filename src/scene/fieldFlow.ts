@@ -9,7 +9,7 @@ import {
   type FieldLineOptions,
   type MovingCharge,
   type PlaneField,
-  type Trajectory,
+  type History,
   type Vec3,
 } from '../physics';
 import { WINDOW_MARGIN, WINDOW_RATE, dampEdge, dvOf, stepV, uOf, windowFade, windowOf } from './flowWindow';
@@ -93,7 +93,7 @@ export function flowCount(cfg: FlowConfig): number {
 
 /** Onda in corso: storie delle due cariche, tempo attuale (s) e luce rallentata c′ (m/s). */
 export interface WaveInput {
-  trajs: readonly [Trajectory, Trajectory];
+  trajs: readonly [History, History];
   t: number;
   c: number;
 }
@@ -164,6 +164,8 @@ export class FieldFlow {
   private readonly slotSeed: Uint8Array;
   /** 1 = slot di un seme usato solo in vista sezione (nessuna copia attorno all'asse). */
   private readonly sectionOnly: Uint8Array;
+  /** Vista Sezione dell'ultimo frame (0–1): durante l'onda decide quanti semi tracciare. */
+  private flowSection = 0;
   /** 1 = prima copia del seme: in vista sezione si richiude sul piano e resta accesa. */
   private readonly firstCopy: Uint8Array;
   /** Visibilità di ogni slot nell'ultimo advance() (per i test). */
@@ -293,8 +295,10 @@ export class FieldFlow {
         const r = Math.hypot(buf[3]!, buf[4]!, buf[5]!);
         return [Math.log10(Math.max(1, e)), e > 0 ? Math.min(1, r / e) : 0];
       };
-      // Solo i semi visibili in 3D (gli altri resterebbero spenti): ~14 linee invece di 128.
-      const seedFilter = (c: number, k: number) => this.rank[k]! < Math.ceil(this.lineTarget[c]! / 4);
+      // Solo i semi accesi (gli altri resterebbero spenti): ~14 linee invece di 128 in 3D;
+      // in vista Sezione (laboratorio) quelli della densità ×SECTION_DENSITY.
+      const density = 1 + (SECTION_DENSITY - 1) * this.flowSection;
+      const seedFilter = (c: number, k: number) => this.rank[k]! < Math.ceil((this.lineTarget[c]! * density) / 4);
       this.rebuild(charges, { field, seedFilter }, sample);
       return;
     }
@@ -463,6 +467,7 @@ export class FieldFlow {
     const pingR = pingPhase * PING_PERIOD * PING_SPEED - 0.4;
     const pingGain = f.ping * (1 - pingPhase);
     const sec = Math.min(1, Math.max(0, f.section));
+    this.flowSection = sec;
     // In sezione più linee nel piano, con lo stesso fattore per tutte le cariche.
     const density = 1 + (SECTION_DENSITY - 1) * sec;
     if (this.lastVis.length !== this.slots) this.lastVis = new Float32Array(this.slots);
