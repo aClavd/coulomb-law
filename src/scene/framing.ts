@@ -234,7 +234,10 @@ export interface Composition {
  * camera non zooma (si vede che si avvicinano), se si allontanano si allarga.
  * La seconda carica entra con continuità (q2Visible), così la camera non salta.
  */
-export function composition(s: SceneState, gather = 1): Composition {
+export function composition(state: SceneState, gather = 1): Composition {
+  // Oltre frameBox (laboratorio: il banco) le cariche non spostano più la camera.
+  const box = state.frameBox ?? Infinity;
+  const s = { ...state, x1: Math.max(-box, Math.min(box, state.x1)), x2: Math.max(-box, Math.min(box, state.x2)) };
   const [ra, rb] = chargeRadii(s);
   const r1 = ra;
   const v = Math.min(1, Math.max(0, s.q2Visible));

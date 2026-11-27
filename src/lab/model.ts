@@ -1,4 +1,4 @@
-import { K, fromMicroCoulomb } from '../physics';
+import { K, contact, fromMicroCoulomb } from '../physics';
 
 /**
  * Modello del laboratorio (capitolo 04). Modulo puro: niente DOM né Three.js.
@@ -20,7 +20,7 @@ export interface LabState {
 export const LAB = {
   /** Limite delle cariche (µC). */
   qMax: 5,
-  /** Metà della regione utile sull'asse (m): le cariche rimbalzano qui. */
+  /** Metà del banco sull'asse (m): fin qui si trascinano le cariche. Nel moto libero non ci sono pareti. */
   xMax: 0.25,
   /** Distanza minima tra i centri (m): sotto, le sfere disegnate si toccano. */
   rMin: 0.04,
@@ -31,11 +31,9 @@ export const LAB = {
   slowdown: 50,
   /** Passo d'integrazione massimo (s di tempo simulato). */
   maxSubstep: 5e-5,
-  /** Coefficiente di restituzione sulle pareti. */
-  restitution: 0.85,
 } as const;
 
-/** Pareti: tratto dell'asse (m) in cui possono stare i centri delle cariche. */
+/** Banco: tratto dell'asse (m) in cui si possono trascinare i centri delle cariche. */
 export interface Walls {
   min: number;
   max: number;
@@ -67,6 +65,7 @@ export function setDistance(s: LabState, r: number): LabState {
   return { ...s, x1: mid - half, x2: mid + half, v1: 0, v2: 0 };
 }
 
+/** 'contact': le sferette si sono appena toccate e si sono divise la carica. */
 export type FreeEvent = 'contact' | null;
 
 /**
@@ -90,23 +89,39 @@ export const coulombForceFn = (s: Pick<LabState, 'q1' | 'q2'>): ForceFn => {
 const SHOWN_SUBSTEP = LAB.maxSubstep * LAB.slowdown;
 
 /**
+ * Contatto (r = r_min): le sferette, conduttrici e uguali, si dividono la
+ * carica a metà e l'urto è anelastico (physics/contact.ts). Una carica guidata
+ * (`hold`: trascinata o spostata dallo slider) fa da parete: l'altra si ferma.
+ * È un cambio di valore: niente onda, cambio immediato.
+ */
+export function touch(s: LabState, hold: 0 | 1 | 2 = 0): LabState {
+  const c = contact(s.q1, s.q2, LAB.mass, s.v1, LAB.mass, s.v2);
+  const q = Math.round(c.q1 * 1e9) / 1e9;
+  const v = hold ? 0 : c.v;
+  const mid = hold === 1 ? s.x1 + LAB.rMin / 2 : hold === 2 ? s.x2 - LAB.rMin / 2 : (s.x1 + s.x2) / 2;
+  return {
+    ...s,
+    q1: q,
+    q2: q,
+    x1: mid - LAB.rMin / 2,
+    x2: mid + LAB.rMin / 2,
+    v1: hold === 1 ? s.v1 : v,
+    v2: hold === 2 ? s.v2 : v,
+  };
+}
+
+/**
  * Moto libero per `dtShown` secondi di tempo mostrato a partire da `t0`.
  * Il moto vero è rallentato di LAB.slowdown: in tempo mostrato
  * a = F / (m · slowdown²), e le velocità sono quelle che si vedono.
  * `hold` tiene ferma una carica (quella guidata da trascinamento o slider):
  * la sua posizione resta quella di `s` per tutto il passo.
  * Velocity Verlet con le forze di `forces`, che possono dipendere dal tempo
- * (campo con il ritardo). Se due cariche di segno opposto arrivano a contatto
- * il moto si ferma: il modello a cariche puntiformi lì smette di valere.
+ * (campo con il ritardo). Niente pareti: due cariche che si respingono volano
+ * via. A r = r_min le sferette si toccano (touch) e il passo finisce lì: dal
+ * frame dopo agiscono le forze delle cariche nuove.
  */
-export function stepFree(
-  s: LabState,
-  dtShown: number,
-  forces: ForceFn,
-  t0 = 0,
-  hold: 0 | 1 | 2 = 0,
-  walls: Walls = DEFAULT_WALLS,
-): { state: LabState; event: FreeEvent } {
+export function stepFree(s: LabState, dtShown: number, forces: ForceFn, t0 = 0, hold: 0 | 1 | 2 = 0): { state: LabState; event: FreeEvent } {
   const total = Math.min(dtShown, 1 / 30);
   const n = Math.max(1, Math.ceil(total / SHOWN_SUBSTEP));
   const h = total / n;
@@ -119,25 +134,12 @@ export function stepFree(
     const t = t0 + (k + 1) * h;
     if (hold !== 1) x1 += v1 * h + 0.5 * f1 * inv * h * h;
     if (hold !== 2) x2 += v2 * h + 0.5 * f2 * inv * h * h;
+    if (x2 - x1 <= LAB.rMin) return { state: touch({ ...s, x1, x2, v1, v2 }, hold), event: 'contact' };
     const [g1, g2] = forces(x1, x2, t);
     if (hold !== 1) v1 += 0.5 * (f1 + g1) * inv * h;
     if (hold !== 2) v2 += 0.5 * (f2 + g2) * inv * h;
     f1 = g1;
     f2 = g2;
-    // Pareti.
-    if (x1 < walls.min) [x1, v1] = [walls.min, Math.abs(v1) * LAB.restitution];
-    if (x1 > walls.max) [x1, v1] = [walls.max, -Math.abs(v1) * LAB.restitution];
-    if (x2 < walls.min) [x2, v2] = [walls.min, Math.abs(v2) * LAB.restitution];
-    if (x2 > walls.max) [x2, v2] = [walls.max, -Math.abs(v2) * LAB.restitution];
-    if (x2 - x1 <= LAB.rMin) {
-      const mid = hold === 1 ? x1 + LAB.rMin / 2 : hold === 2 ? x2 - LAB.rMin / 2 : (x1 + x2) / 2;
-      if (s.q1 * s.q2 < 0) {
-        return { state: { ...s, x1: mid - LAB.rMin / 2, x2: mid + LAB.rMin / 2, v1: 0, v2: 0 }, event: 'contact' };
-      }
-      // Stesso segno: a questa distanza si respingono fortissimo; urto elastico per sicurezza.
-      [x1, x2] = [mid - LAB.rMin / 2, mid + LAB.rMin / 2];
-      [v1, v2] = [Math.min(v1, v2), Math.max(v1, v2)];
-    }
   }
   return { state: { ...s, x1, x2, v1: hold === 1 ? s.v1 : v1, v2: hold === 2 ? s.v2 : v2 }, event: null };
 }

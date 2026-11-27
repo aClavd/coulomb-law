@@ -1,4 +1,4 @@
-import { toCm } from '../physics';
+import { formatFixed, toCm } from '../physics';
 import { MEDIA, ScrollTrigger } from '../motion/motion';
 import { chapterLabel, howLink } from '../chapters/common';
 import { INITIAL_STATE, type SceneState } from '../scene/state';
@@ -16,6 +16,7 @@ import {
   planMove,
   setDistance,
   stepFree,
+  touch,
   type ForceFn,
   type LabState,
   type PlannedMove,
@@ -60,6 +61,8 @@ const toScene = (s: LabState, cam: { yaw: number; pitch: number }, view: View = 
   // capitoli, quindi cariche più grandi. Si allarga se le cariche si allontanano.
   frameRef: 0.16,
   pairMax: 0.6,
+  // La camera segue le cariche solo sul banco: nel moto libero possono uscire dalla vista.
+  frameBox: LAB.xMax,
   camYaw: cam.yaw,
   camPitch: cam.pitch,
   section: view === 'section' ? 1 : 0,
@@ -151,6 +154,11 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   let waveOn = false;
   let fast = false;
   let forcesNow: [number, number] = [0, 0];
+  /** Sferette a contatto: la carica si divide una volta sola, finché non si separano di nuovo. */
+  let touching = false;
+  const resetBtn = $('reset');
+  /** Fuori dal banco (cariche volate via): Ripristina e slider r le rimettono a posto subito. */
+  const offBench = () => Math.abs(state.x1) > LAB.xMax + 1e-9 || Math.abs(state.x2) > LAB.xMax + 1e-9;
 
   /** Forze per la dinamica: dal campo con il ritardo; con riduci movimento Coulomb istantaneo. */
   const forceFn = (): ForceFn => (reducedMQ.matches ? coulombForceFn(state) : (x1, x2, t) => wave.forces(state.q1, state.q2, x1, x2, t));
@@ -183,10 +191,14 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
 
   /** Porta le cariche in x1, x2: subito con riduci movimento, altrimenti con uno spostamento (onda). */
   const moveTo = (x1: number, x2: number) => {
-    if (reducedMQ.matches) {
+    if (reducedMQ.matches || offBench()) {
+      // Da lontano (fuori dalla vista) niente viaggio di ritorno: subito, e la storia riparte.
       state = { ...state, x1, x2, v1: 0, v2: 0 };
       plans[0] = plans[1] = null;
+      wave.reset(clock, x1, x2);
+      waveOn = false;
       push();
+      loop();
       return;
     }
     plans[0] = Math.abs(x1 - state.x1) > 1e-9 || state.v1 ? planMove(state.x1, state.v1, x1, clock, WAVE.duration, V_MAX) : null;
@@ -244,7 +256,8 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
   };
   freeBtn.addEventListener('click', () => setFree(!free));
 
-  $('reset').addEventListener('click', () => {
+  resetBtn.addEventListener('click', () => {
+    resetBtn.classList.remove('is-suggested');
     setFree(false);
     state = { ...state, q1: LAB_DEFAULT.q1, q2: LAB_DEFAULT.q2 };
     moveTo(LAB_DEFAULT.x1, LAB_DEFAULT.x2);
@@ -282,15 +295,27 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     }
     const driven = (dragged ? 1 : 0) + plans.filter(Boolean).length;
     if (free && driven < 2 && state.q1 !== 0 && state.q2 !== 0) {
+      const before = state;
       const { state: next, event } = stepFree(state, dt, forceFn(), clock - dt, hold);
       state = next;
-      if (event === 'contact') {
-        setFree(false);
-        say('Le sferette sono arrivate a 4 cm: a questa distanza non sono più piccole rispetto a r, e la legge per cariche puntiformi non basta più. Premi Ripristina.');
-      }
+      if (event === 'contact' && !touching) touched(before);
     } else if (!free) {
       if (dragged !== 1 && !plans[0]) state = { ...state, v1: 0 };
       if (dragged !== 2 && !plans[1]) state = { ...state, v2: 0 };
+    }
+    // Contatto anche trascinando o con lo slider r a 4 cm (nel moto libero lo trova stepFree).
+    const r = state.x2 - state.x1;
+    if (!touching && r <= LAB.rMin + 1e-9) {
+      const before = state;
+      state = touch(state, hold);
+      plans[0] = plans[1] = null;
+      touched(before);
+    } else if (touching && r > LAB.rMin + 5e-4) touching = false;
+    // Volate via: tutte e due fuori dalla vista, la simulazione si ferma (nel vuoto niente le fermerebbe).
+    if (free && outOfView(1) && outOfView(2)) {
+      setFree(false);
+      say('Le cariche si sono allontanate fuori dalla vista: nel vuoto niente le ferma, e andrebbero avanti per sempre. Premi Ripristina.');
+      resetBtn.classList.add('is-suggested');
     }
     // Storia per l'onda.
     if (reduced) {
@@ -307,6 +332,29 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     push();
     // Si continua finché qualcosa si muove o un'onda è ancora in viaggio.
     return free || dragged !== 0 || plans.some(Boolean) || waveOn || wave.c > WAVE.c * 1.0001;
+  };
+
+  /** Messaggio del contatto: la carica si è divisa (cambio di valore immediato, niente onda). */
+  const touched = (before: LabState) => {
+    touching = true;
+    // Cambio di valore: niente onda (violerebbe Gauss) né radiazione dell'urto. Il campo è subito
+    // quello delle cariche nuove: la storia riparte da qui, ferme dove sono.
+    wave.reset(clock, state.x1, state.x2);
+    const uC = (q: number) => `${formatFixed(q, Math.abs(q * 10 - Math.round(q * 10)) > 1e-6 ? 2 : 1, true)}\u00a0µC`;
+    say(
+      before.q1 === before.q2
+        ? 'Le sferette si sono toccate: avevano già la stessa carica.'
+        : state.q1 === 0
+          ? 'Le sferette si sono toccate e si sono divise la carica: ora sono tutte e due scariche.'
+          : `Le sferette si sono toccate e si sono divise la carica: ora q₁ = q₂ = ${uC(state.q1)}.`,
+    );
+  };
+
+  /** Carica fuori dalla vista, con 40 px di margine oltre il bordo della finestra. */
+  const outOfView = (which: 1 | 2) => {
+    const p = scene.screenOf(which);
+    const m = 40 + p.radius;
+    return p.x < -m || p.x > window.innerWidth + m || p.y < -m || p.y > window.innerHeight + m;
   };
 
   let raf = 0;

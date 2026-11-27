@@ -38,6 +38,12 @@ export interface SceneState {
   /** Larghezza massima della coppia, in frazione della larghezza della finestra. */
   pairMax: number;
   /**
+   * Inquadratura: le cariche contano solo fin qui sull'asse (|x| ≤ frameBox, m).
+   * Nel laboratorio è il banco: oltre, la camera non le segue e possono uscire
+   * dalla vista (moto libero). Nei capitoli è grande (nessun limite).
+   */
+  frameBox: number;
+  /**
    * Onda del campo (m/s, luce rallentata c′; 0 = niente onda). Nei passaggi verso
    * un blocco con waveC > 0 le posizioni non seguono lo scroll: saltano subito
    * alla destinazione (stateAt) e la scena le raggiunge con uno spostamento a
@@ -70,6 +76,7 @@ export const INITIAL_STATE: SceneState = {
   // Titolo e capitolo 01: carica sola, inquadrata grande (24% della larghezza).
   frameRef: 0,
   pairMax: pairMaxForSingle(0.24),
+  frameBox: 10,
   waveC: 0,
 };
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { LAB, LAB_DEFAULT, chase, clampCharge, coulombForceFn, distanceOf, moveAt, moveCharge, planMove, setDistance, stepFree, type LabState } from './model';
+import { LAB, LAB_DEFAULT, chase, touch, clampCharge, coulombForceFn, distanceOf, moveAt, moveCharge, planMove, setDistance, stepFree, type LabState } from './model';
 
-const step = (s: LabState, dt: number, hold: 0 | 1 | 2 = 0, w = undefined as typeof walls | undefined) => stepFree(s, dt, coulombForceFn(s), 0, hold, w);
+const step = (s: LabState, dt: number, hold: 0 | 1 | 2 = 0) => stepFree(s, dt, coulombForceFn(s), 0, hold);
 
 const walls = { min: -0.12, max: 0.1 };
 
@@ -39,13 +39,49 @@ describe('laboratorio: moto libero', () => {
     expect(s.v2).toBeGreaterThan(0);
     expect(LAB.mass * s.v1 + LAB.mass * s.v2).toBeCloseTo(0, 9);
   });
-  it('segni opposti: si avvicinano fino al contatto e il moto si ferma', () => {
+  it('+2 e −2: si toccano a r_min, si dividono la carica (scariche) e restano ferme', () => {
     let s = { ...LAB_DEFAULT };
     let event = null;
     for (let i = 0; i < 600 && !event; i++) ({ state: s, event } = step(s, 1 / 60));
     expect(event).toBe('contact');
-    expect(distanceOf(s)).toBeCloseTo(LAB.rMin, 9);
-    expect(s.v1).toBe(0);
+    expect(distanceOf(s)).toBeCloseTo(LAB.rMin, 12);
+    expect([s.q1, s.q2]).toEqual([0, 0]);
+    expect(s.v1).toBeCloseTo(0, 12);
+    expect(s.v2).toBeCloseTo(0, 12);
+    const later = step(s, 1 / 60).state;
+    expect(later.x1).toBeCloseTo(s.x1, 12);
+  });
+  it('+3 e −1: al contatto diventano +1 e +1 e si respingono', () => {
+    let s = { ...LAB_DEFAULT, q1: 3, q2: -1 };
+    let event = null;
+    for (let i = 0; i < 600 && !event; i++) ({ state: s, event } = step(s, 1 / 60));
+    expect(event).toBe('contact');
+    expect([s.q1, s.q2]).toEqual([1, 1]);
+    for (let i = 0; i < 30; i++) s = step(s, 1 / 60).state;
+    expect(distanceOf(s)).toBeGreaterThan(LAB.rMin + 0.01);
+    expect(s.v1).toBeLessThan(0);
+    expect(s.v2).toBeGreaterThan(0);
+  });
+  it('contatto: carica totale e quantità di moto conservate nell\'urto', () => {
+    const before = { ...LAB_DEFAULT, q1: 2.1, q2: -1, x1: -0.02, x2: 0.02, v1: 0.2, v2: -0.05 };
+    const after = touch(before);
+    expect(after.q1 + after.q2).toBeCloseTo(before.q1 + before.q2, 9);
+    expect(after.q1).toBeCloseTo(0.55, 9);
+    expect(LAB.mass * (after.v1 + after.v2)).toBeCloseTo(LAB.mass * (before.v1 + before.v2), 12);
+    expect(after.v1).toBe(after.v2);
+  });
+  it('contatto con una carica guidata (trascinata): l\'altra si ferma, quella guidata resta dov\'è', () => {
+    const t = touch({ ...LAB_DEFAULT, q1: 3, q2: -1, x1: -0.02, x2: 0.019, v1: 0.1, v2: -0.1 }, 1);
+    expect(t.x1).toBe(-0.02);
+    expect(t.x2).toBeCloseTo(0.02, 12);
+    expect(t.v2).toBe(0);
+  });
+  it('niente pareti: due cariche che si respingono volano via oltre il banco', () => {
+    let s = { ...LAB_DEFAULT, q1: 5, q2: 5, x1: -0.02, x2: 0.02 };
+    for (let i = 0; i < 600; i++) s = step(s, 1 / 60).state;
+    expect(s.x1).toBeLessThan(-LAB.xMax);
+    expect(s.x2).toBeGreaterThan(LAB.xMax);
+    expect(s.v2).toBeGreaterThan(0);
   });
   it('una carica tenuta ferma non si muove', () => {
     let s = { ...LAB_DEFAULT, q2: 3 };
@@ -53,15 +89,9 @@ describe('laboratorio: moto libero', () => {
     expect(s.x1).toBe(LAB_DEFAULT.x1);
     expect(s.x2).toBeGreaterThan(LAB_DEFAULT.x2);
   });
-  it('rimbalzo sulle pareti', () => {
-    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.24, v2: 1 };
-    s = step(s, 1 / 30).state;
-    expect(s.x2).toBeLessThanOrEqual(LAB.xMax);
-    expect(s.v2).toBeLessThan(0);
-  });
 });
 
-describe('laboratorio: pareti dallo spazio libero', () => {
+describe('laboratorio: banco dallo spazio libero', () => {
   it('il trascinamento si ferma alle pareti date', () => {
     expect(moveCharge(LAB_DEFAULT, 2, 0.5, walls).x2).toBe(0.1);
     expect(moveCharge(LAB_DEFAULT, 1, -0.5, walls).x1).toBe(-0.12);
@@ -70,12 +100,6 @@ describe('laboratorio: pareti dallo spazio libero', () => {
     const out = { ...LAB_DEFAULT, x2: 0.2 };
     expect(moveCharge(out, 2, 0.3, walls).x2).toBe(0.2);
     expect(moveCharge(out, 2, 0.05, walls).x2).toBe(0.05);
-  });
-  it('nel moto libero si rimbalza sulle pareti date', () => {
-    let s = { ...LAB_DEFAULT, q1: 0, q2: 0, x2: 0.09, v2: 1 };
-    s = step(s, 1 / 30, 0, walls).state;
-    expect(s.x2).toBeLessThanOrEqual(walls.max);
-    expect(s.v2).toBeLessThan(0);
   });
 });
 

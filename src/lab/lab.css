@@ -132,6 +132,8 @@
 /* Nel laboratorio nessun testo sotto i 13 px. */
 .lab .chapter-label { font-size: 13px; }
 .lab-btn[aria-pressed='true'] { --br: var(--text); color: var(--text); }
+/* Ripristina in evidenza quando le cariche sono volate via (nessuna animazione). */
+.lab-btn.is-suggested { --br: var(--text); color: var(--text); }
 .lab-status {
   min-height: 2.8em;
   margin-top: 16px;

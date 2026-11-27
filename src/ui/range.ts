@@ -23,7 +23,8 @@ export const rangeMarkup = (attr: string, key: RangeKey, label: string, min: num
 /** Scrive il valore mostrato (µC o cm) accanto allo slider e quello parlato. */
 export function showRange(input: HTMLInputElement, output: HTMLElement, key: RangeKey, value: number): void {
   const { unit, short } = SPOKEN[key];
-  const text = formatFixed(value, 1, key !== 'r');
+  // Una carica divisa a metà al contatto può avere il centesimo (0,55 µC): allora due decimali.
+  const text = formatFixed(value, key !== 'r' && Math.abs(value * 10 - Math.round(value * 10)) > 1e-6 ? 2 : 1, key !== 'r');
   output.textContent = `${text} ${short}`;
   input.setAttribute('aria-valuetext', `${text.replace('−', 'meno ').replace('+', 'più ')} ${unit}`);
   if (key !== 'r') output.className = value > 0 ? 'pos' : value < 0 ? 'neg' : '';
