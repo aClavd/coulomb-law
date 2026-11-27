@@ -51,7 +51,7 @@ Regole:
 
 **Inter al posto di Newsreader** (decisione dell'utente, 2026-11-27). Il contrasto tra i due livelli resta: il testo proporzionale racconta, il monospace misura. Inter a parità di corpo è più largo e più scuro di Newsreader, quindi corpi e pesi sono scesi: titoli in Light (300) con spaziatura più stretta, lead in 350 invece di 400, paragrafi a 16 px invece di 17. L'asse `opsz` (`font-optical-sizing: auto`) dà ai titoli il disegno "display" di Inter. Le variabili delle formule restano in corsivo (corsivo di Inter).
 
-**Glifi.** Nei file di fontsource (sottoinsiemi latin, latin-ext, greek…) ci sono θ σ µ × · ′ − ¹ ² ³; non ci sono ₁ ₂ ⁻ ⁶ ⁸ ⁹ ∝ ≈ → ← ≥ ≤ √ ∞ (nessun sottoinsieme li dichiara nella `unicode-range`): oggi arrivano dal carattere di sistema, come con Newsreader (che non aveva nemmeno θ σ μ). Il ripiego per questi segni è da decidere con l'utente.
+**Glifi.** I file di fontsource non hanno pedici e apici (₁ ₂ ⁻ ⁶ ⁸ ⁹), ∝ ≈ → ≥ ≤ ∞ e, per Plex Mono, il greco. Li aggiungono sottoinsiemi presi dalle release ufficiali, caricati con `unicode-range` come parte delle stesse famiglie (`src/fonts/`, `scripts/fonts/make-subsets.py`): Inter 4.1 e IBM Plex Mono 2.5.0 per quello che hanno; Noto Sans Mono per ⁻ ⁺ e il greco del monospace (stessa larghezza di Plex); Noto Sans Math per ∝, che non ha nessuno dei due. Tutte OFL. Mai un carattere di sistema: lo controlla `glyphs.mjs`.
 
 Font self-hosted via `@fontsource-variable/inter` e `@fontsource/ibm-plex-mono` (niente richieste a Google, `font-display: swap`). Variabile CSS del testo: `--sans`.
 

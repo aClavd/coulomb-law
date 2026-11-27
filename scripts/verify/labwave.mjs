@@ -32,12 +32,16 @@ const frame = () => b.ev(`new Promise(r=>requestAnimationFrame(()=>requestAnimat
 const V_MAX = 0.8 * 0.35;
 let problems = 0;
 const check = (ok, label) => { if (!ok) problems++; console.log(`${ok ? 'ok ' : 'NO '} ${label}`); };
-/** Segue il laboratorio per `ms`: velocità massima, onda vista, nota, transito, messaggi. */
-const watch = async (ms, every = 50) => {
+/**
+ * Segue il laboratorio per `ms`: velocità massima, onda vista, nota, transito, messaggi. Con `until`
+ * continua finché la condizione sullo stato è vera (al massimo 20 s in più): con la macchina carica i
+ * fotogrammi rallentano e l'orologio del laboratorio va più piano del tempo vero.
+ */
+const watch = async (ms, until = null, every = 50) => {
   if (SHOTS) ms *= 5; // a DPR 2 la pagina va a pochi fotogrammi al secondo e l'orologio del laboratorio rallenta
   const t0 = Date.now();
   const out = { vMax: 0, wave: false, note: '', transit: '', status: new Set(), cMax: 0, sumMax: 0, lagMax: 0 };
-  while (Date.now() - t0 < ms) {
+  for (;;) {
     const s = await L();
     out.vMax = Math.max(out.vMax, Math.abs(s.v1), Math.abs(s.v2));
     out.wave ||= s.waveOn;
@@ -52,6 +56,8 @@ const watch = async (ms, every = 50) => {
     const p = await panel();
     if (p.startsWith('In transito')) out.transit = p;
     if (s.status) out.status.add(s.status);
+    const dt = Date.now() - t0;
+    if (dt >= ms && (!until || until(s) || dt >= ms + 20000)) break;
     await b.sleep(every);
   }
   return out;
@@ -69,6 +75,9 @@ const s0 = await L();
 check(!s0.waveOn && s0.samples === 2, `all'ingresso: niente onda, storia a riposo (${s0.samples} campioni)`);
 
 // 1. Trascinamento: carica 2 di 120 px a destra in un colpo solo.
+// La camera si assesta entrando nel laboratorio: si preme sulla carica solo quando è ferma e sopra
+// c'è la scena (non il pannello delle letture, dove la pressione selezionerebbe il testo).
+await b.waitFor(`(()=>{const a=__labDebug().c2;const p=window.__c2p;window.__c2p=a;return p&&Math.hypot(a[0]-p[0],a[1]-p[1])<0.5&&document.elementFromPoint(a[0],a[1])?.dataset.lab==='stage'})()`, 15000, 200);
 const d = JSON.parse(await b.ev('JSON.stringify(__labDebug())'));
 const [cx, cy] = d.c2;
 await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
@@ -97,7 +106,7 @@ await b.ev(`(()=>{const r=document.querySelector('[data-lab=r]'); r.value='30'; 
 if (SHOTS) {
   await b.ev(`document.querySelector('[data-lab=view-section]').click()`);
 }
-const w2 = await watch(2500);
+const w2 = await watch(2500, (s) => Math.abs(s.x2 - s.x1 - 0.3) < 1e-6);
 const s2 = await L();
 check(Math.abs(s2.x2 - s2.x1 - 0.3) < 1e-6, `slider r: arrivate a ${((s2.x2 - s2.x1) * 100).toFixed(2)} cm`);
 if (!RM) {
@@ -112,14 +121,14 @@ if (SHOTS) {
   await settle();
 }
 await b.ev(`document.querySelector('[data-lab=reset]').click()`);
-const w3 = await watch(1800);
+const w3 = await watch(1800, (s) => Math.abs(s.x1 + 0.08) < 1e-6 && Math.abs(s.x2 - 0.08) < 1e-6);
 const s3 = await L();
 check(Math.abs(s3.x1 + 0.08) < 1e-6 && Math.abs(s3.x2 - 0.08) < 1e-6 && s3.q1 === 2 && s3.q2 === -2, `Ripristina: ±2 µC a ±8 cm${RM ? '' : `, onda ${w3.wave ? 'sì' : 'NO'}`}`);
 await settle();
 
 // 4. Moto libero sotto 0,8·c′: +2 / −2 a 16 cm, si attirano.
 await b.ev(`document.querySelector('[data-lab=free]').click()`);
-const w4 = await watch(4000);
+const w4 = await watch(4000, (s) => s.q1 === 0 && Math.abs(s.v1) < 1e-9);
 const s4 = await L();
 if (RM) check(!w4.wave && w4.lagMax < 1e-9, `moto libero: forze istantanee (|F₁+F₂|/F max ${w4.sumMax.toExponential(1)}), niente onda`);
 else {
@@ -146,7 +155,7 @@ else {
   check([...w5.status].some((x) => x.startsWith('Troppo veloce')), 'messaggio «Troppo veloce…»');
   check(w5.cMax > 100 * 0.35, `c′ efficace fino a ${w5.cMax.toFixed(1)} m/s (dissolvenza verso l'istantaneo)`);
 }
-const away = [...w5.status].find((x) => x.startsWith('Le cariche si sono allontanate'));
+const away = [...w5.status].find((x) => x.startsWith('Le cariche sono uscite dalla vista'));
 const hint = await b.ev(`document.querySelector('[data-lab=reset]').classList.contains('is-suggested')`);
 check(!s5.free && !!away && hint, `volate via (x = ${s5.x1.toFixed(2)} / ${s5.x2.toFixed(2)} m): simulazione ferma, Ripristina in evidenza, «${away}»`);
 if (SHOTS) await shot(`lab-volate-via-${W}`);

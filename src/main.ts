@@ -2,6 +2,8 @@ import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/inter/opsz-italic.css';
 import '@fontsource/ibm-plex-mono/400.css';
 import '@fontsource/ibm-plex-mono/500.css';
+// Glifi che i file di fontsource non hanno (pedici, apici, ∝, ≈…): scripts/fonts/make-subsets.py.
+import './fonts/extra.css';
 import './style.css';
 import './ui/ui.css';
 import './chapters/chapters.css';

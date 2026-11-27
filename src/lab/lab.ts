@@ -314,7 +314,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     // Volate via: tutte e due fuori dalla vista, la simulazione si ferma (nel vuoto niente le fermerebbe).
     if (free && outOfView(1) && outOfView(2)) {
       setFree(false);
-      say('Le cariche si sono allontanate fuori dalla vista: nel vuoto niente le ferma, e andrebbero avanti per sempre. Premi Ripristina.');
+      say('Le cariche sono uscite dalla vista: nel vuoto niente le ferma, e si allontanerebbero per sempre. Premi Ripristina.');
       resetBtn.classList.add('is-suggested');
     }
     // Storia per l'onda.

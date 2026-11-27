@@ -43,7 +43,7 @@ export interface TaraturaData {
   /** MB (stringhe in formato italiano): riconoscimento della mano = modello + motore. */
   weight: { hand: string; model: string; engine: string } | null;
   /** Licenze lette dai file. */
-  licenses: Record<'three' | 'gsap' | 'lenis' | 'mediapipe' | 'inter' | 'plexMono', string>;
+  licenses: Record<'three' | 'gsap' | 'lenis' | 'mediapipe' | 'inter' | 'plexMono' | 'noto', string>;
 }
 
 /** Nome della licenza dal testo del file (o dal campo "license"): se non si riconosce, la build si ferma. */
@@ -155,6 +155,8 @@ export function taratura(): Plugin {
           mediapipe: readLicense(root, '@mediapipe/tasks-vision'),
           inter: readLicense(root, '@fontsource-variable/inter'),
           plexMono: readLicense(root, '@fontsource/ibm-plex-mono'),
+          // Noto Sans Mono e Noto Sans Math: solo alcuni segni (src/fonts, scripts/fonts/make-subsets.py).
+          noto: licenseName(readFileSync(join(root, 'src/fonts/LICENSE-Noto.txt'), 'utf8'), 'src/fonts/LICENSE-Noto.txt'),
         },
       };
       return `export default ${JSON.stringify(data)};`;

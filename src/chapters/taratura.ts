@@ -36,7 +36,7 @@ const P = data.perf;
 const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
 const W = data.weight;
 const L = data.licenses;
-const fonts = L.inter === L.plexMono ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}`;
+const fonts = L.inter === L.plexMono && L.inter === L.noto ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}, Noto ${L.noto}`;
 /** Spazio che non va a capo tra numero e unità. */
 const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
 
@@ -54,7 +54,7 @@ export const taraturaMarkup = `
         <p id="tar-campo" class="tar-target" tabindex="-1"><strong>Campo e linee.</strong> Il campo è la somma dei campi delle due cariche. Le linee partono dalla superficie di una sferetta e vengono tracciate seguendo la direzione di E. La luce delle particelle cresce con il logaritmo di |E|, non con |E|: altrimenti, vicino alle cariche, sarebbe tutto bianco.</p>
         <p id="tar-sferette" class="tar-target" tabindex="-1"><strong>Le sferette.</strong> Conduttori di raggio ${u(v.radiusCm, 'cm')}: la carica sta solo in superficie, e dentro E = 0. Quando c'è l'altra carica, la carica sulla superficie si sposta (induzione). La calcoliamo al primo ordine: σ ∝ 1 + a·cos θ, con a = −3(q′/q)(R/r)².</p>
         <p id="tar-onda" class="tar-target" tabindex="-1"><strong>L'onda.</strong> Quando una carica si sposta, il campo lontano non lo sa subito. Calcoliamo il campo di Liénard–Wiechert dalla posizione ritardata: fuori dal fronte resta il campo vecchio, dentro c'è quello nuovo, e nel guscio in mezzo le linee si piegano. Quella piega è radiazione. La luce è rallentata di circa ${v.slowdown} volte nel capitolo 03 (c′ = ${u(v.cPrimeCm, 'cm/s')}) e di circa ${v.slowdownLab} volte nel laboratorio (c′ = ${u(v.cPrimeLabCm, 'cm/s')}), altrimenti il fronte attraverserebbe lo schermo in un miliardesimo di secondo.</p>
-        <p id="tar-semplificato" class="tar-target" tabindex="-1"><strong>Cosa è semplificato.</strong> Per la forza, le sferette contano come punti: la carica indotta aggiungerebbe circa ${v.induced10} a ${u('10', 'cm')} e ${v.induced20} a ${u('20', 'cm')}, ma alla distanza minima di ${u(v.rMinCm, 'cm')} sarebbe ${v.inducedMin} (è una stima). L'induzione si ferma al primo ordine. Nel laboratorio, se le cariche vanno più veloci di 0,8·c′, l'onda si dissolve e le forze tornano istantanee. Le frecce hanno lunghezza in scala logaritmica. Non ci sono gravità, aria né supporti.</p>
+        <p id="tar-semplificato" class="tar-target" tabindex="-1"><strong>Cosa è semplificato.</strong> Per la forza, le sferette contano come punti: la carica indotta aggiungerebbe circa ${v.induced10} a ${u('10', 'cm')} e ${v.induced20} a ${u('20', 'cm')}, ma alla distanza minima di ${u(v.rMinCm, 'cm')} sarebbe ${v.inducedMin} (è una stima). L'induzione si ferma al primo ordine. Al contatto l'urto tra le sferette è istantaneo e anelastico, e la radiazione che produrrebbe non è mostrata. Nel laboratorio, se le cariche vanno più veloci di 0,8·c′, l'onda si dissolve e le forze tornano istantanee. Le frecce hanno lunghezza in scala logaritmica. Non ci sono gravità, aria né supporti.</p>
       </details>
 
       <details class="tar-item" id="tar-numeri">
@@ -82,7 +82,7 @@ export const taraturaMarkup = `
           <li>C.-A. de Coulomb, <i>Premier mémoire sur l'électricité et le magnétisme</i>, Académie Royale des Sciences, 1785.</li>
           <li>E. M. Purcell, D. J. Morin, <i>Electricity and Magnetism</i>, 3ª ed., 2013: induzione, e la piega delle linee di una carica che si sposta.</li>
           <li>Costanti: CODATA 2018, con e = ${v.elementaryCharge}, esatta.</li>
-          <li>Caratteri: Inter e IBM Plex Mono (${fonts}).</li>
+          <li>Caratteri: Inter e IBM Plex Mono, con alcuni segni matematici da Noto Sans Mono e Noto Sans Math (${fonts}).</li>
           <li>Librerie: Three.js (${L.three}), GSAP (${L.gsap}), Lenis (${L.lenis}), MediaPipe Tasks Vision (${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
           <li id="tar-privacy" class="tar-target" tabindex="-1">Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.</li>
         </ul>
