@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatApprox, formatFixed, formatSci } from './physics';
+import { formatApprox, formatFixed, formatSci } from './src/physics';
 
 /**
  * Nessuna lineetta lunga (—) nel testo del sito: né nel markup, né nei testi
