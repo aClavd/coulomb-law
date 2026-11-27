@@ -19,7 +19,8 @@ export const NBSP = '\u00a0';
  */
 export function formatSci(value: number, unit = '', digits = 3): string {
   const suffix = unit ? `${NBSP}${unit}` : '';
-  if (!Number.isFinite(value)) return `—${suffix}`;
+  if (Number.isNaN(value)) return 'n.d.';
+  if (!Number.isFinite(value)) return `${value < 0 ? '−' : ''}∞${suffix}`;
   if (value === 0) return `0${suffix}`;
 
   const sign = value < 0 ? '−' : '';
@@ -51,7 +52,9 @@ export function formatFixed(value: number, decimals = 1, explicitSign = false): 
  *   formatApprox(2.14) → "2" · formatApprox(0.268) → "0,3" · formatApprox(33.5, true) → "30"
  */
 export function formatApprox(value: number, floor = false): string {
-  if (!Number.isFinite(value) || value === 0) return String(value === 0 ? 0 : '—');
+  if (value === 0) return '0';
+  if (Number.isNaN(value)) return 'n.d.';
+  if (!Number.isFinite(value)) return `${value < 0 ? '−' : ''}∞`;
   const exp = Math.floor(Math.log10(Math.abs(value)));
   const unit = 10 ** exp;
   const v = (floor ? Math.floor : Math.round)(value / unit) * unit;

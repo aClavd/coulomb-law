@@ -23,7 +23,8 @@ describe('formatSci', () => {
   });
 
   it('valori non finiti', () => {
-    expect(formatSci(Number.NaN, 'N')).toBe(nb('— N'));
+    expect(formatSci(Number.NaN, 'N')).toBe('n.d.');
+    expect(formatSci(Number.POSITIVE_INFINITY, 'N/C')).toBe(nb('∞ N/C'));
   });
 
   it('un numero non va mai a capo: spazi che non vanno a capo tra cifra, ×, 10 e unità', () => {

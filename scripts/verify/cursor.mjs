@@ -35,7 +35,7 @@ const CHECK = `(async()=>{
     valueOk = d.text;
     // ricalcolo indipendente di E nel punto con fieldAt e le cariche del pannello
     const dd=[...document.querySelectorAll('.readings dd')].map(x=>x.textContent);
-    const q=(t)=>t==='—'?null:parseFloat(t.replace('−','-').replace(',','.'))*1e-6;
+    const q=(t)=>t==='nessun valore'?null:parseFloat(t.replace('−','-').replace(',','.'))*1e-6;
     const r=parseFloat(dd[2].replace(',','.'))/100;
     const q1=q(dd[0]), q2=q(dd[1]);
     const ch=[{q:q1,pos:phys.vec(-r/2,0)}]; if(q2!=null) ch.push({q:q2,pos:phys.vec(r/2,0)});

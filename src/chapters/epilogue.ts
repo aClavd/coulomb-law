@@ -25,10 +25,10 @@ const summary: [string, string][] = [
 ];
 
 export const epilogueMarkup = `
-  <section class="chapter epilogue" id="epilogo" data-chapter="—" data-chapter-name="Epilogo" aria-labelledby="ep-title">
+  <section class="chapter epilogue" id="epilogo" data-chapter="" data-chapter-name="Epilogo" aria-labelledby="ep-title">
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ ...pair, camYaw: 24, camPitch: 16, dim: 0.15, frameRef: 0.2, pairMax: 0.45 })}' data-scene-mobile='{"dim":0.35}'>
-        ${chapterLabel('—', 'Epilogo')}
+        ${chapterLabel('', 'Epilogo')}
         <h2 id="ep-title" data-title-words>Quello che hai misurato</h2>
         <p class="lead">Due cariche si attirano o si respingono con una forza che dipende solo da quanto sono cariche e da quanto sono lontane.</p>
         <dl class="summary">
@@ -43,15 +43,12 @@ export const epilogueMarkup = `
         <p>Anche nel laboratorio la forza aspetta il fronte del campo: finché è in viaggio le due forze non sono uguali e opposte, e la quantità di moto che manca è nel campo.</p>
         <p>Il riconoscimento della mano gira nel tuo browser: nessuna immagine lascia il computer.</p>
         ${howLink('tar-fonti', '', 'fonti e crediti', 'Fonti e crediti')}
-        <div class="epilogue-actions">
-          <button type="button" class="btn-bracket" data-epilogue="top"><span class="br"></span>Torna all'inizio</button>
-        </div>
       </div>
     </div>
   </section>
 `;
 
-/** "Torna all'inizio": salto immediato in cima (niente lunga corsa attraverso i capitoli), focus sul titolo. */
+/** "Torna all'inizio" (in fondo alla pagina, dopo la Taratura): salto immediato in cima (niente lunga corsa attraverso i capitoli), focus sul titolo. */
 export function initEpilogue(root: HTMLElement): void {
   root.querySelector<HTMLButtonElement>('[data-epilogue="top"]')?.addEventListener('click', () => {
     scrollToTop();

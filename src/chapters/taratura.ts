@@ -8,7 +8,7 @@ import { taraturaValues } from './taraturaText';
  * Testi approvati in .verifiche/taratura-testi.md, riprodotti parola per
  * parola; i valori tra [parentesi quadre] sono calcolati dal codice
  * (taraturaText.ts) o letti da file al momento della build (vite.taratura.ts).
- * Cinque voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
+ * Quattro voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
  * laboratorio; nessuna animazione (si aprono di scatto, anche con riduci
  * movimento). Titolo e sottotitolo sono un blocco della scena (l'ultimo: il
  * suo stato vale fino in fondo alla pagina): lì la coppia dell'epilogo si
@@ -20,15 +20,17 @@ import { taraturaValues } from './taraturaText';
  */
 
 /**
- * Link al codice nella Firma: pronto ma spento finché il repository è
- * privato. Quando diventa pubblico basta mettere true (CLAUDE.md).
+ * Link al codice nella firma in fondo alla pagina: pronto ma spento finché il
+ * repository è privato. Quando diventa pubblico basta mettere true (CLAUDE.md).
+ * Firma e «Torna all'inizio» chiudono la pagina, dopo la Taratura.
  */
 export const CODE_LINK_PUBLIC = false;
 const CODE_URL = 'https://github.com/aClavd/coulomb-law';
 
 const v = taraturaValues();
-/** Valore letto alla build che manca (per esempio in sviluppo senza dist/): un trattino. */
-const or = (x: string | number | null | undefined) => (x === null || x === undefined ? '—' : String(x));
+/** Valore letto alla build che manca (per esempio in sviluppo senza dist/): «n.d.». */
+const ND = 'n.d.';
+const or = (x: string | number | null | undefined) => (x === null || x === undefined ? ND : String(x));
 const P = data.perf;
 /** MB decimali (10⁶ byte), come nel README della cartella mediapipe. */
 const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
@@ -39,7 +41,7 @@ const fonts = L.newsreader === L.plexMono ? L.newsreader : `Newsreader ${L.newsr
 const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
 
 export const taraturaMarkup = `
-  <section class="chapter taratura" id="taratura" data-chapter="—" data-chapter-name="Taratura" aria-labelledby="tar-title">
+  <section class="chapter taratura" id="taratura" data-chapter="" data-chapter-name="Taratura" aria-labelledby="tar-title">
     <div class="chapter-col">
       <div class="tar-head" data-scene='{"dim":0.75}' data-scene-mobile='{"dim":0.96}'>
         <h2 id="tar-title">Taratura dello strumento</h2>
@@ -61,8 +63,8 @@ export const taraturaMarkup = `
         <ul class="tar-list">
           <li>Particelle nella scena: ${v.pointsDesktop} su computer, ${v.pointsMobile} su telefono.</li>
           <li>Test automatici: ${or(data.tests)}.</li>
-          <li>Tempo per fotogramma: ${P ? `${u(String(P.fps), 'fotogrammi')} al secondo, con circa ${u(P.workMs.toFixed(1).replace('.', ','), 'ms')} di lavoro per fotogramma su ${P.device}` : '—'}.</li>
-          <li>Peso della pagina: circa ${P ? u(mb(P.firstVisitBytes), 'MB') : '—'} scaricati alla prima visita, più ${W ? u(W.hand, 'MB') : '—'} per il riconoscimento della mano (modello ${W ? u(W.model, 'MB') : '—'}, motore ${W ? u(W.engine, 'MB') : '—'}), che si scarica solo se accendi la webcam.</li>
+          <li>Tempo per fotogramma: ${P ? `${u(String(P.fps), 'fotogrammi')} al secondo, con circa ${u(P.workMs.toFixed(1).replace('.', ','), 'ms')} di lavoro per fotogramma su ${P.device}` : ND}.</li>
+          <li>Peso della pagina: circa ${P ? u(mb(P.firstVisitBytes), 'MB') : ND} scaricati alla prima visita, più ${W ? u(W.hand, 'MB') : ND} per il riconoscimento della mano (modello ${W ? u(W.model, 'MB') : ND}, motore ${W ? u(W.engine, 'MB') : ND}), che si scarica solo se accendi la webcam.</li>
         </ul>
       </details>
 
@@ -86,11 +88,10 @@ export const taraturaMarkup = `
         </ul>
       </details>
 
-      <details class="tar-item" id="tar-firma">
-        <summary>Firma</summary>
-        <p class="tar-sign mono">Progettato da aclavd · costruito con l'aiuto di Claude Code · <a href="https://github.com/aClavd">github.com/aClavd</a></p>
-        ${CODE_LINK_PUBLIC ? `<p class="tar-sign mono">codice: <a href="${CODE_URL}">github.com/aClavd/coulomb-law</a></p>` : ''}
-      </details>
+      <footer class="site-foot">
+        <p class="site-sign mono">Progettato da aclavd · <a href="https://github.com/aClavd">github.com/aClavd</a>${CODE_LINK_PUBLIC ? ` · codice: <a href="${CODE_URL}">github.com/aClavd/coulomb-law</a>` : ''}</p>
+        <button type="button" class="btn-bracket" data-epilogue="top"><span class="br"></span>Torna all'inizio</button>
+      </footer>
     </div>
   </section>
 `;

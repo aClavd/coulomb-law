@@ -35,6 +35,10 @@ html.is-entered .readings { opacity: 1; }
 }
 .ci-num { color: var(--text); }
 .ci-total { margin-left: -4px; }
+/* Epilogo e Taratura: senza numero, solo il nome. */
+.chapter-indicator.no-num .ci-num,
+.chapter-indicator.no-num .ci-total,
+.chapter-indicator.no-num .rule { display: none; }
 .chapter-indicator .rule {
   width: 32px;
   height: 1px;
@@ -104,6 +108,7 @@ html.is-entered .readings { opacity: 1; }
 }
 .readings dd {
   margin: 0;
+  min-height: 1.2em; /* anche vuoto (una sola carica) la riga resta alta uguale */
   font-size: 20px;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;

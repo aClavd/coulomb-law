@@ -2,6 +2,9 @@ import { formatFixed, formatSci, toCm } from '../physics';
 import { forcesOf } from '../scene/framing';
 import type { SceneState } from '../scene/state';
 
+/** Valore assente: vuoto a schermo, «nessun valore» per i lettori di schermo. */
+const EMPTY = '<span class="sr-only">nessun valore</span>';
+
 /**
  * Pannello letture fisso: q₁, q₂, r, F dello stato mostrato in quell'istante.
  * I valori sono quelli veri, calcolati con il modulo di fisica, e cambiano
@@ -11,10 +14,10 @@ export const readingsMarkup = `
   <aside class="readings" aria-label="Letture dello strumento">
     <p class="readings-head"><span>Letture</span><span data-r="mode">tempo reale</span></p>
     <dl>
-      <div class="readings-row"><dt>q₁ <span>carica 1</span></dt><dd data-r="q1">—</dd></div>
-      <div class="readings-row"><dt>q₂ <span>carica 2</span></dt><dd data-r="q2">—</dd></div>
-      <div class="readings-row"><dt>r <span>distanza</span></dt><dd data-r="r">—</dd></div>
-      <div class="readings-row"><dt>F <span>forza</span></dt><dd data-r="F">—</dd></div>
+      <div class="readings-row"><dt>q₁ <span>carica 1</span></dt><dd data-r="q1">${EMPTY}</dd></div>
+      <div class="readings-row"><dt>q₂ <span>carica 2</span></dt><dd data-r="q2">${EMPTY}</dd></div>
+      <div class="readings-row"><dt>r <span>distanza</span></dt><dd data-r="r">${EMPTY}</dd></div>
+      <div class="readings-row"><dt>F <span>forza</span></dt><dd data-r="F">${EMPTY}</dd></div>
     </dl>
     <p class="readings-note" data-r="note"></p>
   </aside>
@@ -44,12 +47,15 @@ export function initReadings(root: HTMLElement): (s: SceneState) => void {
     if (cls !== null && node.className !== cls) node.className = cls;
   };
 
+  const empty = (node: HTMLElement) => {
+    if (node.innerHTML !== EMPTY) node.innerHTML = EMPTY;
+    if (node.className) node.className = '';
+  };
+
   return (s) => {
     set(out.q1, microC(s.q1), signClass(s.q1));
     if (s.q2Visible < 0.5) {
-      set(out.q2, '—');
-      set(out.r, '—');
-      set(out.F, '—');
+      for (const node of [out.q2, out.r, out.F]) empty(node);
       set(out.note, 'Una sola carica: nessuna forza da misurare.', null);
       return;
     }

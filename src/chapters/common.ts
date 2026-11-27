@@ -2,7 +2,7 @@ import { gsap, mm, MEDIA, ScrollTrigger, STAGGER } from '../motion/motion';
 
 /** Etichetta di capitolo: "01 ──── LA CARICA". */
 export const chapterLabel = (n: string, name: string) => `
-  <p class="chapter-label" data-label><span class="cl-num">${n}</span><span class="rule" data-rule></span><span class="cl-name">${name}</span></p>`;
+  <p class="chapter-label" data-label>${n ? `<span class="cl-num">${n}</span><span class="rule" data-rule></span>` : ''}<span class="cl-name">${name}</span></p>`;
 
 /**
  * Rimando «→ come funziona» alla fine di un capitolo: apre la voce della
@@ -68,17 +68,18 @@ export function initChapterMotion(root: HTMLElement): void {
     }
 
     root.querySelectorAll<HTMLElement>('[data-label]').forEach((label) => {
+      // Epilogo: etichetta senza numero né filetto, solo il nome.
       const rule = label.querySelector('[data-rule]');
       const texts = label.querySelectorAll('span:not([data-rule])');
-      gsap.set(rule, { scaleX: 0, transformOrigin: '0 50%' });
+      if (rule) gsap.set(rule, { scaleX: 0, transformOrigin: '0 50%' });
       gsap.set(texts, { opacity: 0 });
       ScrollTrigger.create({
         trigger: label,
         start: 'top 85%',
         once: true,
         onEnter: () => {
-          gsap.to(rule, { scaleX: 1, duration: 0.6, ease: 'power2.out' });
-          gsap.to(texts, { opacity: 1, duration: 0.4, ease: 'power2.out', delay: 0.45, stagger: STAGGER });
+          if (rule) gsap.to(rule, { scaleX: 1, duration: 0.6, ease: 'power2.out' });
+          gsap.to(texts, { opacity: 1, duration: 0.4, ease: 'power2.out', delay: rule ? 0.45 : 0, stagger: STAGGER });
         },
       });
     });

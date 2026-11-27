@@ -50,13 +50,21 @@ await b.ev(`document.querySelector('#site-title').focus()`);
 const seen = [];
 for (let i = 0; i < 40; i++) { await key(); await b.sleep(400); const d = await b.ev(desc); seen.push(d); if (d === 'body' || seen.length >= 16) break; }
 console.log(`Tab dal titolo (${seen.length}):`); for (const s of seen) console.log('  ' + s);
-// 6. Taratura e rimandi «→ come funziona»: nomi accessibili e giro con il Tab da "Torna all'inizio".
+// 6. Taratura e rimandi «→ come funziona»: nomi accessibili e giro con il Tab dal rimando «→ fonti e crediti» dell'epilogo
+//    (dopo vengono le voci della Taratura, la firma e «Torna all'inizio», in fondo alla pagina).
 const how = await b.ev(`JSON.stringify([...document.querySelectorAll('a[data-how]')].map(a=>a.getAttribute('aria-label')+' → #'+a.hash.slice(1)+(document.getElementById(a.hash.slice(1))?'':' MANCA')))`);
 console.log('rimandi:', JSON.parse(how).join(' · '));
 console.log('voci della Taratura:', await b.ev(`[...document.querySelectorAll('#taratura details')].map(d=>d.querySelector('summary').textContent+(d.open?' (aperta)':' (chiusa)')).join(' · ')`));
-await b.ev(`document.querySelector('[data-epilogue=top]').focus()`);
+await b.ev(`document.querySelector('#epilogo a[data-how]').focus()`);
 const tar = [];
-for (let i = 0; i < 8; i++) { await key(); await b.sleep(250); const d = await b.ev(desc); tar.push(d); if (d === 'body') break; }
-console.log(`Tab da «Torna all'inizio» (${tar.length}):`); for (const s of tar) console.log('  ' + s);
+for (let i = 0; i < 9; i++) { await key(); await b.sleep(250); const d = await b.ev(desc); tar.push(d); if (d === 'body') break; }
+console.log(`Tab da «→ fonti e crediti» (${tar.length}):`); for (const s of tar) console.log('  ' + s);
+// 7. Nessuna lineetta lunga (—) nel testo visibile (in cima, a metà e in fondo alla pagina; indicatore compreso).
+const dashes = new Set();
+for (const f of [0, 0.5, 1]) {
+  await b.ev(`window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * ${f})`); await b.sleep(900);
+  for (const t of JSON.parse(await b.ev(`JSON.stringify(document.body.innerText.split('\\n').filter(l => l.includes('—')))`))) dashes.add(t.trim());
+}
+console.log(`lineette lunghe nel testo visibile: ${dashes.size ? [...dashes].map((t) => `«${t}»`).join(' · ') : 'nessuna'}`);
 console.log('errori:', b.logs.length ? b.logs : 'nessuno');
 b.close(); process.exit(0);

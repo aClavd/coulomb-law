@@ -270,7 +270,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     }
     hudLine.textContent = lost
       ? 'MANO PERSA · r CONGELATO'
-      : `MANO · r ${formatFixed(toCm(state.r), 1)} cm · apertura ${out.value !== null ? formatFixed(out.value, 2) : '—'}`;
+      : `MANO · r ${formatFixed(toCm(state.r), 1)} cm${out.value !== null ? ` · apertura ${formatFixed(out.value, 2)}` : ''}`;
     updateLinks(f.landmarks);
   };
 

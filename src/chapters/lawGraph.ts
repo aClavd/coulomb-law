@@ -33,9 +33,9 @@ export const lawGraphMarkup = `
       </g>
     </svg>
     <figcaption id="lg-cap" class="mono lg-readout">
-      <span><i>r</i> = <b data-lg="r">—</b></span>
-      <span><i>F</i> = <b data-lg="F">—</b></span>
-      <span>F / F(${R_REF} cm) = <b data-lg="ratio">—</b></span>
+      <span><i>r</i> = <b data-lg="r"></b></span>
+      <span><i>F</i> = <b data-lg="F"></b></span>
+      <span>F / F(${R_REF} cm) = <b data-lg="ratio"></b></span>
     </figcaption>
   </figure>
 `;

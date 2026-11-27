@@ -128,7 +128,6 @@
 }
 .summary dd { margin: 0; font-size: 17px; line-height: 1.45; }
 .summary sub, .summary sup { font-size: 0.62em; line-height: 0; }
-.epilogue-actions { margin-top: 28px; }
 @media (max-width: 759px) {
   .summary div { grid-template-columns: 84px 1fr; gap: 10px; padding: 6px 0; }
   .summary dt { font-size: 12px; letter-spacing: 0.06em; padding-top: 1px; }
@@ -175,8 +174,10 @@
 .tar-item strong { color: var(--text); }
 .tar-list { padding-left: 1.1em; }
 .tar-list li + li { margin-top: 6px; }
-.tar-item > p.tar-sign { font-size: 12px; letter-spacing: 0.04em; }
-.tar-sign a { color: var(--text); }
+/* Firma e «Torna all'inizio» in fondo alla pagina (dopo la Taratura). */
+.site-foot { margin-top: 56px; }
+.site-sign { margin: 0 0 24px; font-size: 12px; letter-spacing: 0.04em; color: var(--muted); }
+.site-sign a { color: var(--text); }
 /* I paragrafi a cui portano i rimandi ricevono il focus (tabindex −1): contorno solo da tastiera. */
 .tar-target:focus { outline: none; }
 .tar-target:focus-visible { outline: 1px solid var(--line-strong); outline-offset: 6px; }

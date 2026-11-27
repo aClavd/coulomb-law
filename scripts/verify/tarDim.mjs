@@ -49,7 +49,7 @@ const collect = `(() => { const lines = []; const w = document.createTreeWalker(
 const HIDE = '#taratura, .readings, .chapter-indicator, .arrow-labels, .slow-light';
 for (const dim of DIMS) {
   // Il director rilegge data-scene-mobile a ogni refresh di ScrollTrigger (lo fa anche il toggle di una voce).
-  await b.ev(`(() => { document.querySelector('.tar-head').dataset.sceneMobile = JSON.stringify({ dim: ${dim} }); const d = document.querySelector('#tar-firma'); d.open = false; d.open = true; })()`);
+  await b.ev(`(() => { document.querySelector('.tar-head').dataset.sceneMobile = JSON.stringify({ dim: ${dim} }); const d = document.querySelector('#tar-fonti'); d.open = false; d.open = true; })()`);
   await b.sleep(400);
   let worst = { frac: 0 }, lines = 0, over = 0, peak = 0;
   for (let y = from; y <= end; y += Math.round(H / 4)) {

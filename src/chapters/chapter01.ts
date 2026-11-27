@@ -29,7 +29,7 @@ export const chapter01Markup = `
       <div class="block" data-block ${scene(4, { camYaw: 16 })}>
         <h3>Più carica, più linee</h3>
         <p>La sferetta resta la stessa, ma da +1 µC a +4 µC la superficie si riempie: i punti accesi diventano quattro volte tanti. E anche le linee che escono diventano circa quattro volte tante: a parità di distanza il campo è quattro volte più intenso.</p>
-        <p class="aside mono">E = k · q / r²  —  q × 4 → E × 4</p>
+        <p class="aside mono">E = k · q / r²<br>q × 4 → E × 4</p>
       </div>
 
       <div class="block" data-block ${scene(-2, { camYaw: 30, camPitch: 16 })}>
