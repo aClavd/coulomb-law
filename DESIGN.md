@@ -46,25 +46,26 @@ Regole:
 
 | Livello | Font | Uso |
 |---|---|---|
-| Editoriale | **Newsreader** (variabile, asse `opsz` 6–72, con corsivo) | titoli, lead, paragrafi, formule |
+| Testo | **Inter** (variabile, assi `wght` e `opsz` 14–32, con corsivo) | titoli, lead, paragrafi, formule |
 | Strumento | **IBM Plex Mono** (400, 500) | etichette, numeri di capitolo, letture, HUD, pulsanti |
 
-**Perché un serif editoriale e non un sans sottile.**
-1. Nelle formule le variabili si scrivono in corsivo serif (*F*, *k*, *q*, *r*). Con Newsreader titoli e formula parlano con la stessa voce: `F = k q₁q₂ / r²` è testo, non un'immagine incollata.
-2. È il contrasto più forte possibile col monospace: il serif racconta, il mono misura. È esattamente la divisione "osservatorio" tra narrazione e strumento.
-3. L'asse `opsz` dà con un solo font sia titoli a 100 px (tagli fini, contrasto alto, come Pantheon) sia paragrafi a 17 px leggibili.
-4. Un sans sottile (alla Quantum) su fondo scuro sotto i 16 px si impasta, e non ha un corsivo matematico credibile.
+**Inter al posto di Newsreader** (decisione dell'utente, 2026-11-27). Il contrasto tra i due livelli resta: il testo proporzionale racconta, il monospace misura. Inter a parità di corpo è più largo e più scuro di Newsreader, quindi corpi e pesi sono scesi: titoli in Light (300) con spaziatura più stretta, lead in 350 invece di 400, paragrafi a 16 px invece di 17. L'asse `opsz` (`font-optical-sizing: auto`) dà ai titoli il disegno "display" di Inter. Le variabili delle formule restano in corsivo (corsivo di Inter).
 
-Font self-hosted via `@fontsource-variable/newsreader` e `@fontsource/ibm-plex-mono` (niente richieste a Google, niente layout shift: `font-display: swap` + metriche di fallback).
+**Glifi.** Nei file di fontsource (sottoinsiemi latin, latin-ext, greek…) ci sono θ σ µ × · ′ − ¹ ² ³; non ci sono ₁ ₂ ⁻ ⁶ ⁸ ⁹ ∝ ≈ → ← ≥ ≤ √ ∞ (nessun sottoinsieme li dichiara nella `unicode-range`): oggi arrivano dal carattere di sistema, come con Newsreader (che non aveva nemmeno θ σ μ). Il ripiego per questi segni è da decidere con l'utente.
+
+Font self-hosted via `@fontsource-variable/inter` e `@fontsource/ibm-plex-mono` (niente richieste a Google, `font-display: swap`). Variabile CSS del testo: `--sans`.
 
 Scala:
 
 | Ruolo | Specifica |
 |---|---|
-| Titolo intro / hero | Newsreader 300, opsz 72, `clamp(48px, 8vw, 112px)`, lh 0.96, ls −0.02em |
-| Titolo capitolo | Newsreader 300, opsz 72, `clamp(36px, 5vw, 64px)`, lh 1.02, ls −0.015em |
-| Lead | Newsreader 400, opsz 24, `clamp(19px, 1.6vw, 22px)`, lh 1.45 |
-| Paragrafo | Newsreader 400, opsz 16, 17px, lh 1.6, colore `--muted` |
+| Titolo intro / hero | Inter 300, `clamp(44px, 7vw, 96px)`, lh 1, ls −0.035em |
+| Titolo capitolo | Inter 300, `clamp(32px, 4.4vw, 56px)`, lh 1.05, ls −0.025em |
+| Sottotitolo (h3) | Inter 350, `clamp(24px, 2.6vw, 32px)`, lh 1.15, ls −0.015em |
+| Lead | Inter 350, `clamp(17px, 1.3vw, 19px)`, lh 1.55 |
+| Paragrafo | Inter 400, 16px, lh 1.65, colore `--muted` |
+| Formula (cap. 03) | Inter 300, `clamp(30px, 3.6vw, 46px)`, variabili in corsivo |
+| Taratura | Inter 400, 15px, lh 1.6 |
 | Etichetta | Plex Mono 500, 12px, maiuscolo, ls 0.18em, `--muted` |
 | Valore letture | Plex Mono 400, 20px (mobile 14px), `font-variant-numeric: tabular-nums`, `--text` |
 | Pulsante | Plex Mono 500, 12px, maiuscolo, ls 0.2em |
@@ -191,7 +192,7 @@ Con riduci movimento: niente scie (durata 0) e niente impulso; bloom, intensità
 | **04 · Il laboratorio** | Sezione alta 170 svh con contenuto sticky: mentre è ferma (da `top top` a `bottom bottom`) lo scroll smette di guidare la scena (`director.pause`) e la guidano i controlli. Cariche trascinabili lungo l'asse (restano ordinate, distanza ≥ 4 cm, pareti a ±25 cm), slider q₁, q₂ (±5 µC, passo 0,1) e r (4–50 cm), vista **3D** (parte di sbieco, yaw 35° e pitch 25°, così la tridimensionalità si vede subito; trascinando il vuoto si gira attorno) o **Sezione** (camera frontale, niente orbita, solo le linee nel piano z = 0, come una figura di un libro di testo: il campo è simmetrico attorno all'asse e la sezione ne mostra una fetta; passaggio con le copie ruotate che si richiudono sul piano e si dissolvono in ~400 ms, istantaneo con riduci movimento; il cursore "carica di prova" misura nel piano z = 0), **Lascia libere** (massa 10 g, moto rallentato 50×, **niente pareti**: due cariche che si respingono volano via; la camera le segue solo sul banco, ±25 cm (`frameBox` nello stato), e quando tutte e due sono fuori dalla vista, con 40 px di margine, la simulazione si ferma, il pannello del laboratorio scrive che nel vuoto niente le ferma e **Ripristina** resta in evidenza; da lì Ripristina e slider r le rimettono a posto subito). **Contatto** (`src/physics/contact.ts`, testato): a r = r_min = 4 cm le sferette si toccano in qualunque modo ci arrivino (moto libero, trascinamento, slider r) e, conduttrici e uguali, si dividono la carica a metà, q₁ = q₂ = (q₁ + q₂)/2, con un urto anelastico (velocità del centro di massa: da ferme, zero; una carica trascinata fa da parete). È un cambio di valore: niente onda (la storia dell'onda riparte), slider e pannello aggiornati; poi agiscono le forze nuove (+2/−2 restano ferme e scariche, +3/−1 diventano +1/+1 e si respingono). Una sola divisione per contatto, finché non si separano di nuovo, **Ripristina**. Colonna ritirata a 340 px su desktop, quindi spazio libero più largo: coppia di riferimento 16 cm, tetto 60%. L'inquadratura si riadatta anche durante il trascinamento: la carica non esce mai dallo spazio libero; se il cursore va oltre il bordo la carica si allontana e la camera si allarga. Slider con area utile di 36 px e cursore di 18 px; nessun testo sotto i 13 px. Testo: due righe in serif (cosa fare: trascinare, girare); simmetria, sezione e induzione in un `<details>` «Più dettagli», chiuso di default (su mobile nascosti, come prima). Cariche cambiano subito (niente animazione dei valori, niente onda: violerebbe Gauss), la camera resta morbida. **Onda del campo** (`src/lab/wave.ts`, luce rallentata c′ = 35 cm/s in tempo mostrato): ogni spostamento ha la sua onda di Liénard–Wiechert. Trascinando, la carica insegue il puntatore con v ≤ 0,8·c′ e accelerazione ≤ 1,5 m/s² (velocità continua); slider r e Ripristina spostano le cariche in ≥ 1,05 s (Hermite da posizione e velocità attuali, più lento se servirebbe v > 0,8·c′). Nel moto libero anche la dinamica usa la forza del campo ritardato nel punto di ciascuna carica: in transito F₁ + F₂ ≠ 0 e il pannello lo scrive («In transito: … La quantità di moto mancante è nel campo.»). Oltre 0,8·c′ l'onda si dissolve: c′ efficace sale con continuità (scala logaritmica, τ 0,3 s) verso 1000·c′ e linee e forze tornano istantanee; quando le cariche rallentano torna a c′, solo dopo che la storia veloce è uscita dalla scena. Nota «luce rallentata di circa 9 × 10⁸ volte» durante l'onda. Con riduci movimento: niente onda, spostamenti immediati, forze di Coulomb istantanee. Niente parallax né stagger. | valori dai controlli, intestazione `LABORATORIO` | — |
 | **05 · Le tue mani** | Finale HUD (sezione sticky 170 svh, come il 04). Coppia +2/−2 µC a 16 cm, vista frontale. Con la webcam accesa la distanza pollice–indice → r (4–50 cm); q₁ e q₂ restano sugli slider. Video 240×180 in basso a sinistra dello spazio libero con punti della mano e mirino, linee tratteggiate dalle dita alle cariche. Con la webcam spenta, negata o su touch: gli slider q₁, q₂, r. Dettagli in §7. | valori dalla mano, con indicatore di sorgente `MANO` / `MANUALE` | — |
 | **Epilogo** | Due blocchi. «Quello che hai misurato»: coppia +2/−2 µC a 10 cm nella vista 3D (yaw 24°, pitch 16°), riepilogo come lista etichetta/valore (`dl.summary`, non card): legge, costante, verso, terza legge, distanza, carica, conduttore. Nel vuoto prima del secondo blocco la camera si allontana (frameRef 0,2 → 0,3 m, coppia dal 24% al 14% della larghezza) e la scena si attenua (`dim` 0,15 → 0,5). «Il modello, onestamente»: cosa è vero nel modello e cosa è scala visiva; una riga sull'onda del cap. 03 (Liénard–Wiechert, luce rallentata con il fattore calcolato da `look.ts`, la piega è radiazione) e una sulle forze istantanee del laboratorio (la stessa cosa è in «Più dettagli» del laboratorio, che su mobile è nascosto); rimando «→ fonti e crediti» alla voce della Taratura (prima c'era una riga di crediti, ripetuta nella Taratura), (il pulsante **Torna all'inizio** è in fondo alla pagina, dopo la Taratura). Indicatore e etichetta senza numero, solo il nome: `EPILOGO` (niente lineette lunghe nel sito). | tempo reale: i valori veri della coppia in scena (r 10 cm, F 3,59 N). *Prima era previsto "ultima lettura congelata": scartato, perché il pannello mostrerebbe numeri diversi dalla scena.* | — |
-| **Taratura dello strumento** | Dopo l'epilogo, il registro dell'osservatorio (`src/chapters/taratura.ts`). Titolo e sottotitolo sono un blocco della scena (50svh sopra; l'ultimo blocco, quindi vale fino in fondo): la coppia dell'epilogo si attenua di più (`dim` 0,75), perché il testo lungo le passa sopra. Su mobile la colonna copre tutta la scena: `dim` 0,96, il minimo per cui, con tutte le voci aperte, nessuna riga ha più del 2% dei pixel sopra una parte della scena su cui il suo colore scende sotto 4,5:1 (`tarDim.mjs`, 375×812 e 360×740; con 0,9 restavano 6–9 righe, con 0,94 1–2). Quattro voci `<details>` chiuse all'inizio: Il modello fisico, Lo strumento in numeri, Come è costruito, Fonti e crediti. Testi approvati (fonte: `.verifiche/taratura-testi.md`). Chiudono la pagina la **firma** («Progettato da aclavd · github.com/aClavd», mono 12 px nel grigio delle etichette, più il link al codice quando `CODE_LINK_PUBLIC` è vero) e subito sotto **Torna all'inizio** (salto immediato in cima e focus sul titolo: una corsa animata attraverso tutti i capitoli sarebbe un movimento enorme). Indicatore senza numero: `TARATURA`. | tempo reale (come l'epilogo) | — |
+| **Taratura dello strumento** | Dopo l'epilogo, il registro dell'osservatorio (`src/chapters/taratura.ts`). Titolo e sottotitolo sono un blocco della scena (50svh sopra; l'ultimo blocco, quindi vale fino in fondo): la coppia dell'epilogo si attenua di più (`dim` 0,75), perché il testo lungo le passa sopra. Su mobile la colonna copre tutta la scena: `dim` 0,96, il minimo per cui, con tutte le voci aperte, nessuna riga ha più del 2% dei pixel sopra una parte della scena su cui il suo colore scende sotto 4,5:1 (`tarDim.mjs`, 375×812 e 360×740; con 0,9 restavano 6–9 righe, con 0,94 1–2; rimisurato con Inter: 0,94 lascia 2 righe a 360×740, quindi resta 0,96). Quattro voci `<details>` chiuse all'inizio: Il modello fisico, Lo strumento in numeri, Come è costruito, Fonti e crediti. Testi approvati (fonte: `.verifiche/taratura-testi.md`). Chiudono la pagina la **firma** («Progettato da aclavd · github.com/aClavd», mono 12 px nel grigio delle etichette, più il link al codice quando `CODE_LINK_PUBLIC` è vero) e subito sotto **Torna all'inizio** (salto immediato in cima e focus sul titolo: una corsa animata attraverso tutti i capitoli sarebbe un movimento enorme). Indicatore senza numero: `TARATURA`. | tempo reale (come l'epilogo) | — |
 
 ### Parallax: la polvere di fondo
 
@@ -210,7 +211,7 @@ Come funziona (`dustOffset` in `src/scene/state.ts`, testato):
 
 Schermo pieno `--bg-raised` al 55%: la nuvola di particelle della scena si vede dietro le frasi (velo, non sfocatura).
 
-1. Frasi brevi (al massimo 3), centrate, Newsreader 300 corsivo `clamp(22px, 3vw, 34px)`, una alla volta:
+1. Frasi brevi (al massimo 3), centrate, Inter 300 corsivo `clamp(20px, 2.6vw, 30px)`, una alla volta:
    1. *Due cariche. Nessun contatto.*
    2. *Eppure si spingono, o si attirano.*
    3. *Questo è un osservatorio: qui quella forza si misura.*
@@ -223,7 +224,7 @@ Altri comportamenti:
 - L'intro si vede una volta per sessione (`sessionStorage`, in try/catch). Alle visite successive si parte dalla schermata del titolo.
 - Lo scroll è bloccato finché non si entra (Lenis `stop()`), ma `SALTA INTRO` e Tab funzionano sempre.
 - Dopo l'ingresso, la prima schermata mostra:
-  - il titolo **Coulomb LAW** (Newsreader, grande, in basso a sinistra);
+  - il titolo **Coulomb LAW** (Inter, grande, in basso a sinistra);
   - il sottotitolo in mono;
   - la parola `SCORRI` in mono.
 

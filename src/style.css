@@ -12,7 +12,7 @@
   --negative: #4a9eff;
   --particle: #c8d0e0; /* particelle del campo e strumento "carica di prova" (theme.ts: particle) */
 
-  --serif: 'Newsreader Variable', Georgia, 'Times New Roman', serif;
+  --sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --margin: 40px;
@@ -35,7 +35,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font: 400 17px/1.6 var(--serif);
+  font: 400 16px/1.65 var(--sans);
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;

@@ -16,7 +16,7 @@ import { taraturaValues } from './taraturaText';
  * la colonna copre tutta la scena: dim 0,96, il valore minimo per cui, con
  * tutte le voci aperte, nessuna riga ha più del 2% dei suoi pixel sopra una
  * parte della scena su cui il suo colore scende sotto 4,5:1 di contrasto
- * (scripts/verify/tarDim.mjs; misurato a 375×812 e 360×740: 0,94 ne lascia 1–2).
+ * (scripts/verify/tarDim.mjs, rimisurato con Inter: a 0,94 nessuna a 375×812, 2 a 360×740).
  */
 
 /**
@@ -36,7 +36,7 @@ const P = data.perf;
 const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
 const W = data.weight;
 const L = data.licenses;
-const fonts = L.newsreader === L.plexMono ? L.newsreader : `Newsreader ${L.newsreader}, IBM Plex Mono ${L.plexMono}`;
+const fonts = L.inter === L.plexMono ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}`;
 /** Spazio che non va a capo tra numero e unità. */
 const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
 
@@ -82,7 +82,7 @@ export const taraturaMarkup = `
           <li>C.-A. de Coulomb, <i>Premier mémoire sur l'électricité et le magnétisme</i>, Académie Royale des Sciences, 1785.</li>
           <li>E. M. Purcell, D. J. Morin, <i>Electricity and Magnetism</i>, 3ª ed., 2013: induzione, e la piega delle linee di una carica che si sposta.</li>
           <li>Costanti: CODATA 2018, con e = ${v.elementaryCharge}, esatta.</li>
-          <li>Caratteri: Newsreader e IBM Plex Mono (${fonts}).</li>
+          <li>Caratteri: Inter e IBM Plex Mono (${fonts}).</li>
           <li>Librerie: Three.js (${L.three}), GSAP (${L.gsap}), Lenis (${L.lenis}), MediaPipe Tasks Vision (${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
           <li id="tar-privacy" class="tar-target" tabindex="-1">Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.</li>
         </ul>
