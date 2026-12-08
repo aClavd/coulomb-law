@@ -1,6 +1,7 @@
 # Verifiche nel browser
 
-Script Node (nessuna dipendenza) che pilotano un Chrome headless via CDP e
+Script Node (nessuna dipendenza) che pilotano un Chrome headless via CDP
+(Chrome for Testing, vedi sotto) e
 stampano risultati leggibili. Servono per la regressione dopo ogni modifica
 alla scena, ai capitoli o al capitolo 05. Non sostituiscono i test unitari
 (`npm test`): misurano layout, inquadratura, ritmo dello scroll, accessibilità
@@ -12,7 +13,7 @@ e prestazioni nella pagina vera.
   (oppure `COULOMB_URL=http://localhost:5173/` per usarne un altro).
 - Per `perf.mjs`: build e anteprima sulla 4179,
   `npm run build && npm run preview -- --port 4179` (`COULOMB_PREVIEW_URL` per cambiarla).
-- Chrome in `/Applications/Google Chrome.app` (`CHROME_PATH` per cambiarlo).
+- Chrome for Testing (vedi «Il Chrome delle verifiche»; `CHROME_PATH` per usare un altro eseguibile).
 - Output (schermate, profili di Chrome) in `$VERIFY_OUT`, predefinito
   `$TMPDIR/coulomb-verify`, mai nel repository.
 
@@ -36,7 +37,7 @@ raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
 |---|---|
 | `run_all.sh <w> <h> <cifra>` | i cinque qui sotto in fila, un file di risultati ciascuno |
 | `rhythm.mjs` | spazio tra i blocchi (plateau ≥ 200 px), warning della console, letture a metà banda |
-| `fit.mjs` | cariche e frecce sempre nello spazio libero, mai su testo o pannello (tabella `tocca?`) |
+| `fit.mjs` | cariche e frecce sempre nello spazio libero, mai su testo o pannello (tabella `tocca?`); nel laboratorio anche +2/+4 µC libere: la distanza non diminuisce mai, inquadratura controllata in volo (r ≥ 30 cm), poi simulazione ferma con il messaggio delle cariche uscite dalla vista e Ripristina in evidenza (segue lo stato, non il tempo: non dipende dalla velocità della macchina) |
 | `labels.mjs` | etichette ×1 / ×4 / ×16 del capitolo 03 (12 px, colore della carica) |
 | `cam01.mjs` | camera del capitolo 01 (si allontana solo nel vuoto prima del 02) |
 | `arrows.mjs` | frecce dalla superficie (coda a R dal centro, dal lato della forza), verso giusto, niente sopra il conduttore (punta oltre la superficie), scala log ≥ 0,16 unità, lineare 1 : 4 : 16 |
@@ -59,19 +60,54 @@ raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
 | `lookdev.mjs <out> <w> <h> <dpr> [porta]` | `/lookdev.html` (server di sviluppo, GPU vera): schermate di "valori proposti" e "tutto acceso" su desktop e telefono, ms per frame senza vsync, budget; onda (q₂ si sposta di 5 cm): schermate durante il passaggio e ms del ritracciamento; forze dal campo con il ritardo (q₂ da sola e cap. 03 30 → 15 cm); riduci movimento (spostamento immediato, niente onda) |
 | `prof.mjs <w> <h> <dpr> <cpu×> <porta> <id sezione>` | profilo CPU di 3 s (con `cap-04`: cariche libere) |
 
+## Il Chrome delle verifiche
+
+I Chrome di prova non devono intralciare il Chrome di chi lavora né chiedere
+niente a macOS. Tutto questo sta in `open()` di `lib.mjs`: uno script nuovo
+deve aprire Chrome da lì, mai da solo.
+
+- **Un'altra app, non Chrome.** Anche headless, il Chrome di `/Applications`
+  si registra presso macOS come `com.google.Chrome` (tipo «BackgroundOnly»,
+  si vede con `lsappinfo list`). Finché gira, un clic sull'icona di Chrome nel
+  Dock riattiva lui, che non ha finestre, e il tuo Chrome sembra non aprirsi.
+  Per questo gli script usano **Chrome for Testing**
+  (`com.google.chrome.for.testing`, un'app separata, stesso motore): il più
+  recente tra quelli in `~/Library/Caches/ms-playwright/chromium-*` e
+  `~/.cache/puppeteer/chrome/*`. Se non c'è, gli script usano Chrome con un
+  avviso; per installarlo:
+  `npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer`.
+- **Sempre headless**, anche con la GPU vera (`USE_GPU`: `perf.mjs`,
+  `prof.mjs`, `lookdev.mjs`, `gap01.mjs`, `wave03.mjs … gpu`): nessuna
+  finestra, nessuna icona nel Dock, mai l'app attiva. Senza `USE_GPU` WebGL
+  gira su swiftshader (CPU).
+- **Nessuna richiesta di macOS**: niente portachiavi (`--use-mock-keychain`,
+  `--password-store=basic`: Chrome non cerca la sua chiave «Safe Storage»);
+  niente connessioni in entrata (debug remoto solo su `127.0.0.1` con
+  `--remote-debugging-address=127.0.0.1`; spenta la ricerca di dispositivi
+  Cast/DIAL, `--disable-features=MediaRouter,DialMediaRouteProvider`, che
+  apre porte UDP; `--disable-background-networking`); niente primo avvio né
+  domanda sul browser predefinito.
+- **Chiusi sempre**, in qualunque modo finisca lo script: fine normale,
+  `process.exit()` o errore (evento `exit`), Ctrl+C, `kill` o terminale
+  chiuso (SIGINT, SIGTERM, SIGHUP); se Node viene ucciso con `kill -9`, un
+  guardiano (`sh` staccato) si accorge che Node non c'è più e chiude il suo
+  Chrome entro un secondo. Prima di partire, uno script chiude un Chrome
+  rimasto aperto sul suo stesso profilo (`chrome-cdp-<porta>`), che
+  altrimenti terrebbe la porta.
+
 ## Se qualcosa si blocca
 
-Ogni script apre un Chrome con il profilo `chrome-cdp-<porta>` e lo chiude
-alla fine. Se uno script si interrompe, quel Chrome può restare aperto: lo
-script successivo sulla stessa porta si collega a lui e resta fermo. Inoltre,
-con swiftshader (WebGL sulla CPU), un Chrome rimasto aperto consuma molta
-CPU. Chiudili tutti con:
+Uno script che dura più di 3–4 minuti è quasi sicuramente bloccato: Ctrl+C
+chiude anche il suo Chrome. Per controllare che non ne sia rimasto nessuno
+(con swiftshader un Chrome dimenticato consuma molta CPU per ore):
 
 ```sh
-pkill -f "coulomb-verify/chrome-cdp-"
+pgrep -fl "coulomb-verify/chrome-cdp-"     # elenco
+pkill -f "coulomb-verify/chrome-cdp-"      # chiude tutti
 ```
 
-Uno script che dura più di 3–4 minuti è quasi sicuramente bloccato.
+Un Chrome di prova aperto da uno script fatto a mano, fuori da `lib.mjs`,
+non ha nessuna di queste protezioni: `pgrep -fl -- --headless` li mostra tutti.
 
 ## Agganci di sviluppo usati dagli script
 

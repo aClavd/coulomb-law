@@ -1,11 +1,10 @@
 // Libreria comune delle verifiche nel browser (Chrome headless pilotato via CDP).
 // Uso: node scripts/verify/<script>.mjs <cartella per output e profili> <larghezza> <altezza> [porta CDP] …
-// Ogni script apre il suo Chrome su una porta propria e lo chiude alla fine.
-// Se uno script si blocca, quasi sempre c'è un Chrome di prova rimasto aperto
-// sulla stessa porta: chiudilo (pkill -f chrome-cdp-<porta>) e riprova.
-import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// Ogni script apre il suo Chrome su una porta propria e lo chiude alla fine, anche se lo script
+// fallisce, viene interrotto (Ctrl+C) o ucciso (vedi README, «Il Chrome delle verifiche»).
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /** Server di sviluppo (npm run dev -- --port 5179) e anteprima della build (npm run preview -- --port 4179). */
@@ -14,7 +13,60 @@ export const URL_PREVIEW = process.env.COULOMB_PREVIEW_URL ?? 'http://localhost:
 /** Cartella per schermate e profili di Chrome (fuori dal repository). */
 export const OUT = process.env.VERIFY_OUT ?? join(tmpdir(), 'coulomb-verify');
 mkdirSync(OUT, { recursive: true });
-const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/**
+ * Quale Chrome. Anche headless, il Chrome di /Applications si registra presso macOS come
+ * com.google.Chrome: finché gira, un clic sull'icona di Chrome riattiva lui (senza finestre)
+ * invece di aprire il Chrome di chi lavora. Chrome for Testing (com.google.chrome.for.testing)
+ * è un'altra app: si usa quello, il più recente tra quelli scaricati da Playwright o Puppeteer.
+ * CHROME_PATH sceglie un altro eseguibile; se non c'è nessun Chrome for Testing si usa Chrome
+ * con un avviso.
+ */
+const CFT_APP = 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const CFT_ROOTS = [
+  [join(homedir(), 'Library/Caches/ms-playwright'), (d) => /^chromium-\d+$/.test(d), (d) => ['chrome-mac-arm64', 'chrome-mac', 'chrome-mac-x64'].map((p) => join(d, p, CFT_APP))],
+  [join(homedir(), '.cache/puppeteer/chrome'), (d) => /^mac/.test(d), (d) => ['chrome-mac-arm64', 'chrome-mac-x64'].map((p) => join(d, p, CFT_APP))],
+];
+const num = (d) => d.match(/\d+/g)?.map(Number) ?? [];
+const newer = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (y[i] ?? 0) - (x[i] ?? 0); return 0; };
+const findCft = () => {
+  for (const [root, ok, paths] of CFT_ROOTS) {
+    if (!existsSync(root)) continue;
+    for (const d of readdirSync(root).filter(ok).sort(newer)) for (const p of paths(join(root, d))) if (existsSync(p)) return p;
+  }
+  return null;
+};
+const CHROME = process.env.CHROME_PATH ?? findCft() ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+if (!process.env.CHROME_PATH && !CHROME.includes('for Testing')) {
+  console.warn('[verifiche] Chrome for Testing non trovato: uso Chrome, che finché gira prende il posto del tuo nel Dock. Per installarlo: npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer (README).');
+}
+
+/**
+ * Chrome aperti da questo processo: si chiudono all'uscita, in qualunque modo avvenga.
+ * - fine normale, process.exit(), errore non gestito: evento 'exit';
+ * - Ctrl+C, kill, terminale chiuso: SIGINT, SIGTERM, SIGHUP (poi uscita con 128 + segnale);
+ * - Node ucciso con SIGKILL o crash: un guardiano (sh staccato) aspetta che il processo
+ *   di Node sparisca e chiude il suo Chrome.
+ */
+const browsers = new Set();
+const killAll = () => { for (const c of browsers) { try { c.kill('SIGTERM'); } catch {} } browsers.clear(); };
+process.on('exit', killAll);
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) {
+  process.on(sig, () => { console.error(`\n[verifiche] ${sig}: chiudo i Chrome di prova`); killAll(); process.exit(code); });
+}
+
+/**
+ * Flag perché un Chrome di prova non chieda mai niente a macOS:
+ * - portachiavi: --use-mock-keychain e --password-store=basic (niente «Safe Storage» nel portachiavi);
+ * - connessioni in entrata: debug remoto solo su 127.0.0.1; niente ricerca di dispositivi Cast/DIAL
+ *   (Media Router, che apre porte UDP) né connessioni di fondo; niente primo avvio né browser predefinito.
+ */
+const QUIET = [
+  '--use-mock-keychain', '--password-store=basic',
+  '--remote-debugging-address=127.0.0.1',
+  '--disable-features=MediaRouter,DialMediaRouteProvider', '--disable-background-networking',
+  '--no-first-run', '--no-default-browser-check',
+];
 
 /**
  * Apre un Chrome headless. Opzioni globali, da impostare prima di chiamare open():
@@ -27,10 +79,22 @@ const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Conte
  */
 export async function open(S, w, h, port = 9334) {
   const gl = globalThis.USE_GPU ? [] : ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'];
-  const chrome = spawn(CHROME, ['--headless=new', ...(globalThis.EXTRA_FLAGS ?? []), ...gl, `--user-data-dir=${OUT}/chrome-cdp-${port}`, `--remote-debugging-port=${port}`, `--window-size=${w},${h}`, 'about:blank'], { stdio: 'ignore' });
+  const profile = `${OUT}/chrome-cdp-${port}`;
+  // Un Chrome rimasto aperto sullo stesso profilo (script ucciso prima del guardiano) terrebbe la
+  // porta: lo script si collegherebbe a lui e resterebbe fermo. Si chiude prima di partire.
+  spawnSync('pkill', ['-f', '--', `--user-data-dir=${profile}`]);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 20 && spawnSync('pgrep', ['-f', '--', `--user-data-dir=${profile}`]).status === 0; i++) await sleep(150);
+  // Sempre headless, anche con la GPU vera (USE_GPU): nessuna finestra, nessuna icona nel Dock.
+  // QUIET: niente richieste di macOS (portachiavi, connessioni in entrata).
+  const chrome = spawn(CHROME, ['--headless=new', ...QUIET, ...(globalThis.EXTRA_FLAGS ?? []), ...gl, `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, `--window-size=${w},${h}`, 'about:blank'], { stdio: 'ignore' });
+  browsers.add(chrome);
+  chrome.on('exit', () => browsers.delete(chrome));
+  // Guardiano: chiude questo Chrome (il suo PID, non il profilo: lo script dopo può riusare la porta).
+  spawn('/bin/sh', ['-c', `while kill -0 ${process.pid} 2>/dev/null; do sleep 1; done; kill ${chrome.pid} 2>/dev/null`], { detached: true, stdio: 'ignore' }).unref();
   let targets;
   for (let i = 0; i < 40; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(250); } }
+  if (!targets) throw new Error(`Chrome non risponde sulla porta ${port} (${CHROME})`);
   const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r));
   let id = 0; const pending = new Map(); const logs = []; const listeners = [];
@@ -77,5 +141,5 @@ export async function open(S, w, h, port = 9334) {
   };
   /** Eventi CDP (per esempio 'Network.loadingFinished'): cb(params) a ogni evento. */
   const on = (method, cb) => listeners.push([method, cb]);
-  return { send, ev, shot, sleep, logs, waitFor, ready, enter, on, close: () => { ws.close(); chrome.kill(); } };
+  return { send, ev, shot, sleep, logs, waitFor, ready, enter, on, close: () => { ws.close(); chrome.kill(); browsers.delete(chrome); } };
 }
