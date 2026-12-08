@@ -4,14 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#050913" />
-    <meta name="description" content="Coulomb LAW: un osservatorio sulla forza tra due cariche elettriche. Una scena 3D che segue la lettura, un laboratorio da provare e un finale in cui r si controlla con le dita, via webcam e tutto nel browser." />
-    <title>Coulomb LAW</title>
+    <!-- Testi da src/i18n/it.ts (plugin i18nHtml in vite.config.ts); con ?lang=en li cambia i18n/index.ts. -->
+    <meta name="description" content="%I18N_DESCRIPTION%" />
+    <title>%I18N_TITLE%</title>
   </head>
   <body>
     <main id="app"></main>
     <noscript>
       <p style="max-width: 36em; margin: 20vh auto; padding: 0 16px; font: 18px/1.5 Georgia, serif; color: #e9edf5; background: #050913;">
-        Coulomb LAW è un osservatorio interattivo: la scena, il pannello delle letture e il laboratorio funzionano con JavaScript. Attivalo per vedere la pagina.
+        %I18N_NOSCRIPT%
       </p>
     </noscript>
     <script type="module" src="/src/main.ts"></script>

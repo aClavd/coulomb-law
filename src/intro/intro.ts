@@ -1,10 +1,7 @@
 import { gsap, lockScroll, MEDIA, mm } from '../motion/motion';
+import { M, langSwitchMarkup } from '../i18n';
 
-const PHRASES = [
-  'Due cariche. Nessun contatto.',
-  'Eppure si spingono, o si attirano.',
-  'Questo è un osservatorio: qui quella forza si misura.',
-];
+const PHRASES = [M.intro.phrase1, M.intro.phrase2, M.intro.phrase3];
 
 const SEEN_KEY = 'coulomb-intro-seen';
 
@@ -13,15 +10,16 @@ const T = { in: 0.7, hold: 2.0, out: 0.5, enter: 0.6, exit: 0.9, gather: 1.6 };
 
 const introMarkup = `
   <div class="intro" role="dialog" aria-modal="true" aria-labelledby="intro-title">
-    <h2 id="intro-title" class="sr-only">Introduzione</h2>
-    <button type="button" class="intro-skip" data-intro="skip">Salta intro</button>
+    <h2 id="intro-title" class="sr-only">${M.intro.dialogTitle}</h2>
+    ${langSwitchMarkup('intro')}
+    <button type="button" class="intro-skip" data-intro="skip">${M.intro.skip}</button>
     <div class="intro-center">
       <ol class="intro-phrases">
         ${PHRASES.map((p) => `<li class="intro-phrase">${p}</li>`).join('')}
       </ol>
       <div class="intro-bar" aria-hidden="true"><span class="intro-bar-fill"></span></div>
       <button type="button" class="btn-bracket intro-enter" data-intro="enter">
-        <span class="br" aria-hidden="true"></span>Entra
+        <span class="br" aria-hidden="true"></span>${M.intro.enter}
       </button>
     </div>
   </div>
@@ -73,6 +71,7 @@ export function initIntro({ main, setGather, onEnter }: IntroOptions): void {
   const fill = root.querySelector<HTMLElement>('.intro-bar-fill')!;
   const enterBtn = root.querySelector<HTMLButtonElement>('[data-intro="enter"]')!;
   const skipBtn = root.querySelector<HTMLButtonElement>('[data-intro="skip"]')!;
+  const langBtns = [...root.querySelectorAll<HTMLButtonElement>('button[data-lang]')];
 
   // La pagina sotto resta nascosta e inerte finché l'intro è aperta: si vede solo la scena.
   main.inert = true;
@@ -128,15 +127,17 @@ export function initIntro({ main, setGather, onEnter }: IntroOptions): void {
   };
 
   const onKey = (e: KeyboardEvent) => {
-    // Dialogo modale: il Tab gira tra i pulsanti visibili dell'intro (la pagina sotto è inerte).
+    // Dialogo modale: il Tab gira tra i pulsanti visibili dell'intro (la pagina sotto è inerte):
+    // lingua, Salta intro, Entra.
     if (e.key === 'Tab') {
-      const items = [skipBtn, enterBtn].filter((b) => getComputedStyle(b).visibility !== 'hidden');
+      const items = [...langBtns, skipBtn, enterBtn].filter((b) => getComputedStyle(b).visibility !== 'hidden');
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
       items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();
       return;
     }
-    if (e.key === 'Enter' && document.activeElement !== skipBtn) {
+    // Invio entra nella pagina, tranne sui pulsanti che fanno altro (Salta intro, lingua).
+    if (e.key === 'Enter' && document.activeElement !== skipBtn && !langBtns.includes(document.activeElement as HTMLButtonElement)) {
       e.preventDefault();
       enter();
     }

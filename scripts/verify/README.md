@@ -55,6 +55,7 @@ raccolte nella carica (`__sceneGather() = 1`). Se la pagina non arriva entro
 | `glyphs.mjs <out> <w> <h> [porta]` | segni speciali (pedici, apici, ∝ ≈ → ≤ ≥ ∞, greco) in tutto il sito: i caratteri usati davvero da Chrome (`CSS.getPlatformFontsForNode`) devono essere Inter, IBM Plex Mono o i Noto di `src/fonts`, mai di sistema |
 | `perf.mjs <w> <h> <dpr> <cpu×> <porta> [salva]` | sulla build, con la GPU vera: caricamento, DPR del canvas, fps su tutto lo scroll, byte scaricati alla prima visita (cache spenta, compressi, solo i file caricati), laboratorio con le cariche libere; con `salva` anche il lavoro per fotogramma senza vsync (stesso scroll in un secondo Chrome, porta + 1, `--disable-gpu-vsync --disable-frame-rate-limit`, a primo Chrome chiuso), e tutto, con data e dispositivo, va in `perf-ultima.json` (versionato: la legge la Taratura alla build). Prima del deploy: build, `perf.mjs 1440 900 2 1 <porta> salva`, build |
 | `gap01.mjs <out> <w> <h> [porta]` | mobile, cap. 01 primo blocco: spazio minimo sopra il titolo perché a metà banda nessuna riga copra la sferetta (da qui il valore in `chapters.css`) |
+| `lang.mjs <out> <w> <h> [porta]` | lingua: italiano di partenza; selettore della fascia nascosto con l'intro aperta; EN dall'intro (ricarica, intro di nuovo, focus su EN, scelta ricordata); numeri inglesi nel pannello e nella Taratura (19,404, data in inglese); IT dalla fascia (niente intro, stessa sezione e frazione, voce riaperta, focus su IT); `?lang=en` impone senza cambiare la scelta ricordata e si aggiorna a `?lang=it`; Tab e Invio sul selettore; fascia dentro la finestra. Esce con 1 se qualcosa non va |
 | `tarDim.mjs <w> <h> [porta] [dim,dim,…]` | mobile, Taratura con tutte le voci aperte: per ogni dim provato, righe di testo con più del 2% dei pixel sopra una parte della scena su cui il loro colore scende sotto 4,5:1 (schermata della sola scena, righe sotto barra e indicatore escluse) |
 | `wave03.mjs <out> <w> <h> [porta] [gpu] [reduce]` | onda nel capitolo 03 (prima aspetta che finisca l'onda del salto iniziale, con r = 30 cm e q = +2 µC): passaggi 30 → 15 → 7,5 cm a tempo fisso, picco della forza, ms del ritracciamento; sui plateau onda finita, F₁ = F₂ = Coulomb, etichette ×4 / ×16; nota «luce rallentata» accesa solo durante l'onda, senza regione live, mai sopra cariche, frecce o etichette; con `reduce` spostamento immediato, niente onda né nota |
 | `lookdev.mjs <out> <w> <h> <dpr> [porta]` | `/lookdev.html` (server di sviluppo, GPU vera): schermate di "valori proposti" e "tutto acceso" su desktop e telefono, ms per frame senza vsync, budget; onda (q₂ si sposta di 5 cm): schermate durante il passaggio e ms del ritracciamento; forze dal campo con il ritardo (q₂ da sola e cap. 03 30 → 15 cm); riduci movimento (spostamento immediato, niente onda) |
@@ -73,8 +74,10 @@ deve aprire Chrome da lì, mai da solo.
   Per questo gli script usano **Chrome for Testing**
   (`com.google.chrome.for.testing`, un'app separata, stesso motore): il più
   recente tra quelli in `~/Library/Caches/ms-playwright/chromium-*` e
-  `~/.cache/puppeteer/chrome/*`. Se non c'è, gli script usano Chrome con un
-  avviso; per installarlo:
+  `~/.cache/puppeteer/chrome/*`. Se non c'è (per esempio dopo aver svuotato
+  la cache di Playwright) lo script si ferma subito con un messaggio e il
+  comando per reinstallarlo, senza ripiegare sul tuo Chrome:
+  `npx playwright install chromium` oppure
   `npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer`.
 - **Sempre headless**, anche con la GPU vera (`USE_GPU`: `perf.mjs`,
   `prof.mjs`, `lookdev.mjs`, `gap01.mjs`, `wave03.mjs … gpu`): nessuna

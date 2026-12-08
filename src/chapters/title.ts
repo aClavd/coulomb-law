@@ -1,13 +1,14 @@
 import { gsap, mm, MEDIA, STAGGER } from '../motion/motion';
+import { M } from '../i18n';
 
 /** Prima schermata dopo l'intro: titolo in basso a sinistra, scena a destra. */
 export const titleMarkup = `
-  <section class="title-screen" data-chapter="00" data-chapter-name="Osservatorio" aria-labelledby="site-title">
+  <section class="title-screen" data-chapter="00" data-chapter-name="${M.title.chapterName}" aria-labelledby="site-title">
     <div class="title-copy">
-      <p class="title-kicker mono" data-title-line>Un osservatorio per la legge di Coulomb</p>
-      <h1 id="site-title" tabindex="-1" data-title-line>Coulomb <em>LAW</em></h1>
-      <p class="title-sub" data-title-line>La forza tra due cariche elettriche, osservata e misurata. Le letture del pannello sono sempre quelle vere.</p>
-      <p class="scroll-cue mono" data-title-line>Scorri</p>
+      <p class="title-kicker mono" data-title-line>${M.title.kicker}</p>
+      <h1 id="site-title" tabindex="-1" data-title-line>${M.title.h1}</h1>
+      <p class="title-sub" data-title-line>${M.title.sub}</p>
+      <p class="scroll-cue mono" data-title-line>${M.title.scrollCue}</p>
     </div>
   </section>
 `;

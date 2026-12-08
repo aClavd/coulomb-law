@@ -98,6 +98,8 @@ if (SAVE) {
     data: new Date().toLocaleDateString('sv'), // AAAA-MM-GG, ora locale (come la data della build)
     // DPR del canvas, non dello schermo: il sito si ferma a 1,5.
     dispositivo: `${gpu}, Chrome ${dev.chrome}, finestra ${W}×${H}, DPR del canvas ${(canvas.w / canvas.cw).toFixed(1).replace('.', ',')}${THR > 1 ? `, CPU ×${THR}` : ''}`,
+    // Gli stessi dati, per la Taratura: la frase la compone la pagina nella sua lingua (vite.taratura.ts, perfDevice).
+    dispositivoDati: { gpu, chrome: String(dev.chrome), w: W, h: H, dpr: +(canvas.w / canvas.cw).toFixed(1), cpu: THR },
     scroll: { fps, p50: +scroll.p50.toFixed(1), p95: +scroll.p95.toFixed(1), lenti: scroll.slow, frame: scroll.n },
     lavoro: { p50: +work.p50.toFixed(1), p95: +work.p95.toFixed(1), frame: work.n },
     primaVisita: { byte: firstVisit, file: files.length, font: fonts.length, compressione: 'gzip (anteprima di Vite)' },

@@ -1,4 +1,5 @@
 import { formatSci } from '../physics';
+import { LANG, M, fmt } from '../i18n';
 import type { Rect } from '../scene/framing';
 import type { SceneHandle } from '../scene/scene';
 import type { LabCursorApi } from '../lab/lab';
@@ -164,9 +165,9 @@ export function initCursor(scene: SceneHandle, lab: LabCursorApi): CursorHandle 
     lastProbe = r;
     let text = '';
     if (!r) text = '';
-    else if (r.kind === 'inside') text = 'E = 0 · dentro il conduttore';
-    else if (r.kind === 'zero') text = 'E ≈ 0';
-    else text = `E ${formatSci(r.E, 'N/C')}`;
+    else if (r.kind === 'inside') text = M.cursor.inside;
+    else if (r.kind === 'zero') text = M.cursor.zero;
+    else text = fmt(M.cursor.field, { value: formatSci(LANG, r.E, 'N/C') });
 
     if (r && r.kind === 'field') {
       // Freccia dal punto nel verso di E; accorciata se uscirebbe dallo spazio libero.

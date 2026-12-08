@@ -24,6 +24,7 @@ import {
 import { LabWave } from './wave';
 import { LOOK } from '../scene/look';
 import { rangeMarkup, showRange, type RangeKey } from '../ui/range';
+import { LANG, M, fmt } from '../i18n';
 import './lab.css';
 
 /**
@@ -74,33 +75,33 @@ const button = (key: string, text: string, pressed?: boolean) =>
   `<button type="button" class="btn-bracket lab-btn" data-lab="${key}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}><span class="br"></span>${text}</button>`;
 
 export const labMarkup = `
-  <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="Il laboratorio" aria-labelledby="c04-title">
+  <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="${M.lab.name}" aria-labelledby="c04-title">
     <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS['3d']))}'></div>
     <div class="lab-sticky">
       <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
       <div class="lab-panel">
-        ${chapterLabel('04', 'Il laboratorio').replace(' data-label', '')}
-        <h2 id="c04-title" data-title-words>Ora prova tu</h2>
-        <p class="lab-hint">Trascina le cariche lungo l'asse. In 3D trascina il vuoto per girare attorno al campo.</p>
-        <details class="lab-more">
-          <summary>Più dettagli</summary>
-          <p>Il campo è simmetrico attorno all'asse: la vista Sezione ne mostra una fetta, come la figura di un libro.</p>
-          <p>Avvicinandole, la carica sulle sferette si sposta: verso l'altra se i segni sono opposti, dalla parte opposta se sono uguali (induzione).</p>
-          <p>La forza non arriva subito: spostando una carica, l'altra la sente solo quando la raggiunge il fronte del campo, con la luce rallentata come nel capitolo 03. Nel frattempo le due forze non sono uguali e opposte: la quantità di moto che manca è nel campo.</p>
+        ${chapterLabel('04', M.lab.name).replace(' data-label', '')}
+        <h2 id="c04-title" data-title-words>${M.lab.title}</h2>
+        <p class="lab-hint">${M.lab.hint}</p>
+        <details class="lab-more" id="lab-more">
+          <summary>${M.lab.more}</summary>
+          <p>${M.lab.more1}</p>
+          <p>${M.lab.more2}</p>
+          <p>${M.lab.more3}</p>
         </details>
-        ${howLink('tar-semplificato', 'cosa è semplificato')}
+        ${howLink('tar-semplificato', M.lab.howWhat)}
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('r', 'r', toCm(LAB.rMin), toCm(LAB.rMaxSlider), 0.5)}
         </div>
         <div class="lab-buttons">
-          <div class="lab-views" role="group" aria-label="Vista">
-            ${button('view-3d', '3D', true)}
-            ${button('view-section', 'Sezione', false)}
+          <div class="lab-views" role="group" aria-label="${M.lab.viewGroup}">
+            ${button('view-3d', M.lab.view3d, true)}
+            ${button('view-section', M.lab.viewSection, false)}
           </div>
-          ${button('free', 'Lascia libere', false)}
-          ${button('reset', 'Ripristina')}
+          ${button('free', M.lab.free, false)}
+          ${button('reset', M.lab.reset)}
         </div>
         <p class="lab-status mono" data-lab="status" aria-live="polite"></p>
       </div>
@@ -248,8 +249,8 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     if (on) {
       say(
         state.q1 === 0 || state.q2 === 0
-          ? 'Una carica è nulla: nessuna forza, nessun moto.'
-          : `Cariche libere: massa 10 g ciascuna, moto rallentato ${LAB.slowdown}×.`,
+          ? M.lab.msgNull
+          : fmt(M.lab.msgFree, { slowdown: LAB.slowdown }),
       );
       loop();
     }
@@ -314,7 +315,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     // Volate via: tutte e due fuori dalla vista, la simulazione si ferma (nel vuoto niente le fermerebbe).
     if (free && outOfView(1) && outOfView(2)) {
       setFree(false);
-      say('Le cariche sono uscite dalla vista: nel vuoto niente le ferma, e si allontanerebbero per sempre. Premi Ripristina.');
+      say(M.lab.msgAway);
       resetBtn.classList.add('is-suggested');
     }
     // Storia per l'onda.
@@ -326,7 +327,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
       wave.record(clock, state.x1, state.v1, state.x2, state.v2);
       const r = wave.update(clock, dt, scene.waveReach());
       waveOn = r.active;
-      if (free && r.fast && !fast) say('Troppo veloce per la luce rallentata: l\'onda si dissolve e il campo torna istantaneo.');
+      if (free && r.fast && !fast) say(M.lab.msgFast);
       fast = free && r.fast;
     }
     push();
@@ -340,13 +341,13 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     // Cambio di valore: niente onda (violerebbe Gauss) né radiazione dell'urto. Il campo è subito
     // quello delle cariche nuove: la storia riparte da qui, ferme dove sono.
     wave.reset(clock, state.x1, state.x2);
-    const uC = (q: number) => `${formatFixed(q, Math.abs(q * 10 - Math.round(q * 10)) > 1e-6 ? 2 : 1, true)}\u00a0µC`;
+    const uC = (q: number) => `${formatFixed(LANG, q, Math.abs(q * 10 - Math.round(q * 10)) > 1e-6 ? 2 : 1, true)}\u00a0µC`;
     say(
       before.q1 === before.q2
-        ? 'Le sferette si sono toccate: avevano già la stessa carica.'
+        ? M.lab.msgTouchSame
         : state.q1 === 0
-          ? 'Le sferette si sono toccate e si sono divise la carica: ora sono tutte e due scariche.'
-          : `Le sferette si sono toccate e si sono divise la carica: ora q₁ = q₂ = ${uC(state.q1)}.`,
+          ? M.lab.msgTouchZero
+          : fmt(M.lab.msgTouchSplit, { q: uC(state.q1) }),
     );
   };
 
@@ -444,7 +445,7 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     onToggle?.();
     director.pause(on);
     scene.setInteractive(on);
-    if (mode) mode.textContent = on ? 'laboratorio' : 'tempo reale';
+    if (mode) mode.textContent = on ? M.readings.modeLab : M.readings.modeLive;
     if (on) {
       // La storia riparte: cariche ferme dove sono (campo di Coulomb).
       plans[0] = plans[1] = null;

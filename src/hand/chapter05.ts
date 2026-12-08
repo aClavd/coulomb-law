@@ -1,4 +1,5 @@
 import { formatFixed, toCm } from '../physics';
+import { LANG, M, fmt } from '../i18n';
 import { ScrollTrigger } from '../motion/motion';
 import { chapterLabel, howLink } from '../chapters/common';
 import type { Rect } from '../scene/framing';
@@ -28,7 +29,7 @@ const HUD = { w: 240, h: 180, gap: 12 } as const;
 const BAR_MAX = 1.4;
 /** Per quanti secondi l'HUD mostra "Riprova…" dopo una calibrazione non riuscita. */
 const RETRY_SHOW = 3;
-const RETRY_MSG = 'Riprova: apri e chiudi bene le dita';
+const RETRY_MSG = M.hand.retry;
 /** Ossa della mano (coppie di landmark) per il disegno dell'HUD. */
 const BONES: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -65,18 +66,18 @@ const toScene = (s: HandState): SceneState => ({
 const range = (key: RangeKey, label: string, min: number, max: number, step: number) => rangeMarkup('hand', key, label, min, max, step);
 
 export const chapter05Markup = `
-  <section class="chapter lab hand" data-scene-hold id="cap-05" data-chapter="05" data-chapter-name="Le tue mani" aria-labelledby="c05-title">
+  <section class="chapter lab hand" data-scene-hold id="cap-05" data-chapter="05" data-chapter-name="${M.hand.name}" aria-labelledby="c05-title">
     <div class="lab-enter" data-scene-span=".hand" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(DEFAULT))}'></div>
     <div class="lab-sticky">
       <div class="lab-panel">
-        ${chapterLabel('05', 'Le tue mani').replace(' data-label', '')}
-        <h2 id="c05-title" data-title-words>Le tue mani</h2>
-        <p class="lab-hint mono">Apri e chiudi pollice e indice: r segue le tue dita, da 4 a 50 cm, e nel pannello F cambia come 1/r².</p>
-        <p class="hand-privacy mono" data-hand="privacy">Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer.</p>
+        ${chapterLabel('05', M.hand.name).replace(' data-label', '')}
+        <h2 id="c05-title" data-title-words>${M.hand.title}</h2>
+        <p class="lab-hint mono">${M.hand.hint}</p>
+        <p class="hand-privacy mono" data-hand="privacy">${M.hand.privacy}</p>
         <div class="lab-buttons hand-actions">
-          <button type="button" class="btn-bracket lab-btn" data-hand="start"><span class="br"></span>Accendi la webcam</button>
-          <button type="button" class="hand-link mono" data-hand="recal" hidden>Ricalibra</button>
-          <label class="hand-camera mono" data-hand="camera-wrap" hidden><span>Webcam</span><select data-hand="camera"></select></label>
+          <button type="button" class="btn-bracket lab-btn" data-hand="start"><span class="br"></span>${M.hand.start}</button>
+          <button type="button" class="hand-link mono" data-hand="recal" hidden>${M.hand.recal}</button>
+          <label class="hand-camera mono" data-hand="camera-wrap" hidden><span>${M.hand.camera}</span><select data-hand="camera"></select></label>
         </div>
         <p class="lab-status mono" data-hand="status" aria-live="polite"></p>
         <div class="lab-controls">
@@ -84,7 +85,7 @@ export const chapter05Markup = `
           ${range('q2', 'q₂', -Q_MAX, Q_MAX, 0.1)}
           ${range('r', 'r', toCm(R_RANGE.min), toCm(R_RANGE.max), 0.5)}
         </div>
-        ${howLink('tar-privacy', 'la privacy')}
+        ${howLink('tar-privacy', M.hand.howWhat)}
       </div>
     </div>
   </section>
@@ -137,7 +138,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     `<div class="hud-cal mono"><div class="hud-bar"><span class="hud-fill"></span>` +
     `<span class="hud-tick" style="left:${((CALIBRATION.closedMax / BAR_MAX) * 100).toFixed(1)}%"></span>` +
     `<span class="hud-tick" style="left:${((CALIBRATION.openMin / BAR_MAX) * 100).toFixed(1)}%"></span></div>` +
-    `<div class="hud-cal-labels"><span data-c="closed">CHIUSE</span><span data-c="open" style="left:${((CALIBRATION.openMin / BAR_MAX) * 100).toFixed(1)}%">APERTE</span></div></div>` +
+    `<div class="hud-cal-labels"><span data-c="closed">${M.hand.hudClosed}</span><span data-c="open" style="left:${((CALIBRATION.openMin / BAR_MAX) * 100).toFixed(1)}%">${M.hand.hudOpen}</span></div></div>` +
     `<p class="hud-line mono"></p>`;
   hud.prepend(tracker.video);
   document.body.appendChild(hud);
@@ -178,7 +179,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     inputs.r.disabled = phase === 'tracking';
   };
   const setMode = () => {
-    if (mode && active) mode.textContent = phase === 'tracking' && !lost ? 'mano' : 'manuale';
+    if (mode && active) mode.textContent = phase === 'tracking' && !lost ? M.readings.modeHand : M.readings.modeManual;
   };
 
   inputs.q1.addEventListener('input', () => {
@@ -215,7 +216,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     gate.reset();
     retryUntil = 0;
     setPhase('calibrating');
-    say('Calibrazione: apri e chiudi le dita due volte.');
+    say(M.hand.msgCalibrate);
   };
 
   const onFrame = (f: { landmarks: Landmark[] | null; time: number; aspect: number; score: number }) => {
@@ -236,24 +237,24 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
         f.time < retryUntil
           ? RETRY_MSG
           : g.verdict === 'nessuna mano'
-            ? 'MOSTRA LA MANO'
+            ? M.hand.hudShow
             : g.verdict === 'punteggio basso' || g.verdict === 'fuori inquadratura'
-              ? 'TUTTA LA MANO NELL\'INQUADRATURA'
+              ? M.hand.hudWhole
               : g.verdict === 'in attesa'
-                ? 'MANO VISTA · UN ATTIMO…'
-                : `APRI E CHIUDI · ${p}%`;
+                ? M.hand.hudSeen
+                : fmt(M.hand.hudOpenClose, { p });
       const res = calibrator.result();
       if (res?.ok) {
         sessionCalibration = res.cal;
         signal = new HandSignal();
         setPhase('tracking');
-        say('Pronto: r segue le tue dita.');
+        say(M.hand.msgReady);
       } else if (res && !res.ok) {
         // Non si salva: si riparte subito a raccogliere, con il messaggio per qualche secondo.
         if (import.meta.env.DEV) console.info(`[mano] calibrazione non salvata: ${res.error} · 5° perc. ${res.min.toFixed(2)}, 95° perc. ${res.max.toFixed(2)}`, calibrator.counts());
         retryUntil = f.time + RETRY_SHOW;
         hudLine.textContent = RETRY_MSG;
-        say(`${RETRY_MSG}.`);
+        say(M.hand.msgRetry);
         calibrator.reset();
       }
       return;
@@ -268,9 +269,12 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
       state = { ...state, r: opennessToR(out.value, sessionCalibration) };
       push();
     }
+    const rCm = formatFixed(LANG, toCm(state.r), 1);
     hudLine.textContent = lost
-      ? 'MANO PERSA · r CONGELATO'
-      : `MANO · r ${formatFixed(toCm(state.r), 1)} cm${out.value !== null ? ` · apertura ${formatFixed(out.value, 2)}` : ''}`;
+      ? M.hand.hudLost
+      : out.value !== null
+        ? fmt(M.hand.hudTrackingOpen, { r: rCm, a: formatFixed(LANG, out.value, 2) })
+        : fmt(M.hand.hudTracking, { r: rCm });
     updateLinks(f.landmarks);
   };
 
@@ -281,8 +285,8 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     hud.classList.toggle('is-reading', g.verdict === 'ok');
     const c = calibrator.counts();
     const done = (n: number) => n >= CALIBRATION.minEach;
-    labelClosed.textContent = done(c.closed) ? 'CHIUSE · OK' : 'CHIUSE';
-    labelOpen.textContent = done(c.open) ? 'APERTE · OK' : 'APERTE';
+    labelClosed.textContent = done(c.closed) ? M.hand.hudClosedOk : M.hand.hudClosed;
+    labelOpen.textContent = done(c.open) ? M.hand.hudOpenOk : M.hand.hudOpen;
     labelClosed.classList.toggle('is-done', done(c.closed));
     labelOpen.classList.toggle('is-done', done(c.open));
   };
@@ -346,8 +350,8 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     // Etichette di pollice e indice.
     ctx.fillStyle = 'rgba(200, 208, 224, 0.9)';
     ctx.font = `${12 * s}px "IBM Plex Mono", monospace`;
-    ctx.fillText('POLLICE', X(lm[LM.thumbTip]!) + 6 * s, Y(lm[LM.thumbTip]!) - 6 * s);
-    ctx.fillText('INDICE', X(lm[LM.indexTip]!) + 6 * s, Y(lm[LM.indexTip]!) - 6 * s);
+    ctx.fillText(M.hand.hudThumb, X(lm[LM.thumbTip]!) + 6 * s, Y(lm[LM.thumbTip]!) - 6 * s);
+    ctx.fillText(M.hand.hudIndex, X(lm[LM.indexTip]!) + 6 * s, Y(lm[LM.indexTip]!) - 6 * s);
   };
 
   /** Linee sottili: punta del pollice → carica 1, punta dell'indice → carica 2. */
@@ -389,18 +393,18 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
 
   const failMessage = (reason: TrackerError) =>
     reason === 'denied'
-      ? 'Webcam non autorizzata: usa gli slider. Puoi riprovare dalle impostazioni del browser.'
+      ? M.hand.msgDenied
       : reason === 'busy'
-        ? 'La webcam non si apre: forse la sta usando un\'altra app (FaceTime, Zoom…). Chiudila e riprova, oppure usa gli slider.'
+        ? M.hand.msgBusy
         : reason === 'model'
-          ? 'Il riconoscimento della mano non si è caricato: usa gli slider.'
-          : 'Webcam non disponibile: usa gli slider.';
+          ? M.hand.msgModelFailed
+          : M.hand.msgNoCamera;
 
   cameraSel.addEventListener('change', async () => {
     const id = cameraSel.value;
-    const label = cameraSel.selectedOptions[0]?.textContent ?? 'webcam';
+    const label = cameraSel.selectedOptions[0]?.textContent ?? M.hand.cameraAny;
     cameraSel.disabled = true;
-    say(`Passo a «${label}»…`);
+    say(fmt(M.hand.msgSwitching, { label }));
     try {
       await tracker.switchCamera(id);
       sessionCamera = id;
@@ -409,7 +413,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
       gate.reset();
       signal = new HandSignal();
       if (phase === 'calibrating') calibrator.reset();
-      say(`Webcam: «${label}».`);
+      say(fmt(M.hand.msgSwitched, { label }));
     } catch (e) {
       say(failMessage(e instanceof TrackerFailure ? e.reason : 'nocamera'));
     }
@@ -421,7 +425,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
   });
   tracker.onEnded = () => {
     stopAll();
-    say('La webcam si è scollegata: riaccendila (si apre quella disponibile) o usa gli slider.');
+    say(M.hand.msgUnplugged);
   };
 
   startBtn.addEventListener('click', async () => {
@@ -432,15 +436,15 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
         (stage) => {
           if (stage === 'camera') {
             setPhase('camera');
-            say('Accendo la webcam…');
+            say(M.hand.msgCamera);
           } else if (stage === 'model') {
             fitHud(tracker.video.videoWidth / tracker.video.videoHeight);
             setPhase('model');
-            say('Carico il riconoscimento della mano (dal sito, non da internet)…');
+            say(M.hand.msgModel);
           } else if (sessionCalibration) {
             signal = new HandSignal();
             setPhase('tracking');
-            say('Calibrazione già fatta in questa sessione. "Ricalibra" per rifarla.');
+            say(M.hand.msgCalibrated);
           } else startCalibration();
         },
         onFrame,
@@ -453,7 +457,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
       setPhase('off');
       say(failMessage(e instanceof TrackerFailure ? e.reason : 'nocamera'));
     }
-    startBtn.lastChild!.textContent = 'Riaccendi la webcam';
+    startBtn.lastChild!.textContent = M.hand.restart;
   });
 
   recalBtn.addEventListener('click', () => {
@@ -467,7 +471,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     lost = false;
     setPhase('off');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (started) startBtn.lastChild!.textContent = 'Riaccendi la webcam';
+    if (started) startBtn.lastChild!.textContent = M.hand.restart;
   };
   const setActive = (on: boolean) => {
     if (on === active) return;
@@ -480,7 +484,7 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
       setMode();
     } else {
       stopAll(); // la webcam si spegne sempre uscendo dalla sezione
-      if (mode) mode.textContent = 'tempo reale';
+      if (mode) mode.textContent = M.readings.modeLive;
     }
     onToggle?.();
   };
@@ -494,8 +498,8 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
     const ok = capable();
     startBtn.hidden = !ok || phase !== 'off';
     privacy.textContent = ok
-      ? 'Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer.'
-      : 'Su questo dispositivo il riconoscimento della mano è disattivato: usa gli slider.';
+      ? M.hand.privacy
+      : M.hand.privacyOff;
   };
   applyCapability();
   window.addEventListener('resize', applyCapability);

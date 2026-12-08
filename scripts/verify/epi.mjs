@@ -10,11 +10,11 @@ let i = 0;
 for (const bl of blocks) {
   const mid = (bl.top - 0.7 * H + bl.bottom - 0.3 * H) / 2;
   await b.ev(`window.scrollTo(0, ${mid})`); await b.sleep(4000);
-  const r = await b.ev(`[...document.querySelectorAll('.readings dd')].map(d=>d.textContent).join(' | ') + ' · ' + document.querySelector('.chapter-indicator').textContent.replace(/\\s+/g,' ').trim()`);
+  const r = await b.ev(`[...document.querySelectorAll('.readings dd')].map(d=>d.textContent).join(' | ') + ' · ' + document.querySelector('.chapter-indicator .ci-text').textContent.replace(/\\s+/g,' ').trim()`);
   console.log(`${W}×${H} ${bl.name}: ${r}`);
   await b.shot(`epi-${++i}-${W}`);
 }
 await b.ev(`document.querySelector('[data-epilogue=top]').click()`); await b.sleep(2500);
-console.log(`dopo "Torna all'inizio": scrollY ${await b.ev('scrollY')}, focus su ${await b.ev('document.activeElement.id')}, indicatore ${await b.ev(`document.querySelector('.chapter-indicator').textContent.replace(/\\s+/g,' ').trim()`)}`);
+console.log(`dopo "Torna all'inizio": scrollY ${await b.ev('scrollY')}, focus su ${await b.ev('document.activeElement.id')}, indicatore ${await b.ev(`document.querySelector('.chapter-indicator .ci-text').textContent.replace(/\\s+/g,' ').trim()`)}`);
 console.log('errori:', b.logs.length ? b.logs : 'nessuno');
 b.close(); process.exit(0);

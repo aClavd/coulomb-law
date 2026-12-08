@@ -601,14 +601,14 @@ function drawPanel(s: SceneState, f1: number, f2: number) {
   const transit = Math.abs(sum) > 1e-3 * Math.max(Math.abs(f1), Math.abs(f2));
   const t = [
     `LETTURE${waveStats.active ? ' · onda in corso' : ''}`,
-    `q₁  ${formatFixed(s.q1, 2, true)} µC`,
-    `q₂  ${formatFixed(s.q2, 2, true)} µC`,
-    `r   ${formatFixed(Math.abs(s.x2 - s.x1) * 100, 1)} cm`,
-    `F₁  ${formatSci(Math.abs(f1), 'N')} ${arrow(f1)}`,
-    `F₂  ${formatSci(Math.abs(f2), 'N')} ${arrow(f2)}`,
-    transit ? `in transito: F₁ + F₂ = ${formatSci(sum, 'N')}\nla quantità di moto mancante è nel campo` : `F₁ = −F₂ (terza legge)`,
+    `q₁  ${formatFixed('it', s.q1, 2, true)} µC`,
+    `q₂  ${formatFixed('it', s.q2, 2, true)} µC`,
+    `r   ${formatFixed('it', Math.abs(s.x2 - s.x1) * 100, 1)} cm`,
+    `F₁  ${formatSci('it', Math.abs(f1), 'N')} ${arrow(f1)}`,
+    `F₂  ${formatSci('it', Math.abs(f2), 'N')} ${arrow(f2)}`,
+    transit ? `in transito: F₁ + F₂ = ${formatSci('it', sum, 'N')}\nla quantità di moto mancante è nel campo` : `F₁ = −F₂ (terza legge)`,
     // Durante l'onda: quanto varrebbe Coulomb istantaneo con la distanza attuale (la forza vera è in ritardo).
-    waveStats.active ? `Coulomb con r attuale: ${formatSci(Math.abs((8.9875e9 * fromMicroCoulomb(s.q1) * fromMicroCoulomb(s.q2)) / (s.x2 - s.x1) ** 2), 'N')}` : '',
+    waveStats.active ? `Coulomb con r attuale: ${formatSci('it', Math.abs((8.9875e9 * fromMicroCoulomb(s.q1) * fromMicroCoulomb(s.q2)) / (s.x2 - s.x1) ** 2), 'N')}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -786,7 +786,7 @@ const slow = document.querySelector<HTMLElement>('#slow')!;
 function drawHud() {
   // Scritta nell'angolo della scena: il fattore vero, da c′ (m/s).
   slow.hidden = !waveOn();
-  slow.textContent = `luce rallentata di circa ${formatSci(C_LIGHT / cPrime(), '', 1)} volte`;
+  slow.textContent = `luce rallentata di circa ${formatSci('it', C_LIGHT / cPrime(), '', 1)} volte`;
   const rc = canvas.getBoundingClientRect();
   // Angolo in alto a destra della scena (desktop, a sinistra del pannello); in basso nello schermo del telefono.
   slow.style.right = `${window.innerWidth - (profile === 'mobile' ? rc.right - 12 : rc.right - GUI_W - 40)}px`;

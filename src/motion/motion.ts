@@ -60,6 +60,14 @@ export function scrollToTop(): void {
   else window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+/** A una posizione di scroll, subito (ritorno allo stesso punto dopo il cambio di lingua). */
+export function jumpTo(y: number): void {
+  if (lenis) {
+    lenis.resize();
+    lenis.scrollTo(y, { immediate: true, force: true });
+  } else window.scrollTo({ top: y, behavior: 'instant' });
+}
+
 /**
  * Salto immediato a un elemento (rimandi «→ come funziona»): come "Torna
  * all'inizio", niente corsa animata attraverso i capitoli. 80 px di respiro

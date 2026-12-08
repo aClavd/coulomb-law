@@ -1,4 +1,5 @@
 import { gsap, mm, MEDIA, ScrollTrigger, STAGGER } from '../motion/motion';
+import { M, fmt } from '../i18n';
 
 /** Etichetta di capitolo: "01 ──── LA CARICA". */
 export const chapterLabel = (n: string, name: string) => `
@@ -10,8 +11,8 @@ export const chapterLabel = (n: string, name: string) => `
  * lettore di schermo si continua a leggere da lì). Senza JavaScript è un
  * normale link all'ancora.
  */
-export const howLink = (target: string, what: string, text = 'come funziona', name = `Come funziona: ${what}`) =>
-  `<p class="how"><a class="how-link mono" href="#${target}" data-how aria-label="${name}, nella Taratura dello strumento"><span aria-hidden="true">→ </span>${text}</a></p>`;
+export const howLink = (target: string, what: string, text = M.common.how, name = fmt(M.common.howName, { what })) =>
+  `<p class="how"><a class="how-link mono" href="#${target}" data-how aria-label="${fmt(M.common.howAria, { name })}"><span aria-hidden="true">→ </span>${text}</a></p>`;
 
 /** Titoli dei capitoli: comparsa parola per parola (DESIGN.md §6, regola 2; A20). */
 const TITLE_WORD = { y: 10, blur: 6, duration: 0.7, stagger: 0.075 } as const;

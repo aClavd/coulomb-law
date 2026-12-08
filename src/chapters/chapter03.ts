@@ -2,6 +2,7 @@ import { coulombScalar, formatSci, fromMicroCoulomb, K } from '../physics';
 import { LOOK } from '../scene/look';
 import { gsap, mm, MEDIA } from '../motion/motion';
 import { chapterLabel, howLink } from './common';
+import { LANG, M, fmt } from '../i18n';
 import { lawGraphMarkup } from './lawGraph';
 
 /**
@@ -30,23 +31,23 @@ const at = (cm: number) => ({ x1: -cm / 200, x2: cm / 200 });
  */
 const WAVE_C = LOOK.wave.ch03.c;
 const F30 = Math.abs(coulombScalar(fromMicroCoulomb(2), fromMicroCoulomb(2), 0.3));
-const kSci = formatSci(K, '', 3).trim();
+const kSci = formatSci(LANG, K, '', 3).trim();
 
 export const chapter03Markup = `
-  <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="La legge" aria-labelledby="c03-title">
+  <section class="chapter" id="cap-03" data-chapter="03" data-chapter-name="${M.ch03.name}" aria-labelledby="c03-title">
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ q1: 2, q2: 2, ...at(30), forces: 1, arrowLinear: 1, frameRef: 0.355, camYaw: 0, camPitch: 12, waveC: 0 })}' data-scene-mobile='{"dim":0.35}'>
-        ${chapterLabel('03', 'La legge')}
-        <h2 id="c03-title" data-title-words>Una riga per la forza</h2>
-        <div class="formula" role="math" aria-label="F uguale k per il valore assoluto di q1 per q2, diviso r al quadrato">
+        ${chapterLabel('03', M.ch03.name)}
+        <h2 id="c03-title" data-title-words>${M.ch03.title}</h2>
+        <div class="formula" role="math" aria-label="${M.ch03.formulaAria}">
           <span data-term>F</span><span class="f-op">=</span><span class="f-frac"><span class="f-num"><span data-term>k</span><span class="f-dot">·</span><span data-term>|q<sub>1</sub> q<sub>2</sub>|</span></span><span class="f-den" data-term>r²</span></span>
         </div>
         <dl class="terms mono">
-          <div><dt>k</dt><dd>${kSci} N·m²/C², la costante di Coulomb</dd></div>
-          <div><dt>|q₁ q₂|</dt><dd>il prodotto delle cariche, in C²: raddoppi una carica, raddoppia F</dd></div>
-          <div><dt>r²</dt><dd>il quadrato della distanza, in m²</dd></div>
+          <div><dt>k</dt><dd>${fmt(M.ch03.termK, { k: kSci })}</dd></div>
+          <div><dt>|q₁ q₂|</dt><dd>${M.ch03.termQ}</dd></div>
+          <div><dt>r²</dt><dd>${M.ch03.termR}</dd></div>
         </dl>
-        <p>Due cariche da +2 µC a 30 cm: la forza vale ${formatSci(F30, 'N')}. Qui le frecce sono in scala lineare: la parte fuori dalla carica è proporzionale alla forza, e il trattino chiaro ne segna la lunghezza a 30 cm. Ora avviciniamo le cariche.</p>
+        <p>${fmt(M.ch03.p1, { force: formatSci(LANG, F30, 'N') })}</p>
       </div>
 
       <div class="law-scrub">
@@ -55,10 +56,10 @@ export const chapter03Markup = `
         <div class="law-marker" style="top: 220svh" data-scene-span=".law-scrub" data-scene-pinned=".law-sticky-inner" data-scene='${JSON.stringify({ ...at(7.5), camYaw: 10, waveC: WAVE_C })}' data-scene-mobile='{"dim":0.35}'></div>
         <div class="law-sticky">
           <div class="law-sticky-inner" data-block>
-            <h3>Metà distanza, quattro volte la forza</h3>
-            <p>Da 30 a 15 cm la forza non raddoppia: diventa <strong>quattro</strong> volte più grande, perché r compare al quadrato. Dimezza ancora, a 7,5 cm, e si moltiplica di nuovo per quattro: sedici volte in tutto. Le frecce, rispetto al trattino chiaro, fanno lo stesso.</p>
+            <h3>${M.ch03.h3}</h3>
+            <p>${M.ch03.p2}</p>
             ${lawGraphMarkup}
-            ${howLink('tar-onda', "l'onda")}
+            ${howLink('tar-onda', M.ch03.howWhat)}
           </div>
         </div>
       </div>

@@ -3,9 +3,11 @@
  * leggono da file o da programmi esterni, al momento della build: mai scritti
  * a mano. Il sito li importa da `virtual:taratura`.
  *
- * - data: giorno della build;
+ * - data: giorno della build (AAAA-MM-GG; la pagina la scrive nella sua lingua);
  * - test: Vitest, eseguito qui (`vitest run --reporter=json`): il numero di
- *   test e il fatto che passino tutti (se uno fallisce la build si ferma);
+ *   test passati (quelli saltati, come «nessun null» finché la traduzione
+ *   non è finita, non contano) e il fatto che passino tutti (se uno fallisce
+ *   la build si ferma);
  * - fotogrammi al secondo, lavoro per fotogramma senza vsync e byte scaricati
  *   alla prima visita: l'ultima misura di scripts/verify/perf.mjs, salvata da
  *   quello script, con data e dispositivo, in scripts/verify/perf-ultima.json
@@ -32,8 +34,31 @@ const RESOLVED = '\0' + ID;
 /** Segnaposto nel codice, sostituiti in generateBundle con il peso vero (MB). */
 const TOKENS = { model: '__TARATURA_PESO_MODELLO__', engine: '__TARATURA_PESO_MOTORE__', hand: '__TARATURA_PESO_MANO__' } as const;
 
+/** Il computer dell'ultima misura di perf.mjs: la frase la compone la pagina, nella sua lingua (taratura.device). */
+export interface PerfDevice {
+  gpu: string;
+  chrome: string;
+  w: number;
+  h: number;
+  /** DPR del canvas (il sito si ferma a 1,5). */
+  dpr: number;
+  /** CPU rallentata (1 = no). */
+  cpu: number;
+}
+
+/**
+ * Dispositivo di una misura: i dati salvati da perf.mjs (dispositivoDati) o, per una misura
+ * salvata prima, la frase italiana di allora riletta; se non si riconosce, null.
+ */
+export function perfDevice(perf: { dispositivo?: string; dispositivoDati?: PerfDevice }): PerfDevice | null {
+  if (perf.dispositivoDati) return perf.dispositivoDati;
+  const m = /^(.*), Chrome (\d+), finestra (\d+)×(\d+), DPR del canvas ([\d,.]+)(?:, CPU ×(\d+))?$/.exec(perf.dispositivo ?? '');
+  if (!m) return null;
+  return { gpu: m[1]!, chrome: m[2]!, w: +m[3]!, h: +m[4]!, dpr: +m[5]!.replace(',', '.'), cpu: m[6] ? +m[6] : 1 };
+}
+
 export interface TaraturaData {
-  /** Giorno della build, in italiano ("26 novembre 2026"). */
+  /** Giorno della build, AAAA-MM-GG (ora locale): la pagina lo scrive nella sua lingua. */
   date: string;
   /** Test di Vitest (tutti passati), o null se non si sono potuti contare. */
   tests: number | null;
@@ -42,8 +67,8 @@ export interface TaraturaData {
    * durante lo scroll, ms di lavoro per fotogramma senza vsync (mediana) e
    * byte scaricati alla prima visita (compressi, solo i file caricati).
    */
-  perf: { date: string; device: string; fps: number; workMs: number; firstVisitBytes: number } | null;
-  /** MB (stringhe in formato italiano): riconoscimento della mano = modello + motore. */
+  perf: { date: string; device: PerfDevice | null; fps: number; workMs: number; firstVisitBytes: number } | null;
+  /** MB con il punto decimale ("23.0"; la pagina li scrive nella sua lingua): riconoscimento della mano = modello + motore. */
   weight: { hand: string; model: string; engine: string } | null;
   /** Licenze lette dai file. */
   licenses: Record<'three' | 'gsap' | 'lenis' | 'mediapipe' | 'inter' | 'plexMono' | 'noto', string>;
@@ -117,8 +142,8 @@ function readLicense(root: string, pkg: string): string {
   return licenseName(field, `${pkg}/package.json`);
 }
 
-/** MB decimali (10⁶ byte), una cifra dopo la virgola. */
-export const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
+/** MB decimali (10⁶ byte), una cifra decimale, con il punto: il separatore della lingua lo mette la pagina. */
+export const mb = (bytes: number) => (bytes / 1e6).toFixed(1);
 
 /**
  * Peso del riconoscimento della mano da una lista di file della build
@@ -138,6 +163,7 @@ export function weighHand(files: { path: string; size: number }[]): { model: num
 /**
  * Le tre cifre del testo: modello e motore arrotondati, e il totale come loro
  * somma, così «23,0 (modello 7,8, motore 15,2)» torna sempre a chi la rifà.
+ * Con il punto decimale ("23.0"): il separatore della lingua lo mette la pagina.
  */
 export function handWeight(w: { model: number; engine: number }): { hand: string; model: string; engine: string } {
   const r = (b: number) => Math.round(b / 1e5);
@@ -164,7 +190,7 @@ async function countTests(root: string): Promise<number | null> {
   if (!existsSync(out)) return null;
   const r = JSON.parse(readFileSync(out, 'utf8'));
   if (!r.success) throw new Error(`[taratura] test non tutti verdi (${r.numFailedTests} falliti): build fermata`);
-  return r.numTotalTests as number;
+  return r.numPassedTests as number;
 }
 
 export function taratura(): Plugin {
@@ -193,11 +219,11 @@ export function taratura(): Plugin {
         if (files.length) weight = handWeight(weighHand(files));
       }
       const data: TaraturaData = {
-        date: new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }),
+        date: new Date().toLocaleDateString('sv'), // AAAA-MM-GG, ora locale
         tests: await countTests(root),
         // Una misura di una versione vecchia di perf.mjs (senza fps, lavoro o prima visita) non vale: «—».
         perf: perf?.scroll?.fps && perf.lavoro?.p50 && perf.primaVisita?.byte
-          ? { date: perf.data, device: perf.dispositivo, fps: perf.scroll.fps, workMs: perf.lavoro.p50, firstVisitBytes: perf.primaVisita.byte }
+          ? { date: perf.data, device: perfDevice(perf), fps: perf.scroll.fps, workMs: perf.lavoro.p50, firstVisitBytes: perf.primaVisita.byte }
           : null,
         weight,
         licenses: {

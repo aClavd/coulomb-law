@@ -42,9 +42,9 @@ describe('niente lineette lunghe nel testo del sito', () => {
 
   it('i formati non scrivono «—» nemmeno per valori non finiti', () => {
     for (const v of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0]) {
-      expect(formatSci(v, 'N')).not.toContain(LONG_DASH);
-      expect(formatFixed(v)).not.toContain(LONG_DASH);
-      expect(formatApprox(v)).not.toContain(LONG_DASH);
+      expect(formatSci('it', v, 'N')).not.toContain(LONG_DASH);
+      expect(formatFixed('it', v)).not.toContain(LONG_DASH);
+      expect(formatApprox('it', v)).not.toContain(LONG_DASH);
     }
   });
 });

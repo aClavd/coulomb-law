@@ -1,5 +1,17 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { taratura } from './vite.taratura';
+import { it } from './src/i18n/it';
+
+/** Testi di index.html da src/i18n/it.ts (titolo, descrizione, noscript): senza JavaScript resta l'italiano. */
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const i18nHtml = (): Plugin => ({
+  name: 'coulomb-i18n-html',
+  transformIndexHtml: (html) =>
+    html
+      .replace('%I18N_TITLE%', esc(it.meta.title))
+      .replace('%I18N_DESCRIPTION%', esc(it.meta.description))
+      .replace('%I18N_NOSCRIPT%', esc(it.meta.noscript)),
+});
 
 /**
  * Build: Three.js e le librerie del movimento (GSAP, Lenis) in pezzi separati
@@ -11,7 +23,7 @@ import { taratura } from './vite.taratura';
  */
 export default defineConfig({
   // Valori della Taratura letti da file al momento della build (vite.taratura.ts).
-  plugins: [taratura()],
+  plugins: [taratura(), i18nHtml()],
   build: {
     chunkSizeWarningLimit: 560,
     rolldownOptions: {

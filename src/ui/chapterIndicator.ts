@@ -1,12 +1,21 @@
 import { gsap, ScrollTrigger } from '../motion/motion';
+import { M, langSwitchMarkup } from '../i18n';
 
-/** Indicatore fisso in alto: "01 / 05 · LA CARICA"; epilogo e Taratura senza numero, solo il nome. */
+/**
+ * Fascia fissa in alto: indicatore "01 / 05 · LA CARICA" (epilogo e Taratura
+ * senza numero, solo il nome) e selettore di lingua «IT · EN». L'indicatore è
+ * decorativo per i lettori di schermo (i capitoli hanno i loro titoli); il
+ * selettore no.
+ */
 export const chapterIndicatorMarkup = `
-  <p class="chapter-indicator" aria-hidden="true">
-    <span class="ci-num" data-ci="num">00</span><span class="ci-total">/ 05</span>
-    <span class="rule"></span>
-    <span class="ci-name" data-ci="name">Osservatorio</span>
-  </p>
+  <div class="chapter-indicator">
+    <p class="ci-text" aria-hidden="true">
+      <span class="ci-num" data-ci="num">00</span><span class="ci-total">/ 05</span>
+      <span class="rule"></span>
+      <span class="ci-name" data-ci="name">${M.title.chapterName}</span>
+    </p>
+    ${langSwitchMarkup('bar')}
+  </div>
 `;
 
 export function initChapterIndicator(root: HTMLElement): void {

@@ -1,6 +1,7 @@
 import { coulombForces, formatFixed, formatSci, fromMicroCoulomb, toCm, vec } from '../physics';
 import { forcesOf } from '../scene/framing';
 import type { SceneState } from '../scene/state';
+import { LANG, M, fmt } from '../i18n';
 
 /**
  * Grafico F(r) del capitolo 03, sincronizzato con la scena: un punto segue
@@ -23,8 +24,8 @@ export const lawGraphMarkup = `
         .join('')}
       <line x1="${G.l}" y1="${G.h - G.b}" x2="${G.w - G.r}" y2="${G.h - G.b}" class="lg-axis" />
       <line x1="${G.l}" y1="${G.t}" x2="${G.l}" y2="${G.h - G.b}" class="lg-axis" />
-      <text x="${G.w - G.r}" y="${G.h - G.b - 6}" class="lg-label" text-anchor="end">r (cm)</text>
-      <text x="${G.l + 6}" y="${G.t + 8}" class="lg-label">F (N)</text>
+      <text x="${G.w - G.r}" y="${G.h - G.b - 6}" class="lg-label" text-anchor="end">${M.ch03.axisR}</text>
+      <text x="${G.l + 6}" y="${G.t + 8}" class="lg-label">${M.ch03.axisF}</text>
       <path data-lg="curve" class="lg-curve" />
       <g data-lg="dot" class="lg-dot">
         <line data-lg="vx" class="lg-guide" />
@@ -35,7 +36,7 @@ export const lawGraphMarkup = `
     <figcaption id="lg-cap" class="mono lg-readout">
       <span><i>r</i> = <b data-lg="r"></b></span>
       <span><i>F</i> = <b data-lg="F"></b></span>
-      <span>F / F(${R_REF} cm) = <b data-lg="ratio"></b></span>
+      <span>${fmt(M.ch03.ratio, { ref: R_REF })} = <b data-lg="ratio"></b></span>
     </figcaption>
   </figure>
 `;
@@ -84,7 +85,7 @@ export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
     let g = '';
     for (let n = step; n < fMax; n += step) {
       g += `<line x1="${G.l}" x2="${G.w - G.r}" y1="${sy(n)}" y2="${sy(n)}" class="lg-grid" />`;
-      g += `<text x="${G.l - 6}" y="${sy(n) + 3}" class="lg-tick" text-anchor="end">${formatFixed(n, step < 1 ? 1 : 0)}</text>`;
+      g += `<text x="${G.l - 6}" y="${sy(n) + 3}" class="lg-tick" text-anchor="end">${formatFixed(LANG, n, step < 1 ? 1 : 0)}</text>`;
     }
     grid.innerHTML = g;
   };
@@ -118,9 +119,9 @@ export function initLawGraph(root: HTMLElement): (s: SceneState) => void {
     hy.setAttribute('x2', x.toFixed(1));
     hy.setAttribute('y1', y.toFixed(1));
     hy.setAttribute('y2', y.toFixed(1));
-    text(out.r, `${formatFixed(cm, 1)} cm`);
-    text(out.F, formatSci(f, 'N'));
-    text(out.ratio, `× ${formatFixed(f / force(q1, q2, R_REF), 2)}`);
+    text(out.r, `${formatFixed(LANG, cm, 1)} cm`);
+    text(out.F, formatSci(LANG, f, 'N'));
+    text(out.ratio, `× ${formatFixed(LANG, f / force(q1, q2, R_REF), 2)}`);
   };
 
   // Cariche del capitolo 03 (le ultime viste nel suo stato).

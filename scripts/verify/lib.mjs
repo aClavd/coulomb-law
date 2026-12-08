@@ -19,8 +19,8 @@ mkdirSync(OUT, { recursive: true });
  * com.google.Chrome: finché gira, un clic sull'icona di Chrome riattiva lui (senza finestre)
  * invece di aprire il Chrome di chi lavora. Chrome for Testing (com.google.chrome.for.testing)
  * è un'altra app: si usa quello, il più recente tra quelli scaricati da Playwright o Puppeteer.
- * CHROME_PATH sceglie un altro eseguibile; se non c'è nessun Chrome for Testing si usa Chrome
- * con un avviso.
+ * CHROME_PATH sceglie un altro eseguibile; se non c'è nessun Chrome for Testing lo script si
+ * ferma subito, con il comando per reinstallarlo.
  */
 const CFT_APP = 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const CFT_ROOTS = [
@@ -36,9 +36,16 @@ const findCft = () => {
   }
   return null;
 };
-const CHROME = process.env.CHROME_PATH ?? findCft() ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-if (!process.env.CHROME_PATH && !CHROME.includes('for Testing')) {
-  console.warn('[verifiche] Chrome for Testing non trovato: uso Chrome, che finché gira prende il posto del tuo nel Dock. Per installarlo: npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer (README).');
+const CHROME = process.env.CHROME_PATH ?? findCft();
+if (!CHROME || !existsSync(CHROME)) {
+  // Niente ripiego sul Chrome di /Applications: prenderebbe il posto del tuo Chrome nel Dock.
+  console.error(`[verifiche] ${CHROME ? `CHROME_PATH non esiste: ${CHROME}` : 'Chrome for Testing non trovato (cache di Playwright svuotata?).'}
+Gli script usano Chrome for Testing, un'app separata dal tuo Chrome. Per reinstallarlo (circa 150 MB):
+  npx playwright install chromium
+oppure
+  npx @puppeteer/browsers install chrome@stable --path ~/.cache/puppeteer
+Poi rilancia lo script. (CHROME_PATH=<eseguibile> per usarne un altro: vedi scripts/verify/README.md.)`);
+  process.exit(2);
 }
 
 /**

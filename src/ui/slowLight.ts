@@ -1,5 +1,7 @@
 import { C_LIGHT, formatSci } from '../physics';
 import type { SceneHandle } from '../scene/scene';
+import { LANG, fmt, type Lang } from '../i18n';
+import { messagesFor } from '../i18n/messages';
 
 /**
  * Nota "luce rallentata" in un angolo (capitolo 03): compare solo mentre c'è
@@ -12,13 +14,14 @@ import type { SceneHandle } from '../scene/scene';
  * nota è nell'albero di accessibilità e si legge come testo normale; quando è
  * nascosta ha aria-hidden.
  */
-export const slowLightText = (c: number): string => `luce rallentata di circa ${formatSci(C_LIGHT / c, '', 1)} volte`;
+export const slowLightText = (lang: Lang, c: number): string =>
+  fmt(messagesFor(lang).slowLight.text, { factor: formatSci(lang, C_LIGHT / c, '', 1) });
 
 export const slowLightMarkup = `<p class="slow-light mono" aria-hidden="true"></p>`;
 
 export function initSlowLight(el: HTMLElement, scene: SceneHandle): void {
   scene.onWave((c) => {
-    if (c !== null) el.textContent = slowLightText(c);
+    if (c !== null) el.textContent = slowLightText(LANG, c);
     el.classList.toggle('is-on', c !== null);
     el.setAttribute('aria-hidden', c === null ? 'true' : 'false');
   });

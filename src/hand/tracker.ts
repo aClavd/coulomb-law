@@ -1,5 +1,6 @@
 import type { HandLandmarker } from '@mediapipe/tasks-vision';
 import type { Landmark } from './gesture';
+import { M, fmt } from '../i18n';
 
 /**
  * Webcam + MediaPipe Hand Landmarker (capitolo 05).
@@ -25,7 +26,7 @@ export async function listCameras(): Promise<Camera[]> {
   const all = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
   return all
     .filter((d) => d.kind === 'videoinput' && d.deviceId)
-    .map((d, i) => ({ id: d.deviceId, label: d.label || `Webcam ${i + 1}` }));
+    .map((d, i) => ({ id: d.deviceId, label: d.label || fmt(M.hand.cameraN, { n: i + 1 }) }));
 }
 
 const videoConstraints = (deviceId?: string | null): MediaTrackConstraints => ({

@@ -24,6 +24,13 @@
   cursor: pointer;
 }
 .intro-skip:hover { color: var(--text); }
+/* Lingua in alto a sinistra, alla stessa altezza di «Salta intro». */
+.lang-intro {
+  position: absolute;
+  top: 22px;
+  left: var(--margin);
+  padding: 8px 0;
+}
 
 .intro-center {
   display: grid;

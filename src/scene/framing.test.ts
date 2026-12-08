@@ -222,10 +222,12 @@ describe('etichette ×1 / ×4 / ×16 (cap. 03)', () => {
     expect(at(7.5)).toBeCloseTo(16, 9);
   });
   it('formato: interi sui plateau, una cifra decimale nei passaggi', () => {
-    expect(formatMultiple(1)).toBe('×1');
-    expect(formatMultiple(4.02)).toBe('×4');
-    expect(formatMultiple(16)).toBe('×16');
-    expect(formatMultiple(2.37)).toBe('×2,4');
+    expect(formatMultiple('it', 1)).toBe('×1');
+    expect(formatMultiple('it', 4.02)).toBe('×4');
+    expect(formatMultiple('it', 16)).toBe('×16');
+    expect(formatMultiple('it', 2.37)).toBe('×2,4');
+    expect(formatMultiple('en', 2.37)).toBe('×2.4');
+    expect(formatMultiple('en', 16)).toBe('×16');
   });
 });
 

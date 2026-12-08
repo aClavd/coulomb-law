@@ -1,5 +1,7 @@
 import data from 'virtual:taratura';
-import { NBSP } from '../physics';
+import { NBSP, formatFixed, formatInt } from '../physics';
+import { LANG, M, fmt } from '../i18n';
+import { formatDate } from '../i18n/messages';
 import { ScrollTrigger, scrollToElement } from '../motion/motion';
 import { taraturaValues } from './taraturaText';
 
@@ -28,18 +30,24 @@ import { taraturaValues } from './taraturaText';
 export const CODE_LINK_PUBLIC = false;
 const CODE_URL = 'https://github.com/aClavd/coulomb-law';
 
-const v = taraturaValues();
-/** Valore letto alla build che manca (per esempio in sviluppo senza dist/): «n.d.». */
-const ND = 'n.d.';
-const or = (x: string | number | null | undefined) => (x === null || x === undefined ? ND : String(x));
+const v = taraturaValues(LANG);
+const T = M.taratura;
+const ND = M.common.nd;
 const P = data.perf;
-/** MB decimali (10⁶ byte), come nel README della cartella mediapipe. */
-const mb = (bytes: number) => (bytes / 1e6).toFixed(1).replace('.', ',');
 const W = data.weight;
 const L = data.licenses;
 const fonts = L.inter === L.plexMono && L.inter === L.noto ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}, Noto ${L.noto}`;
-/** Spazio che non va a capo tra numero e unità. */
-const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
+/** Valore con l'unità, separati da uno spazio che non va a capo; «n.d.» se manca. */
+const u = (n: number | null | undefined, unit: string, decimals = 1) =>
+  n === null || n === undefined || Number.isNaN(n) ? ND : `${formatFixed(LANG, n, decimals)}${NBSP}${unit}`;
+/** Pesi letti alla build: MB con il punto decimale ("23.0"). */
+const mbOf = (s: string | undefined) => (s === undefined ? null : Number(s));
+const device = P?.device
+  ? fmt(P.device.cpu > 1 ? T.deviceCpu : T.device, { ...P.device, dpr: formatFixed(LANG, P.device.dpr, 1) })
+  : ND;
+const frame = P
+  ? fmt(T.frame, { fps: Number.isInteger(P.fps) ? String(P.fps) : formatFixed(LANG, P.fps, 1), ms: formatFixed(LANG, P.workMs, 1), device })
+  : T.frameNd;
 
 /**
  * Voce «Il codice»: pezzi letti dai file alla build (vite.taratura.ts, CODE_PIECES), senza il
@@ -48,10 +56,10 @@ const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
  * colonna stretta le righe vanno a capo, niente scorrimento orizzontale.
  */
 const CODE_TEXT: Record<string, string> = {
-  'tempo-ritardato': "Il campo che arriva in un punto è partito dalla carica un po' prima, quando la luce rallentata ha cominciato il viaggio. Questa funzione trova quell'istante t_r, che risolve t − t_r = |P − x(t_r)| / c, con il metodo di Newton.",
-  contatto: "Quando le due sferette si toccano diventano un solo conduttore e si dividono la carica a metà. L'urto è anelastico: tutte e due prendono la velocità del centro di massa.",
-  apertura: 'La distanza tra pollice e indice, divisa per la grandezza della mano (dal polso alla base del medio): così il valore non cambia se avvicini la mano alla webcam.',
-  luce: "Un pezzo dello shader delle particelle, che gira sulla scheda grafica: la luce segue il logaritmo di |E| (aLogE), tra un minimo e un massimo.",
+  'tempo-ritardato': T.codeRetarded,
+  contatto: T.codeContact,
+  apertura: T.codeOpenness,
+  luce: T.codeLight,
 };
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const codeLine = (l: string) => `<span class="cl" style="--i:${l.length - l.trimStart().length}">${esc(l)}</span>`;
@@ -66,62 +74,70 @@ const codePiece = (c: (typeof data.code)[number]) => {
         </figure>`;
 };
 
+const github = '<a href="https://github.com/aClavd">github.com/aClavd</a>';
+const codeLink = `<a href="${CODE_URL}">github.com/aClavd/coulomb-law</a>`;
+
 export const taraturaMarkup = `
-  <section class="chapter taratura" id="taratura" data-chapter="" data-chapter-name="Taratura" aria-labelledby="tar-title">
+  <section class="chapter taratura" id="taratura" data-chapter="" data-chapter-name="${T.name}" aria-labelledby="tar-title">
     <div class="chapter-col">
       <div class="tar-head" data-scene='{"dim":0.75}' data-scene-mobile='{"dim":0.96}'>
-        <h2 id="tar-title">Taratura dello strumento</h2>
-        <p class="lead"><em>Il registro dell'osservatorio: come è fatto quello che hai visto.</em></p>
+        <h2 id="tar-title">${T.title}</h2>
+        <p class="lead"><em>${T.lead}</em></p>
       </div>
 
       <details class="tar-item" id="tar-modello">
-        <summary>Il modello fisico</summary>
-        <p id="tar-forza"><strong>Forza.</strong> Legge di Coulomb tra due cariche puntiformi, F = k·|q₁q₂|/r², con k = ${v.k}. I numeri del pannello sono calcolati in unità SI e convertiti in µC e cm solo per mostrarli.</p>
-        <p id="tar-campo" class="tar-target" tabindex="-1"><strong>Campo e linee.</strong> Il campo è la somma dei campi delle due cariche. Le linee partono dalla superficie di una sferetta e vengono tracciate seguendo la direzione di E. La luce delle particelle cresce con il logaritmo di |E|, non con |E|: altrimenti, vicino alle cariche, sarebbe tutto bianco.</p>
-        <p id="tar-sferette" class="tar-target" tabindex="-1"><strong>Le sferette.</strong> Conduttori di raggio ${u(v.radiusCm, 'cm')}: la carica sta solo in superficie, e dentro E = 0. Quando c'è l'altra carica, la carica sulla superficie si sposta (induzione). La calcoliamo al primo ordine: σ ∝ 1 + a·cos θ, con a = −3(q′/q)(R/r)².</p>
-        <p id="tar-onda" class="tar-target" tabindex="-1"><strong>L'onda.</strong> Quando una carica si sposta, il campo lontano non lo sa subito. Calcoliamo il campo di Liénard–Wiechert dalla posizione ritardata: fuori dal fronte resta il campo vecchio, dentro c'è quello nuovo, e nel guscio in mezzo le linee si piegano. Quella piega è radiazione. La luce è rallentata di circa ${v.slowdown} volte nel capitolo 03 (c′ = ${u(v.cPrimeCm, 'cm/s')}) e di circa ${v.slowdownLab} volte nel laboratorio (c′ = ${u(v.cPrimeLabCm, 'cm/s')}), altrimenti il fronte attraverserebbe lo schermo in un miliardesimo di secondo.</p>
-        <p id="tar-semplificato" class="tar-target" tabindex="-1"><strong>Cosa è semplificato.</strong> Per la forza, le sferette contano come punti: la carica indotta aggiungerebbe circa ${v.induced10} a ${u('10', 'cm')} e ${v.induced20} a ${u('20', 'cm')}, ma alla distanza minima di ${u(v.rMinCm, 'cm')} sarebbe ${v.inducedMin} (è una stima). L'induzione si ferma al primo ordine. Al contatto l'urto tra le sferette è istantaneo e anelastico, e la radiazione che produrrebbe non è mostrata. Nel laboratorio, se le cariche vanno più veloci di 0,8·c′, l'onda si dissolve e le forze tornano istantanee. Le frecce hanno lunghezza in scala logaritmica. Non ci sono gravità, aria né supporti.</p>
+        <summary>${T.model}</summary>
+        <p id="tar-forza">${fmt(T.force, { k: v.k })}</p>
+        <p id="tar-campo" class="tar-target" tabindex="-1">${T.field}</p>
+        <p id="tar-sferette" class="tar-target" tabindex="-1">${fmt(T.spheres, { radius: v.radiusCm })}</p>
+        <p id="tar-onda" class="tar-target" tabindex="-1">${fmt(T.wave, { slowdown: v.slowdown, cPrime: v.cPrimeCm, slowdownLab: v.slowdownLab, cPrimeLab: v.cPrimeLabCm })}</p>
+        <p id="tar-semplificato" class="tar-target" tabindex="-1">${fmt(T.simplified, { induced10: v.induced10, induced20: v.induced20, rMin: v.rMinCm, inducedMin: v.inducedMin })}</p>
       </details>
 
       <details class="tar-item" id="tar-numeri">
-        <summary>Lo strumento in numeri</summary>
-        <p><em>Misurati all'ultima build, ${data.date}.</em></p>
+        <summary>${T.numbers}</summary>
+        <p><em>${fmt(T.measured, { date: formatDate(LANG, data.date) })}</em></p>
         <ul class="tar-list">
-          <li>Particelle nella scena: ${v.pointsDesktop} su computer, ${v.pointsMobile} su telefono.</li>
-          <li>Test automatici: ${or(data.tests)}.</li>
-          <li>Tempo per fotogramma: ${P ? `${u(String(P.fps), 'fotogrammi')} al secondo, con circa ${u(P.workMs.toFixed(1).replace('.', ','), 'ms')} di lavoro per fotogramma su ${P.device}` : ND}.</li>
-          <li>Peso della pagina: circa ${P ? u(mb(P.firstVisitBytes), 'MB') : ND} scaricati alla prima visita, più ${W ? u(W.hand, 'MB') : ND} per il riconoscimento della mano (modello ${W ? u(W.model, 'MB') : ND}, motore ${W ? u(W.engine, 'MB') : ND}), che si scarica solo se accendi la webcam.</li>
+          <li>${fmt(T.particles, { desktop: v.pointsDesktop, mobile: v.pointsMobile })}</li>
+          <li>${fmt(T.tests, { n: data.tests === null ? ND : formatInt(LANG, data.tests) })}</li>
+          <li>${frame}</li>
+          <li>${fmt(T.weight, {
+            page: u(P ? P.firstVisitBytes / 1e6 : null, 'MB'),
+            hand: u(mbOf(W?.hand), 'MB'),
+            model: u(mbOf(W?.model), 'MB'),
+            engine: u(mbOf(W?.engine), 'MB'),
+          })}</li>
         </ul>
       </details>
 
       <details class="tar-item" id="tar-costruito">
-        <summary>Come è costruito</summary>
-        <p><strong>Stack.</strong> TypeScript senza framework, Three.js per la scena, GSAP e Lenis per lo scorrimento, MediaPipe per la mano. Gira tutto nel browser, senza server.</p>
-        <p><strong>Un osservatorio, non una presentazione.</strong> C'è una sola scena fissa, e il testo le scorre sopra. Le cariche non cambiano posto quando scorri: cambia quello che guardi.</p>
-        <p><strong>Due colori soltanto.</strong> Caldo è positivo, freddo è negativo. Tutto il resto è grigio-blu, così il colore porta sempre un'informazione.</p>
-        <p><strong>La fisica separata dalla grafica.</strong> I calcoli stanno in un modulo senza grafica, verificato dai test. La scala dello schermo può cambiare, i numeri no.</p>
+        <summary>${T.built}</summary>
+        <p>${T.stack}</p>
+        <p>${T.observatory}</p>
+        <p>${T.colors}</p>
+        <p>${T.physics}</p>
       </details>
 
       <details class="tar-item" id="tar-codice">
-        <summary>Il codice</summary>
-        <p>Quattro pezzi del codice che fa funzionare questa pagina, copiati dai file a ogni build: quello che leggi è quello che gira.</p>${data.code.map(codePiece).join('')}
+        <summary>${T.code}</summary>
+        <p>${T.codeIntro}</p>${data.code.map(codePiece).join('')}
       </details>
 
       <details class="tar-item" id="tar-fonti">
-        <summary>Fonti e crediti</summary>
+        <summary>${T.sources}</summary>
         <ul class="tar-list">
-          <li>C.-A. de Coulomb, <i>Premier mémoire sur l'électricité et le magnétisme</i>, Académie Royale des Sciences, 1785.</li>
-          <li>E. M. Purcell, D. J. Morin, <i>Electricity and Magnetism</i>, 3ª ed., 2013: induzione, e la piega delle linee di una carica che si sposta.</li>
-          <li>Costanti: CODATA 2018, con e = ${v.elementaryCharge}, esatta.</li>
-          <li>Caratteri: Inter e IBM Plex Mono, con alcuni segni matematici da Noto Sans Mono e Noto Sans Math (${fonts}).</li>
-          <li>Librerie: Three.js (${L.three}), GSAP (${L.gsap}), Lenis (${L.lenis}), MediaPipe Tasks Vision (${L.mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.</li>
-          <li id="tar-privacy" class="tar-target" tabindex="-1">Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.</li>
+          <li>${T.srcCoulomb}</li>
+          <li>${T.srcPurcell}</li>
+          <li>${fmt(T.srcConstants, { e: v.elementaryCharge })}</li>
+          <li>${fmt(T.srcFonts, { licenses: fonts })}</li>
+          <li>${fmt(T.srcLibraries, { three: L.three, gsap: L.gsap, lenis: L.lenis, mediapipe: L.mediapipe })}</li>
+          <li id="tar-privacy" class="tar-target" tabindex="-1">${T.privacy}</li>
         </ul>
       </details>
 
       <footer class="site-foot">
-        <p class="site-sign mono">Progettato da aclavd · <a href="https://github.com/aClavd">github.com/aClavd</a>${CODE_LINK_PUBLIC ? ` · codice: <a href="${CODE_URL}">github.com/aClavd/coulomb-law</a>` : ''}</p>
-        <button type="button" class="btn-bracket" data-epilogue="top"><span class="br"></span>Torna all'inizio</button>
+        <p class="site-sign mono">${fmt(CODE_LINK_PUBLIC ? M.foot.signCode : M.foot.sign, { github, code: codeLink })}</p>
+        <button type="button" class="btn-bracket" data-epilogue="top"><span class="br"></span>${M.foot.top}</button>
       </footer>
     </div>
   </section>

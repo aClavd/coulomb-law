@@ -8,7 +8,7 @@ import './style.css';
 import './ui/ui.css';
 import './chapters/chapters.css';
 import './intro/intro.css';
-import { initSmoothScroll, MEDIA, mm, ScrollTrigger } from './motion/motion';
+import { initSmoothScroll, jumpTo, MEDIA, mm, ScrollTrigger } from './motion/motion';
 import { mountScene } from './scene/scene';
 import { initDirector } from './scene/director';
 import { measureFreeArea, measureTextArea } from './scene/freeArea';
@@ -29,8 +29,11 @@ import { initChapterMotion } from './chapters/common';
 import { initIntro } from './intro/intro';
 import { epilogueMarkup, initEpilogue } from './chapters/epilogue';
 import { taraturaMarkup, initTaratura } from './chapters/taratura';
+import { applyLang, initLangSwitch, restoreReturnPoint } from './i18n';
 
 const app = document.querySelector<HTMLElement>('#app')!;
+// Lingua della pagina (i18n/index.ts): <html lang>, titolo e descrizione, prima del markup.
+applyLang();
 
 // Livelli (DESIGN.md §3): scena fissa → parole giganti → testo → interfaccia fissa.
 document.body.insertAdjacentHTML(
@@ -94,3 +97,12 @@ initIntro({
 // I font e il layout definitivo possono spostare le sezioni: ricalcola i trigger.
 window.addEventListener('load', () => ScrollTrigger.refresh());
 document.fonts?.ready.then(() => ScrollTrigger.refresh());
+
+// Selettore di lingua: cambiare lingua ricarica la pagina; dopo, si torna allo stesso punto,
+// a layout definitivo (pagina caricata e font pronti).
+initLangSwitch();
+const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => window.addEventListener('load', r, { once: true }));
+Promise.all([loaded, document.fonts?.ready]).then(() => {
+  ScrollTrigger.refresh();
+  restoreReturnPoint(jumpTo, () => ScrollTrigger.refresh());
+});

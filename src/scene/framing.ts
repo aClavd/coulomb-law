@@ -1,4 +1,5 @@
-import { SPHERE_RADIUS, coulombForces, fromMicroCoulomb, logScale, vec } from '../physics';
+import { SPHERE_RADIUS, coulombForces, formatFixed, fromMicroCoulomb, logScale, vec } from '../physics';
+import type { Lang } from '../i18n/messages';
 import type { SceneState } from './state';
 
 /**
@@ -177,11 +178,11 @@ export function forcesOf(s: SceneState): [number, number] {
   return [f.onA.x, f.onB.x];
 }
 
-/** "×1", "×4", "×16"; nei passaggi tra i blocchi una cifra decimale ("×2,4"). */
-export function formatMultiple(v: number): string {
+/** "×1", "×4", "×16"; nei passaggi tra i blocchi una cifra decimale ("×2,4", in inglese "×2.4"). */
+export function formatMultiple(lang: Lang, v: number): string {
   const n = Math.round(v);
   if (Math.abs(v - n) < 0.05) return `×${n}`;
-  return `×${v.toFixed(1).replace('.', ',')}`;
+  return `×${formatFixed(lang, v, 1)}`;
 }
 
 /** Punti da inquadrare per una freccia: coda, punta, ali della punta e segno fantasma. */

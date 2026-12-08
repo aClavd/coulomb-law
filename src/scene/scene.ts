@@ -28,6 +28,7 @@ import { arrowShape, createArrowLayer, newArrowShape } from './arrowLayer';
 import { LOOK } from './look';
 import { ARROW, DUST_POINTS, FLOW, SHELL_POINTS } from './budget';
 import { mountFallback2D } from './fallback2d';
+import { LANG } from '../i18n';
 
 /** Etichetta di una freccia sullo schermo (px CSS). */
 export interface ArrowLabel {
@@ -519,7 +520,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   const arrowLabels = (s: SceneState): ArrowLabel[] => {
     if (!lastFit || !lastView) return [];
     const spans = arrowSpans(s, Math.min(1, arrowVisibility(s, uGather.value)));
-    const text = formatMultiple(forceMultiple(s));
+    const text = formatMultiple(LANG, forceMultiple(s));
     return spans.map((a) => {
       const tip = toScreen([a.tip, 0, 0], lastFit!, lastView!) ?? [0, 0];
       const center = toScreen([a.center, 0, 0], lastFit!, lastView!) ?? [0, 0];

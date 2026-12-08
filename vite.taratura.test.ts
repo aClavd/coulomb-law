@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { CODE_MAX_LINES, CODE_PIECES, extractPiece, handWeight, licenseName, mb, readCode, weighHand } from './vite.taratura';
+import { CODE_MAX_LINES, CODE_PIECES, extractPiece, handWeight, licenseName, mb, perfDevice, readCode, weighHand } from './vite.taratura';
 
 describe('Taratura: valori letti alla build', () => {
-  it('MB decimali (10⁶ byte), come il README della cartella mediapipe', () => {
-    expect(mb(7_819_105)).toBe('7,8');
-    expect(mb(1_000_000)).toBe('1,0');
+  it('MB decimali (10⁶ byte), come il README della cartella mediapipe; punto decimale (la virgola la mette la pagina)', () => {
+    expect(mb(7_819_105)).toBe('7.8');
+    expect(mb(1_000_000)).toBe('1.0');
+  });
+
+  it('dispositivo della misura: i dati di perf.mjs, o la frase italiana di una misura vecchia', () => {
+    const d = { gpu: 'Apple M1', chrome: '158', w: 1440, h: 900, dpr: 1.5, cpu: 1 };
+    expect(perfDevice({ dispositivoDati: d })).toEqual(d);
+    expect(perfDevice({ dispositivo: 'Apple M1, Chrome 158, finestra 1440×900, DPR del canvas 1,5' })).toEqual(d);
+    expect(perfDevice({ dispositivo: 'Apple M1, Chrome 158, finestra 375×812, DPR del canvas 1,5, CPU ×4' })).toEqual({ ...d, w: 375, h: 812, cpu: 4 });
+    expect(perfDevice({ dispositivo: 'altro' })).toBeNull();
   });
 
   it('mano = modello + motore (wasm, il suo JS e vision_bundle); il resto non conta', () => {
@@ -22,7 +30,7 @@ describe('Taratura: valori letti alla build', () => {
 
   it('il totale è la somma delle due cifre arrotondate', () => {
     // 7,84 + 15,24 = 23,08 → con gli arrotondamenti 7,8 + 15,2 = 23,0 (non 23,1)
-    expect(handWeight({ model: 7_840_000, engine: 15_240_000 })).toEqual({ hand: '23,0', model: '7,8', engine: '15,2' });
+    expect(handWeight({ model: 7_840_000, engine: 15_240_000 })).toEqual({ hand: '23.0', model: '7.8', engine: '15.2' });
   });
 
   it('licenze riconosciute dal testo; una sconosciuta ferma la build', () => {

@@ -2,9 +2,10 @@ import { scrollToTop } from '../motion/motion';
 import { chapterLabel, howLink } from './common';
 import { C_LIGHT, K, formatSci } from '../physics';
 import { LOOK } from '../scene/look';
+import { LANG, M, fmt } from '../i18n';
 
 /** Quante volte è rallentata la luce nel capitolo 03 (c / c′, da look.ts). */
-const slowdown = formatSci(C_LIGHT / LOOK.wave.ch03.c, '', 1);
+const slowdown = formatSci(LANG, C_LIGHT / LOOK.wave.ch03.c, '', 1);
 
 /**
  * Epilogo (DESIGN.md §4, ultima riga della tabella). La scena torna alla
@@ -14,35 +15,36 @@ const slowdown = formatSci(C_LIGHT / LOOK.wave.ch03.c, '', 1);
  */
 const pair = { q1: 2, q2: -2, x1: -0.05, x2: 0.05, q2Visible: 1, forces: 1, reach: 1, arrowLinear: 0, section: 0 };
 
+const E = M.epilogue;
 const summary: [string, string][] = [
-  ['Legge', '<i>F</i> = <i>k</i> · |<i>q</i><sub>1</sub><i>q</i><sub>2</sub>| / <i>r</i><sup>2</sup>'],
-  ['Costante', `<i>k</i> = ${formatSci(K, 'N·m²/C²')}`],
-  ['Verso', 'segni uguali si respingono, segni opposti si attirano'],
-  ['Terza legge', 'F₁ = −F₂: stesso modulo, versi opposti'],
-  ['Distanza', 'r dimezzata → F × 4'],
-  ['Carica', 'q₁ raddoppiata → F × 2'],
-  ['Conduttore', 'la carica sta sulla superficie; dentro la sferetta E = 0'],
+  [E.sumLaw, E.sumLawValue],
+  [E.sumConstant, fmt(E.sumConstantValue, { k: formatSci(LANG, K, 'N·m²/C²') })],
+  [E.sumDirection, E.sumDirectionValue],
+  [E.sumThird, E.sumThirdValue],
+  [E.sumDistance, E.sumDistanceValue],
+  [E.sumCharge, E.sumChargeValue],
+  [E.sumConductor, E.sumConductorValue],
 ];
 
 export const epilogueMarkup = `
-  <section class="chapter epilogue" id="epilogo" data-chapter="" data-chapter-name="Epilogo" aria-labelledby="ep-title">
+  <section class="chapter epilogue" id="epilogo" data-chapter="" data-chapter-name="${E.name}" aria-labelledby="ep-title">
     <div class="chapter-col">
       <div class="block" data-block data-scene='${JSON.stringify({ ...pair, camYaw: 24, camPitch: 16, dim: 0.15, frameRef: 0.2, pairMax: 0.45 })}' data-scene-mobile='{"dim":0.35}'>
-        ${chapterLabel('', 'Epilogo')}
-        <h2 id="ep-title" data-title-words>Quello che hai misurato</h2>
-        <p class="lead">Due cariche si attirano o si respingono con una forza che dipende solo da quanto sono cariche e da quanto sono lontane.</p>
+        ${chapterLabel('', E.name)}
+        <h2 id="ep-title" data-title-words>${E.title}</h2>
+        <p class="lead">${E.lead}</p>
         <dl class="summary">
           ${summary.map(([k, v]) => `<div><dt class="mono">${k}</dt><dd>${v}</dd></div>`).join('')}
         </dl>
       </div>
 
       <div class="block" data-block data-scene='{"camYaw":38,"camPitch":22,"dim":0.5,"frameRef":0.3,"pairMax":0.36}' data-scene-mobile='{"dim":0.55}'>
-        <h3>Il modello, onestamente</h3>
-        <p>Due sferette conduttrici nel vuoto, trattate come cariche puntiformi per la forza. I numeri del pannello sono calcolati in unità SI con k = ${formatSci(K, 'N·m²/C²', 5)}; la lunghezza delle frecce, invece, è in una scala scelta per stare sullo schermo.</p>
-        <p>Nel capitolo 03, quando una carica si sposta, il campo è quello di Liénard–Wiechert, con la luce rallentata di circa ${slowdown} volte perché il fronte si veda. La piega che il fronte lascia nelle linee è radiazione.</p>
-        <p>Anche nel laboratorio la forza aspetta il fronte del campo: finché è in viaggio le due forze non sono uguali e opposte, e la quantità di moto che manca è nel campo.</p>
-        <p>Il riconoscimento della mano gira nel tuo browser: nessuna immagine lascia il computer.</p>
-        ${howLink('tar-fonti', '', 'fonti e crediti', 'Fonti e crediti')}
+        <h3>${E.h3}</h3>
+        <p>${fmt(E.p1, { k: formatSci(LANG, K, 'N·m²/C²', 5) })}</p>
+        <p>${fmt(E.p2, { factor: slowdown })}</p>
+        <p>${E.p3}</p>
+        <p>${E.p4}</p>
+        ${howLink('tar-fonti', '', E.how, E.howName)}
       </div>
     </div>
   </section>
