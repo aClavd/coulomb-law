@@ -173,10 +173,13 @@ export const flowVertex = /* glsl */ `
     gl_Position = clip;
     ${textDimChunk}
     ${probeChunk}
+    // codice:inizio luce (mostrato nella Taratura, voce «Il codice»: al massimo 20 righe)
+    // probe: la sonda del cursore; textDim: più scuro sotto il testo.
     float t = pow(clamp((aLogE - uEMin) / max(0.01, uEMax - uEMin), 0.0, 1.0), uCurve);
     float a = aAlpha * mix(uBMin, uBMax, t) * uGain * (1.0 + 3.0 * probe) * textDim;
     // Onda: più luce dove le linee piegano (la radiazione), non un guscio separato.
     a += aAlpha * uKinkGain * aKink * textDim;
+    // codice:fine luce
     // Con la camera vicina (carica sola grande) le particelle che passano
     // accanto all'obiettivo diventerebbero macchie: sfumano quando sono molto
     // più vicine della carica inquadrata (uNear = distanza della camera dalla mira).

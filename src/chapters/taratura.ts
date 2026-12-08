@@ -8,7 +8,7 @@ import { taraturaValues } from './taraturaText';
  * Testi approvati in .verifiche/taratura-testi.md, riprodotti parola per
  * parola; i valori tra [parentesi quadre] sono calcolati dal codice
  * (taraturaText.ts) o letti da file al momento della build (vite.taratura.ts).
- * Quattro voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
+ * Cinque voci <details>, chiuse all'inizio, nello stile di «Più dettagli» del
  * laboratorio; nessuna animazione (si aprono di scatto, anche con riduci
  * movimento). Titolo e sottotitolo sono un blocco della scena (l'ultimo: il
  * suo stato vale fino in fondo alla pagina): lì la coppia dell'epilogo si
@@ -20,8 +20,9 @@ import { taraturaValues } from './taraturaText';
  */
 
 /**
- * Link al codice nella firma in fondo alla pagina: pronto ma spento finché il
- * repository è privato. Quando diventa pubblico basta mettere true (CLAUDE.md).
+ * Link al codice nella firma in fondo alla pagina e sui percorsi dei pezzi della
+ * voce «Il codice»: pronti ma spenti finché il repository è privato. Quando
+ * diventa pubblico basta mettere true (CLAUDE.md).
  * Firma e «Torna all'inizio» chiudono la pagina, dopo la Taratura.
  */
 export const CODE_LINK_PUBLIC = false;
@@ -39,6 +40,31 @@ const L = data.licenses;
 const fonts = L.inter === L.plexMono && L.inter === L.noto ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}, Noto ${L.noto}`;
 /** Spazio che non va a capo tra numero e unità. */
 const u = (n: string, unit: string) => `${n}${NBSP}${unit}`;
+
+/**
+ * Voce «Il codice»: pezzi letti dai file alla build (vite.taratura.ts, CODE_PIECES), senza il
+ * blocco di commento iniziale; sopra ognuno la spiegazione (al posto di quel commento) e il
+ * percorso del file. Una riga di codice per elemento, con il rientro di seconda riga: su una
+ * colonna stretta le righe vanno a capo, niente scorrimento orizzontale.
+ */
+const CODE_TEXT: Record<string, string> = {
+  'tempo-ritardato': "Il campo che arriva in un punto è partito dalla carica un po' prima, quando la luce rallentata ha cominciato il viaggio. Questa funzione trova quell'istante t_r, che risolve t − t_r = |P − x(t_r)| / c, con il metodo di Newton.",
+  contatto: "Quando le due sferette si toccano diventano un solo conduttore e si dividono la carica a metà. L'urto è anelastico: tutte e due prendono la velocità del centro di massa.",
+  apertura: 'La distanza tra pollice e indice, divisa per la grandezza della mano (dal polso alla base del medio): così il valore non cambia se avvicini la mano alla webcam.',
+  luce: "Un pezzo dello shader delle particelle, che gira sulla scheda grafica: la luce segue il logaritmo di |E| (aLogE), tra un minimo e un massimo.",
+};
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const codeLine = (l: string) => `<span class="cl" style="--i:${l.length - l.trimStart().length}">${esc(l)}</span>`;
+const codePiece = (c: (typeof data.code)[number]) => {
+  const text = CODE_TEXT[c.id];
+  if (!text) throw new Error(`[taratura] manca la spiegazione del pezzo «${c.id}»`);
+  const file = CODE_LINK_PUBLIC ? `<a href="${CODE_URL}/blob/main/${c.file}#L${c.from}-L${c.to}">${c.file}</a>` : c.file;
+  return `
+        <figure class="tar-code" id="tar-code-${c.id}">
+          <figcaption><p>${text}</p><p class="tar-code-file mono">${file}</p></figcaption>
+          <pre class="mono" translate="no"><code>${c.lines.map(codeLine).join('')}</code></pre>
+        </figure>`;
+};
 
 export const taraturaMarkup = `
   <section class="chapter taratura" id="taratura" data-chapter="" data-chapter-name="Taratura" aria-labelledby="tar-title">
@@ -74,6 +100,11 @@ export const taraturaMarkup = `
         <p><strong>Un osservatorio, non una presentazione.</strong> C'è una sola scena fissa, e il testo le scorre sopra. Le cariche non cambiano posto quando scorri: cambia quello che guardi.</p>
         <p><strong>Due colori soltanto.</strong> Caldo è positivo, freddo è negativo. Tutto il resto è grigio-blu, così il colore porta sempre un'informazione.</p>
         <p><strong>La fisica separata dalla grafica.</strong> I calcoli stanno in un modulo senza grafica, verificato dai test. La scala dello schermo può cambiare, i numeri no.</p>
+      </details>
+
+      <details class="tar-item" id="tar-codice">
+        <summary>Il codice</summary>
+        <p>Quattro pezzi del codice che fa funzionare questa pagina, copiati dai file a ogni build: quello che leggi è quello che gira.</p>${data.code.map(codePiece).join('')}
       </details>
 
       <details class="tar-item" id="tar-fonti">

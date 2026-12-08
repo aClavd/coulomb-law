@@ -177,6 +177,31 @@
 .tar-item strong { color: var(--text); }
 .tar-list { padding-left: 1.1em; }
 .tar-list li + li { margin-top: 6px; }
+/* Voce «Il codice»: pezzi di codice vero, monospace e grigi, niente colori della sintassi.
+   Una riga di codice per elemento (taratura.ts): se non entra va a capo con un rientro di
+   due caratteri in più del suo (--i = spazi iniziali), mai scorrimento orizzontale. */
+.tar-code { margin: 0 0 26px; }
+.tar-code figcaption p { margin: 0 0 6px; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.tar-code figcaption .tar-code-file { margin-bottom: 10px; font-size: 12px; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.tar-code-file a { color: var(--text); }
+.tar-code pre {
+  margin: 0;
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid var(--line-strong);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* <code> ha «font-family: monospace» dal foglio del browser: senza questo il codice usciva in Menlo. */
+.tar-code code { font: inherit; }
+.tar-code .cl {
+  display: block;
+  min-height: 1.6em; /* le righe vuote restano alte una riga */
+  padding-left: calc((var(--i) + 2) * 1ch);
+  text-indent: calc((var(--i) + 2) * -1ch);
+}
 /* Firma e «Torna all'inizio» in fondo alla pagina (dopo la Taratura). */
 .site-foot { margin-top: 56px; }
 .site-sign { margin: 0 0 24px; font-size: 12px; letter-spacing: 0.04em; color: var(--muted); }

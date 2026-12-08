@@ -15,7 +15,10 @@
  * - peso della mano: dai file della build (generateBundle, quando il bundle è
  *   finito): modello (hand_landmarker.task) e motore (wasm di MediaPipe con il
  *   suo codice JS), che si scaricano solo con il pulsante. In sviluppo è
- *   quello dell'ultima build in dist/ (se c'è). MB decimali (10⁶ byte).
+ *   quello dell'ultima build in dist/ (se c'è). MB decimali (10⁶ byte);
+ * - codice (voce «Il codice»): i pezzi tra i segnaposto «// codice:inizio <id>»
+ *   e «// codice:fine <id>» dei file in CODE_PIECES, al massimo 20 righe
+ *   ciascuno (se un segnaposto manca o un pezzo è più lungo la build si ferma).
  */
 import type { Plugin } from 'vite';
 import { execFile } from 'node:child_process';
@@ -44,7 +47,56 @@ export interface TaraturaData {
   weight: { hand: string; model: string; engine: string } | null;
   /** Licenze lette dai file. */
   licenses: Record<'three' | 'gsap' | 'lenis' | 'mediapipe' | 'inter' | 'plexMono' | 'noto', string>;
+  /** Pezzi di codice della voce «Il codice», nell'ordine di CODE_PIECES. */
+  code: CodePiece[];
 }
+
+/** Pezzi di codice mostrati nella Taratura (voce «Il codice»), in quest'ordine. */
+export const CODE_PIECES = [
+  { id: 'tempo-ritardato', file: 'src/physics/retarded.ts' },
+  { id: 'contatto', file: 'src/physics/contact.ts' },
+  { id: 'apertura', file: 'src/hand/gesture.ts' },
+  { id: 'luce', file: 'src/scene/shaders.ts' },
+] as const;
+
+/** Righe al massimo per pezzo. */
+export const CODE_MAX_LINES = 20;
+
+export interface CodePiece {
+  id: string;
+  /** Percorso dalla radice del repository. */
+  file: string;
+  /** Prima e ultima riga del pezzo nel file (da 1), per il link a GitHub. */
+  from: number;
+  to: number;
+  /** Righe, senza il rientro comune e senza spazi in fondo. */
+  lines: string[];
+}
+
+/**
+ * Il pezzo `id` di un file: le righe tra «// codice:inizio <id>» e «// codice:fine <id>»
+ * (escluse), senza il rientro comune. Errore se un segnaposto manca o è doppio, se
+ * il pezzo è vuoto o se supera CODE_MAX_LINES righe.
+ */
+export function extractPiece(text: string, id: string, file: string): CodePiece {
+  const all = text.split(/\r?\n/);
+  const at = (kind: string) => all.flatMap((l, i) => (l.trim() === `// codice:${kind} ${id}` || l.trim().startsWith(`// codice:${kind} ${id} `) ? [i] : []));
+  const starts = at('inizio');
+  const ends = at('fine');
+  if (starts.length !== 1 || ends.length !== 1 || ends[0]! < starts[0]!) {
+    throw new Error(`[taratura] ${file}: serve un segnaposto «// codice:inizio ${id}» e uno «// codice:fine ${id}» (trovati ${starts.length} e ${ends.length})`);
+  }
+  const [a, b] = [starts[0]!, ends[0]!];
+  const body = all.slice(a + 1, b).map((l) => l.trimEnd());
+  if (!body.some((l) => l)) throw new Error(`[taratura] ${file}: il pezzo «${id}» è vuoto`);
+  if (body.length > CODE_MAX_LINES) throw new Error(`[taratura] ${file}: il pezzo «${id}» ha ${body.length} righe (al massimo ${CODE_MAX_LINES})`);
+  const indent = Math.min(...body.filter((l) => l).map((l) => l.length - l.trimStart().length));
+  return { id, file, from: a + 2, to: b, lines: body.map((l) => l.slice(indent)) };
+}
+
+/** Tutti i pezzi di CODE_PIECES, letti dai file. */
+export const readCode = (root: string): CodePiece[] =>
+  CODE_PIECES.map(({ id, file }) => extractPiece(readFileSync(join(root, file), 'utf8'), id, file));
 
 /** Nome della licenza dal testo del file (o dal campo "license"): se non si riconosce, la build si ferma. */
 export function licenseName(text: string, where: string): string {
@@ -158,7 +210,9 @@ export function taratura(): Plugin {
           // Noto Sans Mono e Noto Sans Math: solo alcuni segni (src/fonts, scripts/fonts/make-subsets.py).
           noto: licenseName(readFileSync(join(root, 'src/fonts/LICENSE-Noto.txt'), 'utf8'), 'src/fonts/LICENSE-Noto.txt'),
         },
+        code: readCode(root),
       };
+      for (const { file } of CODE_PIECES) this.addWatchFile(join(root, file));
       return `export default ${JSON.stringify(data)};`;
     },
     generateBundle(_, bundle) {

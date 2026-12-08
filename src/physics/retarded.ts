@@ -173,6 +173,7 @@ const kin: Kinematics = { x: 0, v: 0, a: 0 };
  * dove la carica era ferma converge al primo passo. Lascia in `kin` lo stato
  * della carica al tempo ritardato.
  */
+// codice:inizio tempo-ritardato (mostrato nella Taratura, voce «Il codice»: al massimo 20 righe)
 export function retardedTime(tr: History, px: number, py: number, pz: number, t: number, c: number): number {
   kinematicsAt(tr, t, kin);
   let r = Math.sqrt((px - kin.x) ** 2 + py * py + pz * pz);
@@ -191,6 +192,7 @@ export function retardedTime(tr: History, px: number, py: number, pz: number, t:
   kinematicsAt(tr, tr0, kin);
   return tr0;
 }
+// codice:fine tempo-ritardato
 
 export interface MovingCharge {
   /** Carica (C). */

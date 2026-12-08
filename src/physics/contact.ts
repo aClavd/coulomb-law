@@ -17,7 +17,9 @@ export interface ContactResult {
   v: number;
 }
 
+// codice:inizio contatto (mostrato nella Taratura, voce «Il codice»: al massimo 20 righe)
 export function contact(q1: number, q2: number, m1: number, v1: number, m2: number, v2: number): ContactResult {
   const q = (q1 + q2) / 2;
   return { q1: q, q2: q, v: (m1 * v1 + m2 * v2) / (m1 + m2) };
 }
+// codice:fine contatto

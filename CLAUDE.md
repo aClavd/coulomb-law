@@ -31,7 +31,7 @@ src/
              arrowLayer.ts (frecce: strato opaco sopra la scena, fuori dal bloom),
              budget.ts (conteggio dei punti, testato), shaders.ts, fallback2d.ts
   chapters/  titolo, capitoli 01–03, epilogo e Taratura (markup + reveal); data-scene='{…}' = keyframe della scena;
-             taratura.ts (voci <details>, rimandi «→ come funziona»), taraturaText.ts (valori calcolati, puro e testato)
+             taratura.ts (voci <details>, rimandi «→ come funziona», voce «Il codice»), taraturaText.ts (valori calcolati, puro e testato)
   intro/     intro con frasi, barra e pulsante Entra
   ui/        pannello letture, indicatore di capitolo, cursore, slider accessibili (range.ts),
              nota "luce rallentata" durante l'onda (slowLight.ts, fattore c/c′ da look.ts, testato)
@@ -45,7 +45,7 @@ src/
   fonts/     glifi in più per Inter e Plex Mono (sottoinsiemi con unicode-range, extra.css; README con fonti e SHA-256)
   theme.ts   colori condivisi (unica fonte di verità, duplicati come variabili CSS in style.css)
 public/mediapipe/   modello hand_landmarker.task (+ LICENSE, README con URL e SHA-256); wasm/ copiata, non versionata
-vite.taratura.ts   plugin di Vite: valori della Taratura letti da file alla build (virtual:taratura: data, test, perf, licenze, peso della mano; test in vite.taratura.test.ts)
+vite.taratura.ts   plugin di Vite: valori della Taratura letti da file alla build (virtual:taratura: data, test, perf, licenze, peso della mano, pezzi di codice tra «// codice:inizio/fine <id>», al massimo 20 righe; test in vite.taratura.test.ts)
 scripts/fonts/make-subsets.py   rigenera src/fonts (release ufficiali di Inter, Plex Mono, Noto; serve fontTools)
 scripts/copy-mediapipe.mjs   copia i wasm di MediaPipe (predev, prebuild)
 scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi scripts/verify/README.md
@@ -86,7 +86,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - Responsive fino a 360 px, nessuno scroll orizzontale. Testi dell'interfaccia in italiano.
 
 ## Verifiche
-- **Unitarie:** `npm test` (240 test) e `npm run typecheck`, sempre verdi prima di un commit.
+- **Unitarie:** `npm test` (243 test) e `npm run typecheck`, sempre verdi prima di un commit.
 - **Nel browser:** `scripts/verify/` (README lì). Server di sviluppo su `npm run dev -- --port 5179`; per le prestazioni `npm run build && npm run preview -- --port 4179`. Regressione dopo ogni modifica a scena, capitoli o layout: `bash scripts/verify/run_all.sh 1440 900 1`, poi `1280 720 2` e `375 812 3`. Atteso: nessun warning, nessun `tocca? sì`, `errori: nessuno`. Per il capitolo 05: `hand.mjs` (allow/deny), `calib.mjs`, `cams.mjs`. Per l'onda nel laboratorio: `labwave.mjs` (anche con `reduce`); selezione di testo trascinando: `labselect.mjs`. Glifi (nessun carattere di sistema): `glyphs.mjs`. Per l'accessibilità: `a11y.mjs`. Per le prestazioni: `perf.mjs` (GPU vera; con `salva` vanno in `scripts/verify/perf-ultima.json`, con data e dispositivo, fps, lavoro per fotogramma senza vsync e byte della prima visita, che la Taratura legge alla build: **prima del deploy rifare build, `perf.mjs 1440 900 2 1 <porta> salva` e di nuovo build**, così le date coincidono). Scena dietro la Taratura aperta su mobile: `tarDim.mjs`.
 - **Server di sviluppo:** la prima volta che il sito importa un modulo nuovo di una libreria (es. un passaggio di three/examples), Vite lo ricompila e ricarica la pagina: uno script di verifica lanciato in quel momento trova `__sceneBlocks is not defined`. Basta rilanciarlo.
 - **In sviluppo** la console avvisa da sola: `[scena] plateau stretti` (meno di 200 px tra due blocchi), `[mano] riconoscimento a … fps` (sotto 20, con la sorgente video), `[mano] calibrazione non salvata` (motivo e percentili), `[scena] WebGL2 · <GPU>` e `[mano] modello pronto … delegato GPU/CPU`.
@@ -116,6 +116,7 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
   - **Correzioni: glifi, selezione, testi** (commit di questa sessione): glifi mancanti di fontsource da sottoinsiemi delle release ufficiali (Inter 4.1, Plex Mono 2.5.0) e, per quello che non hanno, Noto Sans Mono (⁻ ⁺, greco del monospace) e Noto Sans Math (∝), con `unicode-range` nelle stesse famiglie (`src/fonts/`, `scripts/fonts/make-subsets.py`; `glyphs.mjs`: nessun carattere di sistema); voce «Caratteri» della Taratura con Noto; testo «cariche uscite dalla vista» e frase sull'urto in «Cosa è semplificato»; la selezione di testo nelle schermate del laboratorio veniva dallo script (premeva sul pannello mentre la camera si assestava): a mano non succede (`labselect.mjs`), script corretti.
   - **Carattere: Inter** (commit di questa sessione): `@fontsource-variable/inter` (opsz, con corsivo) al posto di Newsreader (tolto dalle dipendenze); variabile `--sans`; titoli 300 più stretti, lead 350, testo 16 px, Taratura 15 px (DESIGN.md §2); spazio sopra il titolo del cap. 01 su mobile rimisurato (`gap01.mjs`): 621 invece di 635; voce «Caratteri» della Taratura con la licenza letta da `@fontsource-variable/inter`.
   - **Firma in fondo, niente lineette** (commit di questa sessione): firma e «Torna all'inizio» in fondo alla pagina (`footer.site-foot` nella Taratura, 4 voci); niente «—»: pannello vuoto (+ «nessun valore» per i lettori di schermo), indicatore ed etichetta di epilogo e Taratura senza numero (`data-chapter=""`, classe `no-num`), formula del cap. 01 su due righe, `formatSci`/`formatApprox` con «∞» e «n.d.», HUD della mano senza apertura finché non c'è, grafico del cap. 03 vuoto all'inizio, Taratura «n.d.» per i valori mancanti; test `noLongDash.test.ts` e controllo in `a11y.mjs` (che ora fa il giro del Tab dal rimando «→ fonti e crediti»).
+  - **Taratura: il codice** (commit di questa sessione): voce «Il codice» dopo «Come è costruito», quattro pezzi veri (`retardedTime`, `contact`, `openness`, la luce nello shader) letti alla build tra i segnaposto `// codice:inizio/fine <id>` (`CODE_PIECES` in `vite.taratura.ts`, al massimo 20 righe, test); righe di spiegazione approvate (`CODE_TEXT` in `taratura.ts`); `glyphs.mjs` controlla anche le righe di codice.
 
 ### Decisioni prese (dall'utente, non ridiscutere)
 - **Conversione sRGB accesa**: i colori sullo schermo sono quelli di `theme.ts`; per mantenere la gerarchia di luce: luce minima 0,025, esposizione 0,9 (rapporto lontano/vicino misurato sulle schermate ≈ 3–6%).
@@ -131,7 +132,8 @@ scripts/verify/     verifiche nel browser (Chrome headless via CDP): vedi script
 - **Particelle solo sui tratti inquadrati**, margine 10%: stesse linee, stesso budget, stessa velocità fisica; con riduci movimento cambia solo la densità.
 - **Campo di una carica isolata uguale in tutte le direzioni**: i primi semi accesi simmetrici rispetto all'asse e alla verticale, in tutti i capitoli; niente yaw nel cap. 01; copie 3D sfasate per gruppo (angolo aureo, seme fisso).
 - **Sferetta senza depth test sui suoi punti** (metà posteriore nascosta nel vertex shader); campo e polvere nascosti dalla sfera come prima.
-- **Taratura**: testi approvati parola per parola; valori tra parentesi quadre sempre calcolati o letti alla build, mai a mano. **Link al codice spento finché il repository è privato: per accenderlo mettere `CODE_LINK_PUBLIC = true` in `src/chapters/taratura.ts`** (un solo valore; il link compare nella firma in fondo alla pagina).
+- **Taratura**: testi approvati parola per parola; valori tra parentesi quadre sempre calcolati o letti alla build, mai a mano. **Link al codice spento finché il repository è privato: per accenderlo mettere `CODE_LINK_PUBLIC = true` in `src/chapters/taratura.ts`** (un solo valore; il link compare nella firma in fondo alla pagina e sui percorsi dei pezzi della voce «Il codice»).
+- **Voce «Il codice»** (dopo «Come è costruito»): pezzi letti dai file alla build; **i segnaposto `// codice:inizio/fine <id>` in `retarded.ts`, `contact.ts`, `gesture.ts` e `shaders.ts` non vanno tolti**, e un pezzo non supera 20 righe (test). Righe di spiegazione approvate (`CODE_TEXT` in `taratura.ts`).
 - **Firma**: senza «costruito con l'aiuto di Claude Code»; non più una voce della Taratura (restano 4 voci) ma una riga in fondo alla pagina, «Progettato da aclavd · github.com/aClavd», subito prima di «Torna all'inizio» (spostato anche lui in fondo, dopo la Taratura).
 - **Niente lineette lunghe (—)** nel testo del sito (test `noLongDash.test.ts`, controllo nel browser in `a11y.mjs`); i trattini medi corretti restano.
 - **Taratura, numeri**: «60 fotogrammi al secondo» (fps veri se il sito non li tiene) con i ms di lavoro senza vsync; peso = byte scaricati davvero alla prima visita; mano «modello + motore», MB decimali (10⁶ byte). Su mobile scena a dim 0,96 dietro la Taratura.

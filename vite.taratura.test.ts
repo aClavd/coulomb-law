@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handWeight, licenseName, mb, weighHand } from './vite.taratura';
+import { CODE_MAX_LINES, CODE_PIECES, extractPiece, handWeight, licenseName, mb, readCode, weighHand } from './vite.taratura';
 
 describe('Taratura: valori letti alla build', () => {
   it('MB decimali (10⁶ byte), come il README della cartella mediapipe', () => {
@@ -29,5 +29,39 @@ describe('Taratura: valori letti alla build', () => {
     expect(licenseName('MIT', 'x')).toBe('MIT');
     expect(licenseName('Apache-2.0', 'x')).toBe('Apache 2.0');
     expect(() => licenseName('GPL-3.0', 'x')).toThrow();
+  });
+
+  describe('voce «Il codice»: pezzi letti dai file', () => {
+    it('ogni pezzo ha i suoi segnaposto e al massimo 20 righe', () => {
+      const code = readCode(process.cwd());
+      expect(code.map((c) => c.id)).toEqual(CODE_PIECES.map((p) => p.id));
+      for (const c of code) {
+        expect(c.lines.length, c.id).toBeGreaterThan(0);
+        expect(c.lines.length, c.id).toBeLessThanOrEqual(CODE_MAX_LINES);
+        expect(c.to - c.from + 1, c.id).toBe(c.lines.length);
+        // Senza il blocco di commento iniziale e senza i segnaposto.
+        expect(c.lines[0]!.startsWith('/**'), c.id).toBe(false);
+        expect(c.lines.some((l) => l.includes('codice:')), c.id).toBe(false);
+      }
+    });
+
+    it('i pezzi sono il codice vero: la funzione o le righe dello shader', () => {
+      const first = Object.fromEntries(readCode(process.cwd()).map((c) => [c.id, c.lines[0]]));
+      expect(first['tempo-ritardato']).toMatch(/^export function retardedTime\(/);
+      expect(first['contatto']).toMatch(/^export function contact\(/);
+      expect(first['apertura']).toMatch(/^export function openness\(/);
+      expect(readCode(process.cwd()).find((c) => c.id === 'luce')!.lines.join('\n')).toMatch(/aLogE/);
+    });
+
+    it('segnaposto mancante, doppio o pezzo troppo lungo: errore (la build si ferma)', () => {
+      const ok = '// a\n  // codice:inizio x\n    uno\n      due\n  // codice:fine x\n';
+      expect(extractPiece(ok, 'x', 'f')).toEqual({ id: 'x', file: 'f', from: 3, to: 4, lines: ['uno', '  due'] });
+      expect(() => extractPiece('// codice:inizio x\nuno\n', 'x', 'f')).toThrow(/segnaposto/);
+      expect(() => extractPiece('uno\n// codice:fine x\n', 'x', 'f')).toThrow(/segnaposto/);
+      expect(() => extractPiece(ok + ok, 'x', 'f')).toThrow(/segnaposto/);
+      expect(() => extractPiece('// codice:inizio xy\nuno\n// codice:fine xy\n', 'x', 'f')).toThrow(/segnaposto/);
+      const long = ['// codice:inizio x', ...Array.from({ length: CODE_MAX_LINES + 1 }, (_, i) => `r${i}`), '// codice:fine x'].join('\n');
+      expect(() => extractPiece(long, 'x', 'f')).toThrow(/al massimo 20/);
+    });
   });
 });

@@ -23,6 +23,7 @@ export const R_RANGE = { min: 0.04, max: 0.5 } as const;
  * si usa (rumorosa). Avvicinando la mano alla webcam numeratore e
  * denominatore crescono insieme: il valore non cambia.
  */
+// codice:inizio apertura (mostrato nella Taratura, voce «Il codice»: al massimo 20 righe)
 export function openness(lm: readonly Landmark[], aspect: number): number | null {
   const p = (i: number) => lm[i];
   const a = p(LM.thumbTip);
@@ -34,6 +35,7 @@ export function openness(lm: readonly Landmark[], aspect: number): number | null
   const size = d(w, m);
   return size > 1e-4 ? d(a, b) / size : null;
 }
+// codice:fine apertura
 
 /** Percentile `q` (0–1) di un elenco di numeri (interpolazione lineare). */
 export function percentile(values: readonly number[], q: number): number {

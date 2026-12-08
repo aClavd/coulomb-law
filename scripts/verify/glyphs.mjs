@@ -2,6 +2,7 @@
 // contiene, i caratteri che Chrome usa davvero (CSS.getPlatformFontsForNode). Devono essere solo i nostri
 // (Inter, IBM Plex Mono e, per alcuni segni, Noto Sans Mono / Noto Sans Math da src/fonts), mai un
 // carattere di sistema. Più posizioni di scroll (il pannello cambia), Taratura e «Più dettagli» aperti.
+// Anche tutte le righe dei blocchi di codice (<code> ha «monospace» dal foglio del browser).
 // Uso: node scripts/verify/glyphs.mjs <out> <w> <h> [porta]
 import { open, OUT, URL_DEV } from './lib.mjs';
 const [, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9474)];
@@ -22,6 +23,8 @@ const scan = async (label) => {
   const n = await b.ev(`(()=>{let i=0;document.querySelectorAll('[data-gl]').forEach(e=>e.removeAttribute('data-gl'));
     const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
     for(let t;(t=w.nextNode());){if(!/${SPECIAL}/.test(t.textContent))continue;const e=t.parentElement;if(!e||!e.getClientRects().length)continue;e.setAttribute('data-gl',String(i++))}
+    // Blocchi di codice (Taratura, «Il codice»): tutte le righe, anche senza segni speciali.
+    document.querySelectorAll('pre .cl').forEach(e=>{if(e.getClientRects().length&&!e.hasAttribute('data-gl'))e.setAttribute('data-gl',String(i++))});
     return i})()`);
   const { result: { root } } = await b.send('DOM.getDocument', { depth: 0 });
   const { result: { nodeIds } } = await b.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-gl]' });
