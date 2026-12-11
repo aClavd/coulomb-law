@@ -10,6 +10,19 @@ import { join } from 'node:path';
 /** Server di sviluppo (npm run dev -- --port 5179) e anteprima della build (npm run preview -- --port 4179). */
 export const URL_DEV = process.env.COULOMB_URL ?? 'http://localhost:5179/';
 export const URL_PREVIEW = process.env.COULOMB_PREVIEW_URL ?? 'http://localhost:4179/';
+/**
+ * Lingua delle verifiche: ?lang=en in COULOMB_URL (es. http://localhost:5189/?lang=en) le fa in
+ * inglese. T = i testi del sito in quella lingua, letti da src/i18n (dove l'inglese è null,
+ * l'italiano): gli script cercano blocchi e messaggi con T.ch01.h3More, T.lab.msgFast…, mai con
+ * frasi scritte a mano. Node ≥ 22.18 legge i .ts da solo (solo tipi da togliere).
+ */
+export const LANG = new URL(URL_DEV).searchParams.get('lang') === 'en' ? 'en' : 'it';
+const mergeTexts = (base, over) =>
+  Object.fromEntries(Object.entries(base).map(([k, v]) => [k, typeof v === 'string' ? (typeof over?.[k] === 'string' ? over[k] : v) : mergeTexts(v, over?.[k])]));
+const { it: TEXT_IT } = await import('../../src/i18n/it.ts');
+export const T = LANG === 'en' ? mergeTexts(TEXT_IT, (await import('../../src/i18n/en.ts')).en) : TEXT_IT;
+/** Inizio fisso di un testo con segnaposto (fino al primo {nome}), per startsWith. */
+export const head = (s) => s.split('{')[0];
 /** Cartella per schermate e profili di Chrome (fuori dal repository). */
 export const OUT = process.env.VERIFY_OUT ?? join(tmpdir(), 'coulomb-verify');
 mkdirSync(OUT, { recursive: true });

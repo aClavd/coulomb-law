@@ -1,8 +1,12 @@
 import { defineConfig, type Plugin } from 'vite';
 import { taratura } from './vite.taratura';
 import { it } from './src/i18n/it';
+import { en } from './src/i18n/en';
 
-/** Testi di index.html da src/i18n/it.ts (titolo, descrizione, noscript): senza JavaScript resta l'italiano. */
+/**
+ * Testi di index.html da src/i18n (titolo, descrizione, noscript): senza JavaScript la lingua non si
+ * sceglie, quindi titolo e descrizione restano in italiano e il noscript ha le due lingue, una sotto l'altra.
+ */
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const i18nHtml = (): Plugin => ({
   name: 'coulomb-i18n-html',
@@ -10,7 +14,8 @@ const i18nHtml = (): Plugin => ({
     html
       .replace('%I18N_TITLE%', esc(it.meta.title))
       .replace('%I18N_DESCRIPTION%', esc(it.meta.description))
-      .replace('%I18N_NOSCRIPT%', esc(it.meta.noscript)),
+      .replace('%I18N_NOSCRIPT%', esc(it.meta.noscript))
+      .replace('%I18N_NOSCRIPT_EN%', esc(en.meta.noscript ?? it.meta.noscript)),
 });
 
 /**

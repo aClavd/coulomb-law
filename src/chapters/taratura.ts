@@ -35,7 +35,8 @@ const T = M.taratura;
 const ND = M.common.nd;
 const P = data.perf;
 const W = data.weight;
-const L = data.licenses;
+/** Licenze lette alla build; «no-charge» (GSAP) ha un nome da tradurre, gli altri sono sigle. */
+const L = Object.fromEntries(Object.entries(data.licenses).map(([k, x]) => [k, x === 'no-charge' ? T.licenseNoCharge : x])) as typeof data.licenses;
 const fonts = L.inter === L.plexMono && L.inter === L.noto ? L.inter : `Inter ${L.inter}, IBM Plex Mono ${L.plexMono}, Noto ${L.noto}`;
 /** Valore con l'unità, separati da uno spazio che non va a capo; «n.d.» se manca. */
 const u = (n: number | null | undefined, unit: string, decimals = 1) =>

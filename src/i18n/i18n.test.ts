@@ -5,10 +5,10 @@ import { fmt, formatDate, messagesFor, placeholders } from './messages';
 
 /**
  * Le due lingue: stesse chiavi nello stesso ordine, stessi segnaposto {nome} e
- * stessi tag HTML dove l'inglese è scritto. Quando la traduzione sarà finita,
- * COMPLETE = true: allora nessun null.
+ * stessi tag HTML dove l'inglese è scritto. Traduzione finita (COMPLETE = true):
+ * nessun null.
  */
-const COMPLETE = false;
+const COMPLETE = true;
 
 type Tree = { [k: string]: string | null | Tree };
 /** Tutte le foglie: ["ch01.lead", valore]. */

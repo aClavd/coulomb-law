@@ -1,4 +1,4 @@
-import { open, URL_DEV } from './lib.mjs';
+import { open, T, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9390)];
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
@@ -38,7 +38,7 @@ if (lin.length >= 4) {
   console.log(`cap. 03, sporgenza relativa a 30 cm: ${e.map((x) => (x / e[0]).toFixed(2)).join(' : ')}`);
 }
 // screenshot (stato mostrato) di cap. 02 attrazione e dei tre passi del cap. 03
-for (const [name, tag] of [['Segni opposti', 'c02b'], ['1/3', 'c03-30'], ['2/3', 'c03-15'], ['3/3', 'c03-75']]) {
+for (const [name, tag] of [[T.ch02.h3, 'c02b'], ['1/3', 'c03-30'], ['2/3', 'c03-15'], ['3/3', 'c03-75']]) {
   const y = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes(${JSON.stringify(name)}));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
   await b.ev(`window.scrollTo(0, ${y})`); await b.sleep(5000);
   await b.shot(`ar-${tag}-${W}`);

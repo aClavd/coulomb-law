@@ -23,7 +23,7 @@ export const it = {
     title: 'Coulomb LAW',
     /** <meta name="description">: anteprime dei link e motori di ricerca. Meglio sotto i 220 caratteri. */
     description: 'Coulomb LAW: un osservatorio sulla forza tra due cariche elettriche. Una scena 3D che segue la lettura, un laboratorio da provare e un finale in cui r si controlla con le dita, via webcam e tutto nel browser.',
-    /** <noscript> di index.html, solo senza JavaScript: senza JavaScript non si sceglie la lingua, quindi resta sempre questo testo. */
+    /** <noscript> di index.html, solo senza JavaScript: senza JavaScript non si sceglie la lingua, quindi compaiono tutte e due, prima l'italiano e sotto l'inglese. */
     noscript: 'Coulomb LAW è un osservatorio interattivo: la scena, il pannello delle letture e il laboratorio funzionano con JavaScript. Attivalo per vedere la pagina.',
   },
 
@@ -356,6 +356,8 @@ export const it = {
     srcFonts: 'Caratteri: Inter e IBM Plex Mono, con alcuni segni matematici da Noto Sans Mono e Noto Sans Math ({licenses}).',
     /** {three}, {gsap}, {lenis}, {mediapipe}: nomi delle licenze (MIT, Apache 2.0). */
     srcLibraries: 'Librerie: Three.js ({three}), GSAP ({gsap}), Lenis ({lenis}), MediaPipe Tasks Vision ({mediapipe}). Il modello Hand Landmarker è sotto Apache 2.0.',
+    /** Nome della licenza di GSAP, in srcLibraries al posto di {gsap} (le altre sono sigle: MIT, Apache 2.0). */
+    licenseNoCharge: 'licenza Standard “no charge”',
     privacy: 'Privacy: la webcam si accende solo con il pulsante e si spegne quando esci dal capitolo. Il riconoscimento gira nel tuo browser, e nessuna immagine lascia il computer. La calibrazione resta solo nella pagina aperta.',
   },
 

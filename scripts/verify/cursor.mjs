@@ -1,4 +1,4 @@
-import { open, URL_DEV } from './lib.mjs';
+import { open, T, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT, RM] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9480), process.argv[6] === 'reduce'];
 const b = await open(S, W, H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
@@ -14,7 +14,7 @@ await move(enter[0], enter[1]);
 const introC = JSON.parse(await b.ev('JSON.stringify(__cursorDebug())')).state;
 console.log(`\n=== ${W}×${H}${RM ? ' riduci movimento' : ''} === intro: velo → (${introD}), "Salta intro" → (${introC})`);
 await b.enter();
-const y02 = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes('seconda carica'));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
+const y02 = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes(${JSON.stringify(T.ch02.title)}));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
 await b.ev(`window.scrollTo(0, ${y02})`); await b.sleep(3000);
 // Verifica su una griglia
 const CHECK = `(async()=>{
@@ -35,7 +35,7 @@ const CHECK = `(async()=>{
     valueOk = d.text;
     // ricalcolo indipendente di E nel punto con fieldAt e le cariche del pannello
     const dd=[...document.querySelectorAll('.readings dd')].map(x=>x.textContent);
-    const q=(t)=>t==='nessun valore'?null:parseFloat(t.replace('−','-').replace(',','.'))*1e-6;
+    const q=(t)=>t===${JSON.stringify(T.readings.empty)}?null:parseFloat(t.replace('−','-').replace(',','.'))*1e-6;
     const r=parseFloat(dd[2].replace(',','.'))/100;
     const q1=q(dd[0]), q2=q(dd[1]);
     const ch=[{q:q1,pos:phys.vec(-r/2,0)}]; if(q2!=null) ch.push({q:q2,pos:phys.vec(r/2,0)});

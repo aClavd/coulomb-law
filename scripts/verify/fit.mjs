@@ -1,4 +1,4 @@
-import { open, URL_DEV } from './lib.mjs';
+import { open, T, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9370)];
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
@@ -55,7 +55,7 @@ for (const bl of blocks.filter((x) => !x.lab)) {
   const out = [];
   check(geo, page, bl.name, out);
   console.log(`| ${bl.name} | ${(geo.pairFraction * 100).toFixed(1)}%${geo.charges.length < 2 ? ' (1 carica)' : ''} | ${out.length ? out.map((o) => o.split(': ')[1]).join('; ') : 'no'} |`);
-  if (bl.name.includes('seconda carica')) await b.shot(`fit-c02-${W}`);
+  if (bl.name.includes(T.ch02.title)) await b.shot(`fit-c02-${W}`);
   if (bl.name.includes('3/3')) await b.shot(`fit-c03-${W}`);
 }
 // 3) Laboratorio: stato iniziale, carica 2 trascinata verso destra, r = 50 cm con lo slider, +2/+4 µC libere.
@@ -104,7 +104,7 @@ for (const t0 = Date.now(); Date.now() - t0 < 120000; await b.sleep(100)) {
   if (!inFlight && fs.r >= 0.3) { inFlight = true; await lab(`+2/+4 µC libere, in volo (r = ${(fs.r * 100).toFixed(0)} cm)`); await b.shot(`fit-lab-free-${W}`); }
   if (!fs.free) break;
 }
-const awayOk = !fs.free && fs.status.startsWith('Le cariche sono uscite dalla vista') && fs.hint;
+const awayOk = !fs.free && fs.status.startsWith(T.lab.msgAway) && fs.hint;
 console.log(`lab · +2/+4 µC libere: si allontanano ${back ? `NO (la distanza è diminuita ${back} volte)` : 'sì'} (r ${(free0.r * 100).toFixed(0)} → ${(fs.r * 100).toFixed(0)} cm) · in volo controllate ${inFlight ? 'sì' : 'NO'} · uscite dalla vista: ${awayOk ? 'sì (simulazione ferma, messaggio, Ripristina in evidenza)' : `NO (libere: ${fs.free}, Ripristina in evidenza: ${fs.hint}, pannello «${fs.status}»)`}`);
 console.log('errori:', b.logs.length ? b.logs : 'nessuno');
 b.close();

@@ -123,13 +123,18 @@ export function extractPiece(text: string, id: string, file: string): CodePiece 
 export const readCode = (root: string): CodePiece[] =>
   CODE_PIECES.map(({ id, file }) => extractPiece(readFileSync(join(root, file), 'utf8'), id, file));
 
-/** Nome della licenza dal testo del file (o dal campo "license"): se non si riconosce, la build si ferma. */
+/**
+ * Nome della licenza dal testo del file (o dal campo "license"): se non si riconosce, la build si ferma.
+ * Le sigle (MIT, Apache 2.0, SIL OFL 1.1) valgono in ogni lingua; la licenza di GSAP ha un nome da
+ * tradurre: qui la sigla NO_CHARGE, il nome lo mette la pagina (taratura.licenseNoCharge in i18n).
+ */
+export const NO_CHARGE = 'no-charge';
 export function licenseName(text: string, where: string): string {
   if (/SIL OPEN FONT LICENSE/i.test(text) && /Version 1\.1/i.test(text)) return 'SIL OFL 1.1';
   if (/Apache License[\s\S]*Version 2\.0/i.test(text) || /^Apache-2\.0$/.test(text.trim())) return 'Apache 2.0';
   if (/MIT License/i.test(text) && /Permission is hereby granted, free of charge/i.test(text)) return 'MIT';
   if (/^MIT$/.test(text.trim())) return 'MIT';
-  if (/standard 'no charge' license/i.test(text)) return 'licenza Standard “no charge”';
+  if (/standard 'no charge' license/i.test(text)) return NO_CHARGE;
   throw new Error(`[taratura] licenza non riconosciuta in ${where}`);
 }
 

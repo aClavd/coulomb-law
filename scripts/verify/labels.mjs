@@ -1,4 +1,4 @@
-import { open, URL_DEV } from './lib.mjs';
+import { open, T, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9395)];
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
@@ -6,7 +6,7 @@ await b.send('Page.navigate', { url: URL_DEV });
 await b.ready();
 await b.enter();
 console.log(`\n=== ${W}×${H} ===`);
-const bl = JSON.parse(await b.ev(`JSON.stringify(__sceneBlocks().filter(x=>x.name.includes('riga per')||x.name.includes('law-marker')))`));
+const bl = JSON.parse(await b.ev(`JSON.stringify(__sceneBlocks().filter(x=>x.name.includes(${JSON.stringify(T.ch03.title)})||x.name.includes('law-marker')))`));
 const mid = (x) => (x.top - 0.7 * H + x.bottom - 0.3 * H) / 2;
 // Mobile: il testo scorre sopra la scena (una colonna); si controlla nella posizione di lettura:
 // blocco con il testo da metà schermo, grafico mentre la sezione è ferma (sticky).
@@ -45,7 +45,7 @@ for (const [name, y] of spots) {
   if (name.startsWith('grafico 30') || name.startsWith('grafico 7')) await b.shot(`lb-${name.includes('30') ? '30' : '75'}-${W}`);
 }
 // fuori dal capitolo 03 nessuna etichetta
-for (const name of ['seconda carica', 'Le tue mani']) {
+for (const name of [T.ch02.title, T.hand.title]) {
   const y = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes(${JSON.stringify(name)}));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
   await b.ev(`window.scrollTo(0, ${y})`); await b.sleep(4000);
   console.log(`${name}: etichette visibili ${await b.ev(`[...document.querySelectorAll('.arrow-label')].filter(e=>+getComputedStyle(e).opacity>0.05).length`)}`);

@@ -36,6 +36,7 @@ describe('Taratura: valori letti alla build', () => {
   it('licenze riconosciute dal testo; una sconosciuta ferma la build', () => {
     expect(licenseName('MIT', 'x')).toBe('MIT');
     expect(licenseName('Apache-2.0', 'x')).toBe('Apache 2.0');
+    expect(licenseName("GreenSock's standard 'no charge' license", 'x')).toBe('no-charge');
     expect(() => licenseName('GPL-3.0', 'x')).toThrow();
   });
 

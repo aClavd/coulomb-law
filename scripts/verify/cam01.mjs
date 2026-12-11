@@ -1,4 +1,4 @@
-import { open, URL_DEV } from './lib.mjs';
+import { open, T, URL_DEV } from './lib.mjs';
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9380)];
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
@@ -28,11 +28,11 @@ console.log('bande di lettura:', r.bands.join(' | '));
 console.log('camera in movimento negli intervalli:', r.moving.join(', '));
 console.log('camera che si muove durante una lettura:', r.inBand.length ? r.inBand : 'mai');
 console.log('carica / coppia (% larghezza) a metà blocco:', r.pct.join(' | '));
-for (const name of ['riempie', 'Più carica', 'Il segno']) {
+for (const name of [T.ch01.title, T.ch01.h3More, T.ch01.h3Sign]) {
   const y = await b.ev(`(()=>{const x=__sceneBlocks().find(b=>b.name.includes(${JSON.stringify(name)}));return (x.top-0.7*innerHeight+x.bottom-0.3*innerHeight)/2})()`);
   await b.ev(`window.scrollTo(0, ${y})`); await b.sleep(6000);
   console.log(`  mostrato «${name}»: ${(JSON.parse(await b.ev('JSON.stringify(__sceneGeometry())')).pairFraction * 100).toFixed(1)}%`);
-  if (name === 'Più carica') await b.shot(`c01-${W}`);
+  if (name === T.ch01.h3More) await b.shot(`c01-${W}`);
 }
 console.log('errori:', b.logs.length ? b.logs : 'nessuno');
 b.close();

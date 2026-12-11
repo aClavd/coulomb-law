@@ -3,7 +3,10 @@
 // Con "reduce": riduci movimento (niente onda, spostamenti immediati, forze istantanee).
 // Con "shots": schermate dell'onda in 3D e in Sezione (4 fotogrammi ciascuna) in <cartella output>.
 import { writeFileSync } from 'node:fs';
-import { open, OUT, URL_DEV } from './lib.mjs';
+import { head, open, OUT, T, URL_DEV } from './lib.mjs';
+/** Testi attesi, nella lingua delle verifiche: inizio comune dei messaggi del contatto, nota della luce rallentata. */
+const TOUCHED = T.lab.msgTouchSame.split(':')[0];
+const SLOW_NOTE = T.slowLight.text.replace('{factor}', '9 × 10⁸');
 const [S, W, H, PORT] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9495)];
 const RM = process.argv.includes('reduce');
 const SHOTS = process.argv.includes('shots');
@@ -54,7 +57,7 @@ const watch = async (ms, until = null, every = 50) => {
     const n = await note();
     if (n) out.note = n;
     const p = await panel();
-    if (p.startsWith('In transito')) out.transit = p;
+    if (p.startsWith(head(T.readings.noteTransit))) out.transit = p;
     if (s.status) out.status.add(s.status);
     const dt = Date.now() - t0;
     if (dt >= ms && (!until || until(s) || dt >= ms + 20000)) break;
@@ -92,7 +95,7 @@ if (RM) check(!w1.wave && w1.vMax === 0, `trascinamento: posizione subito, nient
 else {
   check(w1.wave, 'trascinamento: onda');
   check(w1.vMax <= V_MAX + 1e-9, `trascinamento: velocità massima ${(w1.vMax * 100).toFixed(1)} cm/s ≤ 0,8·c′ = ${(V_MAX * 100).toFixed(0)} cm/s`);
-  check(/luce rallentata di circa 9 × 10⁸ volte/.test(w1.note.replace(/ /g, ' ')), `nota: «${w1.note.replace(/ /g, ' ')}»`);
+  check(w1.note.replace(/\u00a0/g, ' ').includes(SLOW_NOTE), `nota: «${w1.note.replace(/ /g, ' ')}»`);
   check(w1.transit !== '', `pannello in transito: «${w1.transit}»`);
 }
 await settle();
@@ -132,14 +135,16 @@ const w4 = await watch(4000, (s) => s.q1 === 0 && Math.abs(s.v1) < 1e-9);
 const s4 = await L();
 if (RM) check(!w4.wave && w4.lagMax < 1e-9, `moto libero: forze istantanee (|F₁+F₂|/F max ${w4.sumMax.toExponential(1)}), niente onda`);
 else {
-  check(w4.wave && !w4.status.has('Troppo veloce'), `moto libero lento: onda, velocità massima ${(w4.vMax * 100).toFixed(1)} cm/s`);
+  check(w4.wave && !w4.status.has(T.lab.msgFast), `moto libero lento: onda, velocità massima ${(w4.vMax * 100).toFixed(1)} cm/s`);
   // Moto simmetrico (±2 µC, masse uguali): F₁ = −F₂ anche con il ritardo, ma diverse da Coulomb istantaneo.
   check(w4.lagMax > 1e-3, `moto libero: forze dal campo con il ritardo (scarto da Coulomb istantaneo fino a ${(w4.lagMax * 100).toFixed(1)}%)`);
 }
-const contactMsg = [...w4.status].find((x) => x.startsWith('Le sferette si sono toccate'));
+const contactMsg = [...w4.status].find((x) => x.startsWith(TOUCHED));
 check(Math.abs(s4.x2 - s4.x1 - 0.04) < 1e-9 && s4.q1 === 0 && s4.q2 === 0 && Math.abs(s4.v1) < 1e-9, `+2/−2 al contatto: r = ${((s4.x2 - s4.x1) * 100).toFixed(2)} cm, q = ${s4.q1} / ${s4.q2}, ferme`);
 check(!!contactMsg, `messaggio: «${contactMsg}»`);
-check((await panel()) === 'Nessuna forza.', `pannello: «${await panel()}»`);
+// Il pannello si aggiorna al fotogramma dopo il contatto: si aspetta lui, non un tempo fisso.
+await b.waitFor(`document.querySelector('.readings [data-r=note]').textContent === ${JSON.stringify(T.readings.noteNone)}`, 3000);
+check((await panel()) === T.readings.noteNone, `pannello: «${await panel()}»`);
 await b.ev(`document.querySelector('[data-lab=reset]').click()`);
 await settle();
 
@@ -147,15 +152,15 @@ await settle();
 await b.ev(`(()=>{for(const [k,v] of [['q1','5'],['q2','5'],['r','4']]){const r=document.querySelector('[data-lab='+k+']'); r.value=v; r.dispatchEvent(new Event('input'))}})()`);
 await settle();
 await b.ev(`document.querySelector('[data-lab=free]').click()`);
-const w5 = await watch(9000);
+const w5 = await watch(9000, (s) => !s.free); // fino a quando escono dalla vista (segue lo stato: con swiftshader il moto è più lento)
 const s5 = await L();
 if (RM) check(!w5.wave, 'moto libero veloce: niente onda');
 else {
   check(w5.vMax > V_MAX, `moto libero veloce: ${(w5.vMax * 100).toFixed(1)} cm/s > 0,8·c′`);
-  check([...w5.status].some((x) => x.startsWith('Troppo veloce')), 'messaggio «Troppo veloce…»');
+  check([...w5.status].some((x) => x === T.lab.msgFast), 'messaggio «Troppo veloce…»');
   check(w5.cMax > 100 * 0.35, `c′ efficace fino a ${w5.cMax.toFixed(1)} m/s (dissolvenza verso l'istantaneo)`);
 }
-const away = [...w5.status].find((x) => x.startsWith('Le cariche sono uscite dalla vista'));
+const away = [...w5.status].find((x) => x.startsWith(T.lab.msgAway));
 const hint = await b.ev(`document.querySelector('[data-lab=reset]').classList.contains('is-suggested')`);
 check(!s5.free && !!away && hint, `volate via (x = ${s5.x1.toFixed(2)} / ${s5.x2.toFixed(2)} m): simulazione ferma, Ripristina in evidenza, «${away}»`);
 if (SHOTS) await shot(`lab-volate-via-${W}`);
@@ -176,10 +181,10 @@ for (let i = 0; i < (SHOTS ? 3000 : 300); i++) {
   if (s.q1 === 1) break;
   await b.sleep(SHOTS ? 0 : 30);
 }
-const w6 = await watch(1500);
+const w6 = await watch(1500, (s) => s.x2 - s.x1 > 0.045); // finché si sono allontanate (segue lo stato)
 const s6 = await L();
 if (SHOTS) await shot(`lab-contatto-dopo-${W}`);
-const msg6 = [...w6.status].find((x) => x.startsWith('Le sferette si sono toccate')) ?? s6.status;
+const msg6 = [...w6.status].find((x) => x.startsWith(TOUCHED)) ?? s6.status;
 check(s6.q1 === 1 && s6.q2 === 1 && s6.x2 - s6.x1 > 0.045 && s6.v2 > 0, `+3/−1: dopo il contatto q = ${s6.q1} / ${s6.q2}, si respingono (r = ${((s6.x2 - s6.x1) * 100).toFixed(1)} cm)`);
 const sliders = await b.ev(`[...document.querySelectorAll('.lab-range output, [data-lab$=-out]')].map(e=>e.textContent.replace(/\u00a0/g,' ')).join(' · ')`);
 console.log(`   messaggio: «${msg6.replace(/\u00a0/g, ' ')}» · slider: ${sliders} · pannello: «${await panel()}»`);
