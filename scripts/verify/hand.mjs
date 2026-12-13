@@ -1,6 +1,6 @@
 const [S, W, H, PORT, MODE] = [process.argv[2], +process.argv[3], +process.argv[4], +(process.argv[5] ?? 9510), process.argv[6] ?? 'allow'];
 globalThis.EXTRA_FLAGS = ['--use-fake-device-for-media-stream', MODE === 'deny' ? '--deny-permission-prompts' : '--use-fake-ui-for-media-stream'];
-const { open, URL_DEV } = await import('./lib.mjs');
+const { open, T, URL_DEV } = await import('./lib.mjs');
 const b = await open(S, Math.max(W, 500), H + 100, PORT);
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: W < 760 });
 const reqs = [];
@@ -9,11 +9,24 @@ const origEv = b.ev;
 // raccoglie le richieste di rete
 const ws = b;
 await b.send('Page.navigate', { url: URL_DEV });
-await b.ready();
+await b.ready({ dev: false });
+// Server di sviluppo: agganci __handDebug e __sceneGeometry. Build (anteprima o indirizzo pubblico, COULOMB_URL):
+// niente agganci, fase e tracce lette dalla pagina (messaggio di stato, video della webcam).
+const DEV = await b.waitFor(`typeof __sceneBlocks === 'function'`, 5000);
+if (!DEV) console.log('build senza agganci di sviluppo: fase dal messaggio di stato, niente controllo dell\'HUD contro la scena');
 await b.enter();
 const top = await b.ev(`document.querySelector('#cap-05').getBoundingClientRect().top+scrollY`);
 await b.ev(`window.scrollTo(0, ${top + H * 0.3})`); await b.sleep(3000);
-const dbg = async () => JSON.parse(await b.ev('JSON.stringify(__handDebug())'));
+/** Fase dal messaggio di stato (build): i messaggi di avvio e di calibrazione nella lingua della pagina, gli altri = spenta. */
+const PHASE = { [T.hand.msgCamera]: 'camera', [T.hand.msgModel]: 'model', [T.hand.msgCalibrate]: 'calibrating', [T.hand.msgReady]: 'tracking', [T.hand.msgCalibrated]: 'tracking' };
+const dbg = async () => JSON.parse(await b.ev(DEV ? 'JSON.stringify(__handDebug())' : `JSON.stringify((() => {
+  const s = document.querySelector('#cap-05 [data-hand=status]').textContent, btn = document.querySelector('#cap-05 [data-hand=start]'), v = document.querySelector('.hand-hud video');
+  const tracks = v && v.srcObject ? v.srcObject.getTracks().map((t) => t.readyState) : [];
+  // Il messaggio resta dopo lo spegnimento: senza una traccia viva, calibrazione e inseguimento = spenta.
+  let phase = ${JSON.stringify(PHASE)}[s] ?? 'off';
+  if ((phase === 'calibrating' || phase === 'tracking') && !tracks.includes('live')) phase = 'off';
+  return { phase, active: 'n.d.', status: s, button: btn.hidden ? null : btn.textContent.trim(), tracks };
+})())`));
 const res = async () => JSON.parse(await b.ev(`JSON.stringify(performance.getEntriesByType('resource').map(e=>e.name))`));
 console.log(`\n=== ${W}×${H} · permesso ${MODE} ===`);
 let d = await dbg();
@@ -29,8 +42,9 @@ const external = urls.filter((u) => !u.startsWith(new URL(URL_DEV).origin) && !u
 console.log(`dopo il pulsante: tracce ${JSON.stringify(d.tracks)}, file MediaPipe ${JSON.stringify([...new Set(mp)])}, richieste fuori da localhost: ${external.length ? external : 'nessuna'}`);
 if (MODE === 'allow' && d.phase === 'calibrating') {
   await b.sleep(1500);
-  const g = JSON.parse(await b.ev(`JSON.stringify((()=>{const g=__sceneGeometry();const h=document.querySelector('.hand-hud').getBoundingClientRect();const hit=(a,c)=>a.left<c.right&&a.right>c.left&&a.top<c.bottom&&a.bottom>c.top;const p=document.querySelector('.readings').getBoundingClientRect();const col=[...document.querySelectorAll('.lab-panel > *')].map(e=>e.getBoundingClientRect());return {hud:h.toJSON(), free:g.frame, sceneOverHud:[...g.charges,...g.arrows].some(r=>hit(r,h)), hudOverPanel:hit(h,p), hudOverText:col.some(c=>c.width&&hit(h,c)), hudVisible:getComputedStyle(document.querySelector('.hand-hud')).display, mirrored:getComputedStyle(document.querySelector('.hand-hud video')).transform, mode:document.querySelector('[data-r=mode]').textContent}})())`));
-  console.log(`HUD ${Math.round(g.hud.width)}×${Math.round(g.hud.height)} a (${Math.round(g.hud.left)},${Math.round(g.hud.top)}), visibile ${g.hudVisible}, video specchiato ${g.mirrored} · spazio della scena ridotto: fondo ${Math.round(g.free.bottom)} px (HUD da ${Math.round(g.hud.top)}) · cariche/frecce sopra l'HUD: ${g.sceneOverHud} · HUD sopra pannello: ${g.hudOverPanel} · sopra il testo: ${g.hudOverText} · intestazione letture «${g.mode}»`);
+  const g = !DEV ? null : JSON.parse(await b.ev(`JSON.stringify((()=>{const g=__sceneGeometry();const h=document.querySelector('.hand-hud').getBoundingClientRect();const hit=(a,c)=>a.left<c.right&&a.right>c.left&&a.top<c.bottom&&a.bottom>c.top;const p=document.querySelector('.readings').getBoundingClientRect();const col=[...document.querySelectorAll('.lab-panel > *')].map(e=>e.getBoundingClientRect());return {hud:h.toJSON(), free:g.frame, sceneOverHud:[...g.charges,...g.arrows].some(r=>hit(r,h)), hudOverPanel:hit(h,p), hudOverText:col.some(c=>c.width&&hit(h,c)), hudVisible:getComputedStyle(document.querySelector('.hand-hud')).display, mirrored:getComputedStyle(document.querySelector('.hand-hud video')).transform, mode:document.querySelector('[data-r=mode]').textContent}})())`));
+  if (!DEV) console.log(`HUD visibile: ${await b.ev(`getComputedStyle(document.querySelector('.hand-hud')).display`)}, intestazione letture «${await b.ev(`document.querySelector('[data-r=mode]').textContent`)}»`);
+  else console.log(`HUD ${Math.round(g.hud.width)}×${Math.round(g.hud.height)} a (${Math.round(g.hud.left)},${Math.round(g.hud.top)}), visibile ${g.hudVisible}, video specchiato ${g.mirrored} · spazio della scena ridotto: fondo ${Math.round(g.free.bottom)} px (HUD da ${Math.round(g.hud.top)}) · cariche/frecce sopra l'HUD: ${g.sceneOverHud} · HUD sopra pannello: ${g.hudOverPanel} · sopra il testo: ${g.hudOverText} · intestazione letture «${g.mode}»`);
   await b.shot(`hand-cal-${W}`);
   await b.ev(`window.__tracks=document.querySelector('.hand-hud video').srcObject.getTracks()`);
   await b.ev(`window.scrollTo(0, ${top - H * 2})`); await b.sleep(2000);

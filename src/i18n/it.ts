@@ -319,14 +319,19 @@ export const it = {
     /** {induced10}, {induced20}, {inducedMin}: percentuali calcolate; in italiano con l'articolo («il 2%», «lo 0,3%»), in inglese solo il numero («2%»). {rMin}: distanza minima in cm, senza unità. */
     simplified: "<strong>Cosa è semplificato.</strong> Per la forza, le sferette contano come punti: la carica indotta aggiungerebbe circa {induced10} a 10 cm e {induced20} a 20 cm, ma alla distanza minima di {rMin} cm sarebbe oltre {inducedMin} (è una stima). L'induzione si ferma al primo ordine. Al contatto l'urto tra le sferette è istantaneo e anelastico, e la radiazione che produrrebbe non è mostrata. Nel laboratorio, se le cariche vanno più veloci di 0,8·c′, l'onda si dissolve e le forze tornano istantanee. Le frecce hanno lunghezza in scala logaritmica. Non ci sono gravità, aria né supporti.",
     numbers: 'Lo strumento in numeri',
-    /** {date}: data della build, nel formato della lingua (8 dicembre 2026). */
-    measured: "Misurati all'ultima build, {date}.",
+    /**
+     * Riga in corsivo sopra l'elenco, due fonti con due date (nel formato della lingua, 8 dicembre 2026).
+     * measuredBuild: {date} giorno della build (sull'host del sito). measuredPerf: {date} giorno della
+     * misura di perf.mjs, {device} taratura.device; manca se non c'è una misura salvata.
+     */
+    measuredBuild: 'Dalla build del {date}: particelle, test e peso del riconoscimento della mano.',
+    measuredPerf: 'Dalla misura del {date}, su {device}: tempo per fotogramma e peso della pagina alla prima visita.',
     /** {desktop}, {mobile}: numero di particelle, con il separatore delle migliaia. */
     particles: 'Particelle nella scena: {desktop} su computer, {mobile} su telefono.',
     /** {n}: numero dei test, o n.d. */
     tests: 'Test automatici: {n}.',
-    /** {fps}: fotogrammi al secondo; {ms}: millisecondi di lavoro; {device}: taratura.device. */
-    frame: 'Tempo per fotogramma: {fps} fotogrammi al secondo, con circa {ms} ms di lavoro per fotogramma su {device}.',
+    /** {fps}: fotogrammi al secondo; {ms}: millisecondi di lavoro (il dispositivo è in measuredPerf). */
+    frame: 'Tempo per fotogramma: {fps} fotogrammi al secondo, con circa {ms} ms di lavoro per fotogramma.',
     /** Senza misura salvata. */
     frameNd: 'Tempo per fotogramma: n.d..',
     /** Il computer della misura: {gpu} scheda grafica, {chrome} versione, {w}×{h} finestra, {dpr} densità dei pixel del canvas. */

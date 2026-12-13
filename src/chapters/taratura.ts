@@ -47,8 +47,16 @@ const device = P?.device
   ? fmt(P.device.cpu > 1 ? T.deviceCpu : T.device, { ...P.device, dpr: formatFixed(LANG, P.device.dpr, 1) })
   : ND;
 const frame = P
-  ? fmt(T.frame, { fps: Number.isInteger(P.fps) ? String(P.fps) : formatFixed(LANG, P.fps, 1), ms: formatFixed(LANG, P.workMs, 1), device })
+  ? fmt(T.frame, { fps: Number.isInteger(P.fps) ? String(P.fps) : formatFixed(LANG, P.fps, 1), ms: formatFixed(LANG, P.workMs, 1) })
   : T.frameNd;
+/**
+ * Due fonti, due date: la build (sull'host: particelle, test, peso della mano dai file) e l'ultima
+ * misura di perf.mjs sul computer di chi sviluppa (tempo per fotogramma, peso della prima visita).
+ */
+const measured = [
+  fmt(T.measuredBuild, { date: formatDate(LANG, data.date) }),
+  ...(P ? [fmt(T.measuredPerf, { date: formatDate(LANG, P.date), device })] : []),
+].join(' ');
 
 /**
  * Voce «Il codice»: pezzi letti dai file alla build (vite.taratura.ts, CODE_PIECES), senza il
@@ -97,7 +105,7 @@ export const taraturaMarkup = `
 
       <details class="tar-item" id="tar-numeri">
         <summary>${T.numbers}</summary>
-        <p><em>${fmt(T.measured, { date: formatDate(LANG, data.date) })}</em></p>
+        <p><em>${measured}</em></p>
         <ul class="tar-list">
           <li>${fmt(T.particles, { desktop: v.pointsDesktop, mobile: v.pointsMobile })}</li>
           <li>${fmt(T.tests, { n: data.tests === null ? ND : formatInt(LANG, data.tests) })}</li>

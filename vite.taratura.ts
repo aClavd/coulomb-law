@@ -3,7 +3,8 @@
  * leggono da file o da programmi esterni, al momento della build: mai scritti
  * a mano. Il sito li importa da `virtual:taratura`.
  *
- * - data: giorno della build (AAAA-MM-GG; la pagina la scrive nella sua lingua);
+ * - data: giorno della build (AAAA-MM-GG nell'ora della macchina che la fa: su Vercel UTC; la pagina
+ *   la scrive nella sua lingua). È separata dalla data della misura di perf.mjs: la pagina le mostra tutte e due;
  * - test: Vitest, eseguito qui (`vitest run --reporter=json`): il numero di
  *   test passati (quelli saltati, come «nessun null» finché la traduzione
  *   non è finita, non contano) e il fatto che passino tutti (se uno fallisce

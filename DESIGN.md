@@ -460,7 +460,9 @@ Cosa ci si aspetta dal codice: scena, scroll e caricamento uguali, perché tutte
 
 Diversi, probabilmente: il permesso della webcam chiesto più spesso e il delegato del modello. Il ripiego automatico sulla CPU c'è solo se la creazione con GPU fallisce, non se la GPU è lenta.
 
-### Deploy (da fare: prima chiedere host e dominio)
+### Deploy (Vercel)
+
+Scelta dell'utente: Vercel, indirizzo gratuito `*.vercel.app`, nessun dominio, repository privato. Configurazione in `vercel.json` (header qui sotto) e Node 22.x in package.json; come si pubblica e cosa controllare dopo: CLAUDE.md, «Deploy».
 
 Requisiti del sito:
 - **HTTPS** (obbligatorio per la webcam; `localhost` va bene solo in sviluppo).

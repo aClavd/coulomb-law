@@ -4,6 +4,9 @@
   "private": true,
   "description": "Coulomb LAW — sito educativo in scrollytelling sulla forza di Coulomb",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
