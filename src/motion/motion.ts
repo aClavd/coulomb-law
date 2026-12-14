@@ -23,29 +23,21 @@ export const mm = gsap.matchMedia();
 /** Parametri condivisi delle parti narrative (vedi CLAUDE.md). */
 export const STAGGER = 0.08; // s tra un elemento e il successivo (60–100 ms)
 
-/**
- * TEMPORANEO, per confrontare a mano i due scroll: con ?scroll=nativo nell'indirizzo niente Lenis, resta
- * lo scroll del browser (come con riduci movimento, ma con tutte le animazioni). Non compare nella pagina.
- * Da togliere quando l'utente ha deciso (CLAUDE.md, «Prossimi passi»).
- */
-const NATIVE_SCROLL = new URLSearchParams(window.location.search).get('scroll') === 'nativo';
-
 /** Smooth scroll con Lenis, sincronizzato con ScrollTrigger. Solo se il movimento è consentito. */
 let lenis: Lenis | null = null;
 let locked = false;
 
 export function initSmoothScroll(): void {
   mm.add(MEDIA.motion, () => {
-    // Dopo un frame più lungo di 100 ms GSAP conta solo 33 ms: le sequenze
-    // (per esempio i titoli parola per parola) non si comprimono dopo un blocco
-    // del thread; con frame normali nulla cambia per Lenis.
-    gsap.ticker.lagSmoothing(100, 33);
-    if (NATIVE_SCROLL) return;
     lenis = new Lenis({ autoRaf: false });
     if (locked) lenis.stop();
     lenis.on('scroll', ScrollTrigger.update);
     const tick = (time: number) => lenis?.raf(time * 1000);
     gsap.ticker.add(tick);
+    // Dopo un frame più lungo di 100 ms GSAP conta solo 33 ms: le sequenze
+    // (per esempio i titoli parola per parola) non si comprimono dopo un blocco
+    // del thread; con frame normali nulla cambia per Lenis.
+    gsap.ticker.lagSmoothing(100, 33);
     return () => {
       gsap.ticker.remove(tick);
       lenis?.destroy();

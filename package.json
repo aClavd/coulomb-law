@@ -2,6 +2,7 @@
   "name": "coulomb-law",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Coulomb LAW — sito educativo in scrollytelling sulla forza di Coulomb",
   "type": "module",
   "engines": {
