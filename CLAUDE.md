@@ -100,17 +100,24 @@ scripts/verify/     verifiche nel browser (Chrome for Testing headless via CDP, 
 
 ## Deploy (Vercel)
 Decisione dell'utente: **Vercel**, indirizzo gratuito `*.vercel.app`, nessun dominio, repository privato. Claude prepara e fa push; **importa e pubblica l'utente**.
+**Online dal 14 dicembre 2026: https://coulomb-law-nu.vercel.app** (ramo `main`, piano Hobby, non annunciato). Per ora **ogni commit va su `main` con il push, e il push ripubblica il sito**: dopo il push controllare che il deploy sia andato a buon fine (`gh api repos/aClavd/coulomb-law/commits/<sha>/status` o il nome nuovo di `assets/index-*.js` in `curl -s $U/`).
 - **Configurazione:** `vercel.json` (installazione `npm ci`, build `npm run build`, uscita `dist`, header) e Node `22.x` in `engines` di package.json (Vite vuole ≥ 22.12, Vitest 22 o 24). Header (DESIGN.md §7): `Permissions-Policy: camera=(self)` ovunque; `/` e `/index.html` `no-cache`; `assets/*` `public, max-age=31536000, immutable` (nomi con l'hash); `mediapipe/*` `public, max-age=3600` (senza hash: dopo un'ora il browser riconvalida con l'ETag); `.wasm` `application/wasm`, `.task` `application/octet-stream`.
 - **La build su Vercel** fa quello che fa sul Mac: `copy-mediapipe` (prebuild, wasm da node_modules), `tsc`, `vite build` con il plugin della Taratura, che fa girare Vitest (un test rosso ferma il deploy) e legge licenze, pezzi di codice e `scripts/verify/perf-ultima.json` (versionato). Niente Chrome e niente file fuori da git: provato da un clone nuovo con ambiente vuoto (`env -i`, HOME e cache di npm nuove, `CI=1 VERCEL=1`, `npm ci`, `npm run build`). Il package-lock ha le varianti Linux dei pacchetti nativi (TypeScript 7, rolldown, lightningcss).
 - **Date della Taratura:** «Dalla build del …» (giorno della build su Vercel, in UTC: particelle, test, peso della mano dai file) e «Dalla misura del …, su …» (perf.mjs sul Mac: tempo per fotogramma, peso della prima visita). Per aggiornare la misura: `npm run build`, `npx vite preview --port 4179`, `node scripts/verify/perf.mjs 1440 900 2 1 9901 salva`, commit di `perf-ultima.json`, push.
 - **Primo deploy (l'utente):** vercel.com → Add New → Project → importare `aClavd/coulomb-law` da GitHub (dare all'app di Vercel l'accesso al repository privato) → le impostazioni vengono da `vercel.json` → Deploy. Da lì **ogni push su `main` pubblica** (deploy di produzione); un push su un altro ramo fa un'anteprima con un indirizzo suo.
 - **Dopo il primo deploy, controllare** (`U=https://<progetto>.vercel.app`):
   - header: `curl -sI $U/` (`cache-control: no-cache`, `permissions-policy: camera=(self)`); `curl -sI $U/$(curl -s $U/ | grep -o 'assets/index-[^"]*\.js' | head -1)` (`max-age=31536000, immutable`); `curl -sI $U/mediapipe/wasm/vision_wasm_internal.wasm` (`content-type: application/wasm`, `max-age=3600`); `curl -sI $U/mediapipe/hand_landmarker.task` (`application/octet-stream`); `curl -sI "$U/?lang=en"` (stessa pagina, `no-cache`).
-  - prestazioni sulla rete vera: `COULOMB_PREVIEW_URL=$U/ node scripts/verify/perf.mjs 1440 900 2 1 9901` (senza `salva`: la misura della Taratura resta quella sul Mac).
+  - prestazioni sulla rete vera: `COULOMB_PREVIEW_URL=$U/ node scripts/verify/perf.mjs 1440 900 2 1 9901` (senza `salva`: la misura della Taratura resta quella sul Mac); in inglese `COULOMB_PREVIEW_URL="$U/?lang=en" COULOMB_URL="$U/?lang=en"`.
   - capitolo 05: `COULOMB_URL=$U/ node scripts/verify/hand.mjs <out> 1440 900 9510 allow`, poi `deny`, e con `?lang=en`: sulla build lo script legge fase e tracce dalla pagina (niente agganci di sviluppo). Atteso: file MediaPipe solo dal sito, nessuna richiesta esterna, tracce `ended` uscendo.
   - a mano, su HTTPS: la webcam vera (Chrome e Safari: il permesso lo chiede l'indirizzo pubblico), la Taratura con le due date, `?lang=en`.
+- **Esito dei controlli dopo il primo deploy (14 dicembre 2026):**
+  - Header tutti come previsto. `/lookdev.html` dà 404 (è fuori dalla build).
+  - `perf.mjs`, in italiano e in inglese: 60 fps, nessun errore, 16 file.
+  - Prima visita: 508.735 byte contro i 501.426 dell'anteprima (+7,3 kB, +1,5%). Vercel serve brotli compresso al volo, che sul JS comprime meno del gzip: `three` 138,5 kB in brotli contro 135,5 in gzip. Con brotli al massimo sarebbero circa 45 kB in meno, ma Vercel non serve file già compressi. Il valore della Taratura resta quello misurato sul Mac.
+  - `hand.mjs` permesso dato e negato, IT e EN: file MediaPipe solo dal sito, tracce `ended` uscendo.
+  - Le uniche righe in «errori» sono due avvisi interni del motore di MediaPipe (`gl_context.cc`, `landmark_projection_calculator.cc`), presenti anche nelle verifiche locali.
 
-## Stato e prossimi passi (al 2026-12-13)
+## Stato e prossimi passi (al 2026-12-14)
 
 ### Fatto (commit)
 - Fasi A–D e fase E tranne il deploy (fino a `cac59d3`): intro, capitoli 01–05, laboratorio, hand tracking con calibrazione e scelta della webcam, epilogo, accessibilità, prestazioni.
@@ -166,8 +173,18 @@ Decisione dell'utente: **Vercel**, indirizzo gratuito `*.vercel.app`, nessun dom
 1. **Prove a mano** (l'utente):
    - **Soglie della calibrazione** `CALIBRATION.closedMax` 0,35 e `openMin` 0,7 (`src/hand/gesture.ts`): l'utente le fa provare a un'altra persona. Se cambiano, aggiornare i test in `gesture.test.ts` e DESIGN.md §7.
    - **Safari e telefono veri:** l'utente prova a mano (lista in DESIGN.md §7) e riporta le righe della console.
-2. **Deploy: preparato** (Vercel, sezione «Deploy»). L'utente importa il progetto da Vercel; poi i controlli dopo il primo deploy. **Dopo l'import un push su `main` pubblica**: chiedere all'utente se il push dopo ogni commit resta così o se si lavora su un ramo.
+2. **Deploy: fatto** (sito online, non annunciato; controlli dopo il primo deploy fatti, sezione «Deploy»). Decisione dell'utente: per ora push su `main` dopo ogni commit.
 3. **Traduzione in inglese: fatta** (regressione completa con `?lang=en` alle tre dimensioni). Un testo nuovo ora va scritto in tutte e due le lingue (il test vuole nessun null).
+4. **Rilascio pubblico** (repository reso pubblico), passi:
+   - Si passa a un **ramo di lavoro** con le anteprime di Vercel: Claude fa commit e push sul ramo, mai su `main`. **Su `main` porta le modifiche l'utente** (decisione dell'utente). Aggiornare la memoria «push dopo ogni commit».
+   - Link al codice: `CODE_LINK_PUBLIC = true` in `src/chapters/taratura.ts`.
+
+### Dopo il rilascio
+- Avviso di Vite a ogni build: `vite.config.ts` importa file senza estensione, cosa che il futuro caricatore nativo delle configurazioni (`configLoader: 'native'`) non accetterà. Oggi non blocca niente.
+- Librerie da riconsiderare (`.verifiche/supporto-browser.md`, solo resoconto):
+  - Lenis: da provare senza, con lo scroll nativo.
+  - GSAP: forse, più avanti, con Web Animations API e IntersectionObserver.
+  - three, MediaPipe e Fontsource restano.
 
 ### Da valutare (osservati, non chiesti)
 - Mobile, cap. 01, primo blocco: a metà banda l'ultima riga va sotto la barra delle letture (1 riga a 375×812, 3 a 360×740): accettato dall'utente.
@@ -181,5 +198,7 @@ Decisione dell'utente: **Vercel**, indirizzo gratuito `*.vercel.app`, nessun dom
 
 ## Modo di lavorare
 Fasi completate (vecchia struttura): 1) setup + fisica + test, 2) simulazione 2D, 3) scrollytelling — poi l'identità visiva è stata rifatta.
-Fasi nuove (A, B, C e D completate; E fatta tranne il deploy): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
+Fasi nuove (A–E completate, sito online dal 14 dicembre 2026): A) intro + capitolo 01 + scena fissa, B) capitoli 02–03, C) capitolo 04 laboratorio (assorbe 2D e 3D), D) capitolo 05 hand tracking HUD, E) epilogo, accessibilità, prestazioni, deploy.
 Alla fine di ogni fase: fermarsi, spiegare come verificare (comando, cosa guardare), aspettare l'ok. Un commit git per fase.
+- **API native del browser prima delle librerie** (regola dell'utente): una libreria si aggiunge solo se serve davvero. Prima di proporre un pacchetto npm, dire all'utente se esiste un modo nativo per farlo e perché non basta.
+- **Supporto prima di consegnare** (regola dell'utente): una funzione nuova del browser si controlla su Baseline (web-platform-dx, pacchetto `web-features`) o su MDN prima di consegnarla. Deve essere supportata da Chrome, Safari ≥ 16.4 (macOS e iOS) e Firefox, nelle ultime versioni. Il target di Vite 8 (`baseline-widely-available`: Chrome 111, Firefox 114, Safari 16.4) traduce solo la sintassi, non le API. Stato di oggi in `.verifiche/supporto-browser.md`: il vincolo di Safari 16.4 viene dal wasm SIMD di MediaPipe.
