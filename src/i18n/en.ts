@@ -13,6 +13,7 @@ export const en: Draft<Messages> = {
     title: 'Coulomb LAW',
     description: 'Coulomb LAW: an observatory for the force between two electric charges. A 3D scene that follows your reading, a lab to try, and a finale where your fingers set r via webcam, all in the browser.',
     noscript: 'Coulomb LAW is an interactive observatory: the scene, the readings panel and the lab run on JavaScript. Turn it on to see the page.',
+    imageAlt: 'A warm positive charge and a cool negative one, joined by electric field lines, with the force arrows; on the left, the title Coulomb LAW.',
   },
 
   lang: {

@@ -7,6 +7,30 @@
     <!-- Testi da src/i18n/it.ts (plugin i18nHtml in vite.config.ts); con ?lang=en li cambia i18n/index.ts. -->
     <meta name="description" content="%I18N_DESCRIPTION%" />
     <title>%I18N_TITLE%</title>
+    <!-- Indirizzo del sito: SITE_URL in vite.config.ts (unico posto). -->
+    <link rel="canonical" href="%SITE_URL%" />
+    <!-- Favicon: SVG; PNG 32 per Safari prima del 27 (niente SVG); 180 per iOS (schermata Home). -->
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- Anteprime dei link (Open Graph, Twitter Card): statiche, chi le crea non esegue JavaScript. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="%I18N_TITLE%" />
+    <meta property="og:title" content="%I18N_TITLE%" />
+    <meta property="og:description" content="%I18N_DESCRIPTION%" />
+    <meta property="og:url" content="%SITE_URL%" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:locale:alternate" content="en_GB" />
+    <meta property="og:image" content="%OG_IMAGE_URL%" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="%OG_IMAGE_WIDTH%" />
+    <meta property="og:image:height" content="%OG_IMAGE_HEIGHT%" />
+    <meta property="og:image:alt" content="%I18N_IMAGE_ALT%" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="%I18N_TITLE%" />
+    <meta name="twitter:description" content="%I18N_DESCRIPTION%" />
+    <meta name="twitter:image" content="%OG_IMAGE_URL%" />
+    <meta name="twitter:image:alt" content="%I18N_IMAGE_ALT%" />
   </head>
   <body>
     <main id="app"></main>

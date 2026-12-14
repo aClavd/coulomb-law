@@ -6,22 +6,31 @@ globalThis.USE_GPU = true; // misure con la GPU vera
 //   (--disable-gpu-vsync --disable-frame-rate-limit): un fotogramma parte appena è finito il precedente,
 //   quindi la mediana è il lavoro per fotogramma (JavaScript, composizione e GPU);
 // - primaVisita: byte scaricati davvero alla prima visita (cache spenta: caricamento, Entra, scroll di tutta la
-//   pagina; compressi come li serve l'anteprima, gzip; solo i file che il browser carica, font compresi).
+//   pagina; compressi come li serve il sito; solo i file che il browser carica, font compresi).
+// Indirizzo: COULOMB_URL se c'è (il sito pubblico), altrimenti l'anteprima (COULOMB_PREVIEW_URL, predefinita la 4179).
+// La misura della Taratura ("salva") si fa sul sito vero: con un indirizzo locale lo script si ferma.
 import { writeFileSync } from 'node:fs';
-import { open, OUT, URL_PREVIEW } from './lib.mjs';
+import { open, OUT, URL_DEV, URL_PREVIEW } from './lib.mjs';
 const [W, H, DPR, THR, PORT] = [+process.argv[2], +process.argv[3], +process.argv[4], +process.argv[5], +process.argv[6]];
 const SAVE = process.argv.includes('salva');
+const TARGET = process.env.COULOMB_URL ? URL_DEV : URL_PREVIEW;
+const HOST = new URL(TARGET).hostname;
+if (SAVE && (HOST === 'localhost' || HOST === '127.0.0.1')) {
+  console.error(`perf.mjs salva: la misura della Taratura si fa sul sito pubblico, non su ${TARGET}.\nEsempio: COULOMB_URL=https://coulomb-law-nu.vercel.app/ node scripts/verify/perf.mjs 1440 900 2 1 9901 salva`);
+  process.exit(1);
+}
+console.log(`indirizzo: ${TARGET}`);
 const b = await open(OUT, Math.max(W, 500), H + 100, PORT);
 const mobile = W < 760;
 await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile });
 if (THR > 1) await b.send('Emulation.setCPUThrottlingRate', { rate: THR });
 // Prima visita: cache spenta, ogni risposta contata con i byte trasferiti (compressi).
 const net = new Map();
-b.on('Network.responseReceived', (p) => net.set(p.requestId, { url: p.response.url, type: p.type, bytes: 0 }));
+b.on('Network.responseReceived', (p) => net.set(p.requestId, { url: p.response.url, type: p.type, bytes: 0, enc: Object.entries(p.response.headers).find(([k]) => k.toLowerCase() === 'content-encoding')?.[1] ?? null }));
 b.on('Network.loadingFinished', (p) => { const r = net.get(p.requestId); if (r) r.bytes = p.encodedDataLength; });
 await b.send('Network.enable');
 await b.send('Network.setCacheDisabled', { cacheDisabled: true });
-await b.send('Page.navigate', { url: URL_PREVIEW });
+await b.send('Page.navigate', { url: TARGET });
 await b.ready({ dev: false });
 const load = JSON.parse(await b.ev(`JSON.stringify((()=>{const n=performance.getEntriesByType('navigation')[0]; const p=Object.fromEntries(performance.getEntriesByType('paint').map(e=>[e.name,Math.round(e.startTime)])); const r=performance.getEntriesByType('resource'); return {dcl:Math.round(n.domContentLoadedEventEnd), load:Math.round(n.loadEventEnd), fcp:p['first-contentful-paint'], kb:Math.round(r.reduce((a,e)=>a+(e.transferSize||e.encodedBodySize||0),0)/1024), n:r.length, mp:r.filter(e=>/mediapipe|vision/.test(e.name)).length}})())`));
 console.log(`\n=== ${W}×${H} DPR ${DPR}${THR > 1 ? ` CPU ×${THR}` : ''} ===`);
@@ -86,7 +95,7 @@ if (SAVE) {
   const c = await open(OUT, Math.max(W, 500), H + 100, PORT + 1);
   await c.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: DPR, mobile });
   if (THR > 1) await c.send('Emulation.setCPUThrottlingRate', { rate: THR });
-  await c.send('Page.navigate', { url: URL_PREVIEW });
+  await c.send('Page.navigate', { url: TARGET });
   await c.ready({ dev: false });
   await c.enter();
   console.log('senza vsync:');
@@ -95,14 +104,15 @@ if (SAVE) {
   globalThis.EXTRA_FLAGS = [];
   const file = new URL('./perf-ultima.json', import.meta.url);
   const rec = {
-    data: new Date().toLocaleDateString('sv'), // AAAA-MM-GG, ora locale (come la data della build)
+    data: new Date().toLocaleDateString('sv'), // AAAA-MM-GG, ora locale del Mac della misura
+    indirizzo: TARGET,
     // DPR del canvas, non dello schermo: il sito si ferma a 1,5.
     dispositivo: `${gpu}, Chrome ${dev.chrome}, finestra ${W}×${H}, DPR del canvas ${(canvas.w / canvas.cw).toFixed(1).replace('.', ',')}${THR > 1 ? `, CPU ×${THR}` : ''}`,
     // Gli stessi dati, per la Taratura: la frase la compone la pagina nella sua lingua (vite.taratura.ts, perfDevice).
     dispositivoDati: { gpu, chrome: String(dev.chrome), w: W, h: H, dpr: +(canvas.w / canvas.cw).toFixed(1), cpu: THR },
     scroll: { fps, p50: +scroll.p50.toFixed(1), p95: +scroll.p95.toFixed(1), lenti: scroll.slow, frame: scroll.n },
     lavoro: { p50: +work.p50.toFixed(1), p95: +work.p95.toFixed(1), frame: work.n },
-    primaVisita: { byte: firstVisit, file: files.length, font: fonts.length, compressione: 'gzip (anteprima di Vite)' },
+    primaVisita: { byte: firstVisit, file: files.length, font: fonts.length, compressione: `${[...new Set(files.map((f) => f.enc).filter(Boolean))].join(', ') || 'nessuna'} (${HOST})` },
   };
   writeFileSync(file, JSON.stringify(rec, null, 2) + '\n');
   console.log(`salvata in perf-ultima.json: ${rec.dispositivo} · ${fps} fps · lavoro ${rec.lavoro.p50} ms · prima visita ${(firstVisit / 1e6).toFixed(2)} MB`);

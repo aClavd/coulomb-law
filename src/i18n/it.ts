@@ -25,6 +25,8 @@ export const it = {
     description: 'Coulomb LAW: un osservatorio sulla forza tra due cariche elettriche. Una scena 3D che segue la lettura, un laboratorio da provare e un finale in cui r si controlla con le dita, via webcam e tutto nel browser.',
     /** <noscript> di index.html, solo senza JavaScript: senza JavaScript non si sceglie la lingua, quindi compaiono tutte e due, prima l'italiano e sotto l'inglese. */
     noscript: 'Coulomb LAW è un osservatorio interattivo: la scena, il pannello delle letture e il laboratorio funzionano con JavaScript. Attivalo per vedere la pagina.',
+    /** og:image:alt e twitter:image:alt (index.html): descrizione dell'immagine di anteprima dei link (public/og.jpg), letta da chi non la vede. Solo in italiano: le anteprime non eseguono JavaScript. Meglio sotto i 200 caratteri. */
+    imageAlt: 'Una carica positiva, calda, e una negativa, fredda, con le linee del campo elettrico che le uniscono e le frecce della forza; a sinistra il titolo Coulomb LAW.',
   },
 
   lang: {
