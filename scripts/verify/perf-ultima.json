@@ -1,5 +1,5 @@
 {
-  "data": "2026-12-14",
+  "data": "2026-12-16",
   "indirizzo": "https://coulomb-law-nu.vercel.app/",
   "dispositivo": "Apple M1, Chrome 153, finestra 1440×900, DPR del canvas 1,5",
   "dispositivoDati": {
@@ -13,17 +13,17 @@
   "scroll": {
     "fps": 60,
     "p50": 16.7,
-    "p95": 16.8,
-    "lenti": 0,
-    "frame": 2139
+    "p95": 16.7,
+    "lenti": 4,
+    "frame": 2283
   },
   "lavoro": {
-    "p50": 5.1,
-    "p95": 7.2,
-    "frame": 9475
+    "p50": 4.3,
+    "p95": 6.4,
+    "frame": 10630
   },
   "primaVisita": {
-    "byte": 509580,
+    "byte": 509773,
     "file": 16,
     "font": 9,
     "compressione": "br (coulomb-law-nu.vercel.app)"
