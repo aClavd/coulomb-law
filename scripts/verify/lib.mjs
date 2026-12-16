@@ -23,6 +23,8 @@ const { it: TEXT_IT } = await import('../../src/i18n/it.ts');
 export const T = LANG === 'en' ? mergeTexts(TEXT_IT, (await import('../../src/i18n/en.ts')).en) : TEXT_IT;
 /** Inizio fisso di un testo con segnaposto (fino al primo {nome}), per startsWith. */
 export const head = (s) => s.split('{')[0];
+/** Telefono: touch emulato (vedi open()). */
+export const TOUCH = process.env.COULOMB_TOUCH === '1';
 /** Cartella per schermate e profili di Chrome (fuori dal repository). */
 export const OUT = process.env.VERIFY_OUT ?? join(tmpdir(), 'coulomb-verify');
 mkdirSync(OUT, { recursive: true });
@@ -133,6 +135,9 @@ export async function open(S, w, h, port = 9334) {
   const ev = async (expr) => { const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description; };
   const shot = async (name) => { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${S}/${name}.png`, Buffer.from(r.result.data, 'base64')); };
   await send('Runtime.enable'); await send('Page.enable'); await send('Inspector.enable');
+  // COULOMB_TOUCH=1: schermo touch come un telefono ((hover: none), (pointer: coarse)): niente Lenis,
+  // niente cursore «carica di prova». Gli script continuano a scorrere con la rotella e il mouse di CDP.
+  if (TOUCH) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   /** Aspetta che `expr` (JavaScript nella pagina) sia vero; false dopo `timeout` ms. */
   const waitFor = async (expr, timeout = 20000, step = 100) => {
     const t0 = Date.now();

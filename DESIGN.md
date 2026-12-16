@@ -425,6 +425,7 @@ Il cursore diventa lo strumento dell'osservatorio: una piccola carica di prova p
 - **Contrasto:** tutti i testi sopra 4,5:1 (minimo misurato 6,2:1, `--muted` su `--bg`). `--faint` si usa solo per linee, mai per testo.
 - **Senza JavaScript:** un messaggio in `<noscript>`. Lo sfondo scuro è già sull'elemento `html`, quindi niente lampo bianco prima del CSS.
 - **Riduci movimento:** come nel §6 (niente smooth scroll, parallax né flusso; reveal e intro istantanei).
+- **Smooth scroll (Lenis) solo con mouse o trackpad** (`(hover: hover) and (pointer: fine)`, come il cursore «carica di prova»): sui dispositivi touch Lenis lascia comunque lo scroll nativo, quindi lì non si crea e non si scarica (import() dinamico, pezzo `lenis` a parte: circa 6 kB compressi e 2 file in meno sul telefono). Senza Lenis la pagina usa lo stesso percorso di riduci movimento (scroll del browser).
 
 ### Prestazioni (Fase E)
 

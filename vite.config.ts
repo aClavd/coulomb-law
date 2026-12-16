@@ -36,10 +36,10 @@ const i18nHtml = (): Plugin => ({
 });
 
 /**
- * Build: Three.js e le librerie del movimento (GSAP, Lenis) in pezzi separati
- * dal codice del sito. Cambiano di rado, quindi dopo un aggiornamento del
- * sito il browser li riusa dalla cache. MediaPipe resta a parte (import()
- * dinamico, si carica solo con il pulsante del capitolo 05).
+ * Build: Three.js e GSAP in pezzi separati dal codice del sito. Cambiano di
+ * rado, quindi dopo un aggiornamento del sito il browser li riusa dalla cache.
+ * Lenis e MediaPipe restano a parte (import() dinamici: Lenis solo con mouse o
+ * trackpad, motion.ts; MediaPipe solo con il pulsante del capitolo 05).
  * Three.js da solo supera i 500 kB minificati (530 kB, 131 kB compresso): il limite
  * dell'avviso è alzato apposta.
  */
@@ -53,7 +53,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'three', test: /node_modules[\\/]three[\\/]/ },
-            { name: 'motion', test: /node_modules[\\/](gsap|lenis)[\\/]/ },
+            { name: 'motion', test: /node_modules[\\/]gsap[\\/]/ },
           ],
         },
       },

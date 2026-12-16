@@ -22,6 +22,10 @@ Argomenti comuni: `node scripts/verify/<script>.mjs <cartella output> <larghezza
 Gli script cercano blocchi e messaggi con i testi di `src/i18n` nella lingua dell'URL (`T` e `LANG`
 in `lib.mjs`: `T.ch01.h3More`, `T.lab.msgFast`…), mai con frasi scritte a mano; `lang.mjs` parte
 sempre dall'italiano (usare l'URL senza `?lang=`).
+**Come un telefono:** `COULOMB_TOUCH=1` emula uno schermo touch (`(hover: none)`, `(pointer: coarse)`):
+niente Lenis (si scarica solo con mouse o trackpad) e niente cursore «carica di prova». Le dimensioni
+restano quelle date (es. `COULOMB_TOUCH=1 bash run_all.sh 375 812 3`); senza, 375×812 è una finestra
+stretta con il mouse, quindi con Lenis.
 Le dimensioni di riferimento sono 1440×900, 1280×720 e 375×812.
 `titles`, `dust`, `labviews` e `cursor` accettano `reduce` come ultimo argomento
 (emula `prefers-reduced-motion: reduce`).
