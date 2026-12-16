@@ -463,7 +463,7 @@ Diversi, probabilmente: il permesso della webcam chiesto più spesso e il delega
 
 ### Deploy (Vercel)
 
-Scelta dell'utente: Vercel, indirizzo gratuito `*.vercel.app`, nessun dominio, repository privato. Configurazione in `vercel.json` (header qui sotto) e Node 22.x in package.json; come si pubblica e cosa controllare dopo: CLAUDE.md, «Deploy».
+Scelta dell'utente: Vercel, indirizzo gratuito `*.vercel.app`, nessun dominio; repository pubblico dal 16 dicembre 2026 (MIT). Configurazione in `vercel.json` (header qui sotto) e Node 22.x in package.json; come si pubblica e cosa controllare dopo: CLAUDE.md, «Deploy».
 
 Requisiti del sito:
 - **HTTPS** (obbligatorio per la webcam; `localhost` va bene solo in sviluppo).
