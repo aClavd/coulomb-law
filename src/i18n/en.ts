@@ -157,6 +157,8 @@ export const en: Draft<Messages> = {
     hint: 'Open and close your thumb and index finger: r follows your fingers, from 4 to 50 cm, and in the panel F changes as 1/r².',
     privacy: 'Hand recognition runs in your browser: no image leaves your computer.',
     privacyOff: 'On this device hand recognition is turned off: use the sliders.',
+    privacyPreview: 'In this preview the webcam is off: use the sliders, or {link}.',
+    previewLink: 'open the full site',
     start: 'Turn on the webcam',
     restart: 'Restart the webcam',
     recal: 'Recalibrate',

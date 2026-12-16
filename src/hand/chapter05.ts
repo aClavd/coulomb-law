@@ -9,6 +9,7 @@ import { INITIAL_STATE, type SceneState } from '../scene/state';
 import { CALIBRATION, Calibrator, HandSignal, LM, R_RANGE, SampleGate, openness, opennessToR, type Calibration, type GateResult, type Landmark } from './gesture';
 import { HandTracker, TrackerFailure, listCameras, type TrackerError } from './tracker';
 import { rangeMarkup, showRange, type RangeKey } from '../ui/range';
+import { PREVIEW, fullSiteUrl } from '../preview';
 import './hand.css';
 
 /**
@@ -494,12 +495,15 @@ export function initChapter05(root: HTMLElement, scene: SceneHandle, director: D
   });
 
   // Su touch o schermi piccoli niente riconoscimento: messaggio e slider.
+  // Nell'anteprima (iframe del portfolio) mai la webcam: slider e link al sito intero.
+  const previewLine = fmt(M.hand.privacyPreview, {
+    link: `<a href="${fullSiteUrl('#cap-05')}" target="_blank" rel="noopener">${M.hand.previewLink}</a>`,
+  });
   const applyCapability = () => {
-    const ok = capable();
+    const ok = capable() && !PREVIEW;
     startBtn.hidden = !ok || phase !== 'off';
-    privacy.textContent = ok
-      ? M.hand.privacy
-      : M.hand.privacyOff;
+    if (PREVIEW) privacy.innerHTML = previewLine;
+    else privacy.textContent = ok ? M.hand.privacy : M.hand.privacyOff;
   };
   applyCapability();
   window.addEventListener('resize', applyCapability);

@@ -220,6 +220,10 @@ export const it = {
     privacy: 'Il riconoscimento della mano avviene nel tuo browser: nessuna immagine lascia il computer.',
     /** Al posto della riga sopra, su telefono e schermi stretti. */
     privacyOff: 'Su questo dispositivo il riconoscimento della mano è disattivato: usa gli slider.',
+    /** Al posto della riga sopra nel modo anteprima (?anteprima=1, sito dentro un iframe). {link}: previewLink. */
+    privacyPreview: 'In questa anteprima la webcam è spenta: usa gli slider, oppure {link}.',
+    /** Testo del link al sito intero (si apre in una scheda nuova), nella riga sopra. */
+    previewLink: 'apri il sito intero',
     /** Pulsante tra parentesi a squadra. Max 22. */
     start: 'Accendi la webcam',
     restart: 'Riaccendi la webcam',

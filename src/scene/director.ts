@@ -39,6 +39,10 @@ function shiftY(el: Element): number {
 export interface Director {
   /** Sospende il controllo dello scroll (il laboratorio guida la scena). */
   pause(on: boolean): void;
+  /** Posizione di scroll a metà del plateau del blocco `el` (testo a metà della banda di lettura), o null. */
+  plateauCenter(el: Element): number | null;
+  /** Applica subito lo stato della posizione di scroll attuale, senza transizione (anteprima). */
+  snap(): void;
 }
 
 export function initDirector(scene: SceneHandle, base: SceneState): Director {
@@ -156,6 +160,15 @@ export function initDirector(scene: SceneHandle, base: SceneState): Director {
     pause(on) {
       paused = on;
       if (!on) update();
+    },
+    plateauCenter(el) {
+      const b = blocks[els.indexOf(el as HTMLElement)];
+      if (!b) return null;
+      const vh = window.innerHeight;
+      return Math.max(0, (b.top - PLATEAU.enter * vh + b.bottom - PLATEAU.leave * vh) / 2);
+    },
+    snap() {
+      if (!paused) scene.setTarget(stateAt(base, keys, window.scrollY), true);
     },
   };
 }

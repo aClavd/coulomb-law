@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type Lenis from 'lenis';
+import { PREVIEW } from '../preview';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -44,6 +45,8 @@ export function initSmoothScroll(): void {
   mm.add(MEDIA.motion, () => {
     gsap.ticker.lagSmoothing(100, 33);
   });
+  // Anteprima (iframe del portfolio): scroll del browser, che in cima e in fondo passa alla pagina esterna.
+  if (PREVIEW) return;
   mm.add(MEDIA.smooth, () => {
     let active = true;
     let tick: ((time: number) => void) | null = null;

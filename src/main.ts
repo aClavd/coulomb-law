@@ -29,7 +29,8 @@ import { initChapterMotion } from './chapters/common';
 import { initIntro } from './intro/intro';
 import { epilogueMarkup, initEpilogue } from './chapters/epilogue';
 import { taraturaMarkup, initTaratura } from './chapters/taratura';
-import { applyLang, initLangSwitch, restoreReturnPoint } from './i18n';
+import { applyLang, hasReturnPoint, initLangSwitch, restoreReturnPoint } from './i18n';
+import { PREVIEW } from './preview';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 // Lingua della pagina (i18n/index.ts): <html lang>, titolo e descrizione, prima del markup.
@@ -41,6 +42,16 @@ document.body.insertAdjacentHTML(
   `<canvas class="scene" aria-hidden="true"></canvas>${arrowLabelsMarkup}${chapterIndicatorMarkup}${slowLightMarkup}${readingsMarkup}`,
 );
 app.innerHTML = `${titleMarkup}${chapter01Markup}${chapter02Markup}${chapter03Markup}${labMarkup}${chapter05Markup}${epilogueMarkup}${taraturaMarkup}`;
+if (PREVIEW) {
+  // Anteprima (iframe del portfolio, preview.ts): i link esterni (GitHub non si lascia incorporare) in una scheda nuova.
+  document.documentElement.classList.add('is-preview');
+  for (const a of app.querySelectorAll<HTMLAnchorElement>('a[href^="http"]')) {
+    a.target = '_blank';
+    a.rel = 'noopener';
+  }
+  // Il testo resta nascosto finché la pagina non è sul primo blocco del capitolo 02 (più sotto).
+  app.style.visibility = 'hidden';
+}
 
 const scene = mountScene(document.querySelector<HTMLCanvasElement>('canvas.scene')!);
 mm.add(MEDIA.motion, () => {
@@ -85,14 +96,17 @@ cursor = initCursor(scene, lab);
 updateFreeArea();
 
 
-initIntro({
-  main: app,
-  setGather: scene.setGather,
-  onEnter: () => {
-    document.documentElement.classList.add('is-entered');
-    revealTitle(app.querySelector<HTMLElement>('.title-screen')!);
-  },
-});
+const enter = () => {
+  document.documentElement.classList.add('is-entered');
+  revealTitle(app.querySelector<HTMLElement>('.title-screen')!);
+};
+if (PREVIEW) {
+  // Niente intro: particelle già raccolte nella carica.
+  scene.setGather(1);
+  enter();
+} else {
+  initIntro({ main: app, setGather: scene.setGather, onEnter: enter });
+}
 
 // I font e il layout definitivo possono spostare le sezioni: ricalcola i trigger.
 window.addEventListener('load', () => ScrollTrigger.refresh());
@@ -105,4 +119,13 @@ const loaded = document.readyState === 'complete' ? Promise.resolve() : new Prom
 Promise.all([loaded, document.fonts?.ready]).then(() => {
   ScrollTrigger.refresh();
   restoreReturnPoint(jumpTo, () => ScrollTrigger.refresh());
+  if (PREVIEW) {
+    // Anteprima: si parte dal primo blocco del capitolo 02 (le due cariche), con la scena già lì.
+    // Dopo un cambio di lingua invece si torna dove si era (restoreReturnPoint).
+    const first = app.querySelector('#cap-02 [data-scene]');
+    const y = first ? director.plateauCenter(first) : null;
+    if (!hasReturnPoint && y !== null) jumpTo(y);
+    director.snap();
+    app.style.visibility = '';
+  }
 });

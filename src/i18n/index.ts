@@ -139,6 +139,8 @@ function takeReturnPoint(): ReturnPoint | null {
   }
 }
 const pending = typeof window === 'undefined' ? null : takeReturnPoint();
+/** C'è un punto a cui tornare dopo un cambio di lingua (l'anteprima allora non salta al capitolo 02). */
+export const hasReturnPoint = !!pending;
 // Il punto lo rimette restoreReturnPoint: il browser non deve rimettere la sua posizione dopo.
 if (pending) history.scrollRestoration = 'manual';
 
