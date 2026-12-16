@@ -23,11 +23,11 @@ import { taraturaValues } from './taraturaText';
 
 /**
  * Link al codice nella firma in fondo alla pagina e sui percorsi dei pezzi della
- * voce «Il codice»: pronti ma spenti finché il repository è privato. Quando
- * diventa pubblico basta mettere true (CLAUDE.md).
+ * voce «Il codice»: accesi dal 16 dicembre 2026, quando il repository è
+ * diventato pubblico (false li spegne di nuovo).
  * Firma e «Torna all'inizio» chiudono la pagina, dopo la Taratura.
  */
-export const CODE_LINK_PUBLIC = false;
+export const CODE_LINK_PUBLIC = true;
 const CODE_URL = 'https://github.com/aClavd/coulomb-law';
 
 const v = taraturaValues(LANG);
