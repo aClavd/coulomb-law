@@ -14,6 +14,9 @@ const MOBILE_TEXT_TOP = 0.44;
  * - tablet stretto (se tra testo e pannello resta meno del 30%): a destra del
  *   testo, sopra il pannello.
  */
+/** Laboratorio da solo (`?anteprima=laboratorio`): la scena sta sopra la fascia di letture e comandi. */
+const labOnly = () => document.documentElement.classList.contains('is-lab-only');
+
 /** Bordo destro del testo (px): titolo e colonne dei capitoli, o il pannello del laboratorio attivo. */
 function textRightEdge(vw: number): number {
   let textRight = 0;
@@ -32,6 +35,8 @@ function textRightEdge(vw: number): number {
  */
 export function measureTextArea(): Rect {
   const far = 1e5;
+  // Laboratorio da solo: nessun testo dietro cui attenuare le particelle.
+  if (labOnly()) return { left: -far, right: -far, top: -far, bottom: -far };
   if (window.innerWidth < MOBILE) return { left: -far, right: far, top: window.innerHeight * MOBILE_TEXT_TOP, bottom: far };
   return { left: -far, right: textRightEdge(document.documentElement.clientWidth), top: -far, bottom: far };
 }
@@ -42,6 +47,11 @@ export function measureFreeArea(): Rect {
   const vh = window.innerHeight;
   const indicator = document.querySelector('.chapter-indicator')?.getBoundingClientRect();
   const top = (indicator?.bottom ?? 0) + m;
+  if (labOnly()) {
+    // Tutta la larghezza, sopra la fascia in basso (letture, slider, pulsanti).
+    const dock = document.querySelector('.lab-panel')?.getBoundingClientRect();
+    return { left: m, right: vw - m, top: m, bottom: (dock?.top ?? vh) - m };
+  }
   if (window.innerWidth < MOBILE) return { left: m, right: vw - m, top, bottom: vh * MOBILE_TEXT_TOP - m };
 
   // Bordo destro del testo (nel laboratorio, con la colonna più stretta, lo spazio libero è più largo).

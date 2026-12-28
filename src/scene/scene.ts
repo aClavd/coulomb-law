@@ -97,6 +97,8 @@ export interface SceneHandle {
   probeAt(clientX: number, clientY: number): ProbeResult | null;
   /** Parallax della polvere di fondo: spostamento verticale in px CSS (0 con movimento ridotto). */
   setDustOffset(px: number): void;
+  /** Ferma (true) o riprende il disegno: il laboratorio da solo quando il suo iframe non si vede. */
+  setPaused(paused: boolean): void;
 }
 
 const MOBILE = 760;
@@ -748,8 +750,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   };
 
   let last = performance.now();
+  let paused = false;
+  let rafId = 0;
   const frame = (now: number) => {
-    requestAnimationFrame(frame);
+    if (paused) {
+      rafId = 0;
+      return;
+    }
+    rafId = requestAnimationFrame(frame);
     // Il timestamp di rAF può precedere il performance.now() letto al montaggio:
     // il primo dt può essere negativo (anche di secondi). Va limitato a [0, 50 ms].
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -906,7 +914,7 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
   new ResizeObserver(resize).observe(canvas);
   resize();
   apply(shown);
-  requestAnimationFrame(frame);
+  rafId = requestAnimationFrame(frame);
 
   const raycaster = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
@@ -946,6 +954,14 @@ export function mountScene(canvas: HTMLCanvasElement): SceneHandle {
       textAreaCss = { ...r };
       updateTextRect();
       dirty = true;
+    },
+    setPaused(p) {
+      if (p === paused) return;
+      paused = p;
+      if (!p && !rafId) {
+        last = performance.now();
+        rafId = requestAnimationFrame(frame);
+      }
     },
     setFrame(r) {
       freeAreaTarget = { ...r };

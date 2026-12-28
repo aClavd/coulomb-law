@@ -1,0 +1,96 @@
+/* ── Solo il laboratorio (?anteprima=laboratorio, labOnly.ts) ─────────────
+   Per l'iframe del portfolio (circa 864×540): la scena sopra, in basso una
+   fascia piena con le letture in una riga, i tre slider in fila e i pulsanti.
+   La pagina non scorre: rotella e trackpad passano alla pagina esterna
+   (overscroll-behavior resta quello di serie, altrimenti non passerebbero). */
+html.is-lab-only,
+html.is-lab-only body {
+  height: 100%;
+  overflow: hidden;
+}
+html.is-lab-only .lab,
+html.is-lab-only #cap-04 {
+  height: 100%;
+  margin: 0;
+}
+html.is-lab-only .lab-sticky {
+  position: fixed;
+  inset: 0;
+  height: auto;
+}
+/* Tutta la finestra: la fascia sta sopra, e la scena si inquadra sopra la fascia (freeArea.ts). */
+html.is-lab-only .lab-stage { inset: 0; }
+html.is-lab-only .lab-panel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  margin: 0;
+  padding: 0 20px 12px;
+  background: var(--bg);
+  pointer-events: auto;
+}
+
+/* Letture: una riga con q₁, q₂, r e F, filetti sopra e sotto. */
+html.is-lab-only .readings {
+  position: static;
+  width: auto;
+  margin: 0 -20px 8px;
+  border: 0;
+  border-block: 1px solid var(--line);
+  background: none;
+}
+html.is-lab-only .readings-head,
+html.is-lab-only .readings-note { display: none; }
+html.is-lab-only .readings dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+html.is-lab-only .readings-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 0 9px 20px;
+  border: 0;
+}
+html.is-lab-only .readings dt { font-size: 13px; color: var(--muted); }
+html.is-lab-only .readings dt span { display: none; }
+html.is-lab-only .readings dd {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Slider in fila, poi i pulsanti. */
+html.is-lab-only .lab-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 28px;
+  margin: 0;
+  border: 0;
+}
+html.is-lab-only .lab-range {
+  grid-template-columns: 22px minmax(0, 1fr) 84px;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+}
+html.is-lab-only .lab-range-name { font-size: 15px; }
+html.is-lab-only .lab-range output { font-size: 13px; }
+html.is-lab-only .lab-buttons {
+  margin-top: 4px;
+  gap: 6px 10px;
+}
+html.is-lab-only .lab-btn {
+  padding: 9px 12px;
+  letter-spacing: 0.08em;
+}
+
+/* Sotto i 760 px (il portfolio lì non lo mostra): slider uno sotto l'altro. */
+@media (max-width: 759px) {
+  html.is-lab-only .lab-controls { grid-template-columns: minmax(0, 1fr); }
+  html.is-lab-only .readings-row { padding-left: 10px; gap: 6px; }
+  html.is-lab-only .readings dd { font-size: 12px; }
+}

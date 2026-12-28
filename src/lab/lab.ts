@@ -74,12 +74,8 @@ const range = (key: RangeKey, label: string, min: number, max: number, step: num
 const button = (key: string, text: string, pressed?: boolean) =>
   `<button type="button" class="btn-bracket lab-btn" data-lab="${key}"${pressed === undefined ? '' : ` aria-pressed="${pressed}"`}><span class="br"></span>${text}</button>`;
 
-export const labMarkup = `
-  <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="${M.lab.name}" aria-labelledby="c04-title">
-    <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS['3d']))}'></div>
-    <div class="lab-sticky">
-      <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
-      <div class="lab-panel">
+/** Testi del pannello: etichetta, titolo, invito, «Più dettagli» e rimando alla Taratura. */
+const labTexts = `
         ${chapterLabel('04', M.lab.name).replace(' data-label', '')}
         <h2 id="c04-title" data-title-words>${M.lab.title}</h2>
         <p class="lab-hint">${M.lab.hint}</p>
@@ -89,7 +85,19 @@ export const labMarkup = `
           <p>${M.lab.more2}</p>
           <p>${M.lab.more3}</p>
         </details>
-        ${howLink('tar-semplificato', M.lab.howWhat)}
+        ${howLink('tar-semplificato', M.lab.howWhat)}`;
+
+/**
+ * Il capitolo 04. `only` (`?anteprima=laboratorio`): senza testi visibili (titolo solo per i
+ * lettori di schermo, messaggi di stato nascosti ma letti), per il laboratorio da solo.
+ */
+const labSection = (only: boolean) => `
+  <section class="chapter lab" data-scene-hold id="cap-04" data-chapter="04" data-chapter-name="${M.lab.name}" aria-labelledby="c04-title">
+    <div class="lab-enter" data-scene-span=".lab" data-scene-pinned=".lab-panel" data-scene='${JSON.stringify(toScene(LAB_DEFAULT, VIEWS['3d']))}'></div>
+    <div class="lab-sticky">
+      <div class="lab-stage" data-lab="stage" aria-hidden="true"></div>
+      <div class="lab-panel">${only ? `
+        <h2 id="c04-title" class="sr-only">${M.lab.title}</h2>` : labTexts}
         <div class="lab-controls">
           ${range('q1', 'q₁', -LAB.qMax, LAB.qMax, 0.1)}
           ${range('q2', 'q₂', -LAB.qMax, LAB.qMax, 0.1)}
@@ -103,11 +111,15 @@ export const labMarkup = `
           ${button('free', M.lab.free, false)}
           ${button('reset', M.lab.reset)}
         </div>
-        <p class="lab-status mono" data-lab="status" aria-live="polite"></p>
+        <p class="lab-status mono${only ? ' sr-only' : ''}" data-lab="status" aria-live="polite"></p>
       </div>
     </div>
   </section>
 `;
+
+export const labMarkup = labSection(false);
+/** Solo il laboratorio, senza testi visibili (`?anteprima=laboratorio`, preview.ts). */
+export const labOnlyMarkup = labSection(true);
 
 /** Quello che il cursore "carica di prova" deve sapere del laboratorio. */
 export interface LabCursorApi {
@@ -117,8 +129,17 @@ export interface LabCursorApi {
   dragging(): 1 | 2 | null;
 }
 
-/** `onToggle`: chiamata quando il laboratorio si attiva o si disattiva (lo spazio libero cambia). */
-export function initLab(root: HTMLElement, scene: SceneHandle, director: Director, onToggle?: () => void): LabCursorApi {
+/**
+ * `onToggle`: chiamata quando il laboratorio si attiva o si disattiva (lo spazio libero cambia).
+ * `always` (laboratorio da solo): attivo da subito e per sempre, senza scroll, con la scena già nel suo stato.
+ */
+export function initLab(
+  root: HTMLElement,
+  scene: SceneHandle,
+  director: Director,
+  onToggle?: () => void,
+  { always = false }: { always?: boolean } = {},
+): LabCursorApi {
   const section = root.querySelector<HTMLElement>('#cap-04')!;
   const $ = <T extends HTMLElement>(k: string) => section.querySelector<T>(`[data-lab="${k}"]`)!;
   const stage = $('stage');
@@ -464,12 +485,17 @@ export function initLab(root: HTMLElement, scene: SceneHandle, director: Directo
     }
   };
 
-  ScrollTrigger.create({
-    trigger: section,
-    start: 'top top',
-    end: 'bottom bottom',
-    onToggle: (self) => setActive(self.isActive),
-  });
+  if (always) {
+    setActive(true);
+    push(true);
+  } else {
+    ScrollTrigger.create({
+      trigger: section,
+      start: 'top top',
+      end: 'bottom bottom',
+      onToggle: (self) => setActive(self.isActive),
+    });
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && free) setFree(false);
   });
